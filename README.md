@@ -1,55 +1,67 @@
 # Bot Flow
 
-고른 봇들이 누구에게 받은 일을 지금 어디까지 했는지, 그룹마다 하나의 타임라인으로 보여 주는 Orca 플러그인입니다.
+[한국어](README.ko.md)
 
-## 쓰는 법
+When several Orca bots work together, Bot Flow shows in one panel who is doing what right now, and who asked for it.
 
-처음 열면 봇을 고르는 화면이 나옵니다. 처음에는 아무 봇도 선택돼 있지 않습니다. 그룹 이름을 정하고 보고 싶은 봇을 누르세요. 봇 하나는 그룹 하나에만 들어갑니다. 나중에 바꾸려면 일시정지 왼쪽의 설정 버튼을 누릅니다.
+- Bots waiting for your answer come first. With the panel closed, the count still shows in Orca's status bar.
+- Work handed from bot to bot reads like a git graph, in time order. Below the "Now" line is what is running.
+- Click a bot to open its chat.
+- See the bots on this computer and on every computer paired with your Orca.
 
-이 컴퓨터의 봇과, Orca에 연결해 둔 다른 컴퓨터의 봇을 함께 볼 수 있습니다. 이름과 얼굴은 Orca에서 정한 그대로 나옵니다.
+## Getting started
 
-Orca를 한국어로 쓰면 한국어로, 다른 언어로 쓰면 영어로 나옵니다.
+The first time you open the panel, it asks which bots to watch. None are selected. Click the bots you want, then Done. A bot belongs to one group, and each group gets its own timeline. To change this later, use the settings button to the left of Pause.
 
-## 화면
+Names and faces are the ones you set in Orca. The panel is in Korean when Orca is in Korean, and in English otherwise.
 
-봇이 내 답을 기다리는 일이 있으면 그룹의 맨 위에 먼저 나옵니다. 오래 기다린 일이 앞에 오고, Orca에서 미뤄 둔 일은 빠집니다. 누르면 그 질문이 나온 대화가 열립니다.
+## Reading the panel
 
-「지금」 선 위에는 지금 하는 작업이 언제 누구에게서 갈라져 나왔는지가 그래프로 나옵니다. 봇마다 세로줄이 하나씩 있고, 시간은 위에서 아래로 흐릅니다. 둥근 점은 작업이 시작한 때입니다. 화살표는 그 일을 시킨 봇에서 나오고, 흐린 화살표는 도중에 넘긴 맥락입니다. 그룹 밖의 봇이 시킨 일은 화살표 없이 시작점만 나옵니다.
+**Waiting for your answer.** At the top of each group, longest wait first. Click one to open the chat it was asked in. Items you snoozed in Orca are left out.
 
-선 아래에는 실행 중인 봇이 카드 하나씩으로 나옵니다. 작업을 누르면 지금 하는 말, 누가 시켰는지, 그 뒤 무엇을 받았는지가 나옵니다. 작업 이름 앞의 아이콘은 일하는 에이전트입니다. 연결된 컴퓨터가 있으면 봇 이름 옆에 실행 환경이 아이콘으로 나옵니다. 모니터는 이 컴퓨터, 서버는 연결된 컴퓨터이고, 손을 대면 Orca에 등록된 이름이 보입니다.
+**Above "Now".** A graph of where each running job came from. Every bot has a vertical lane, and time runs from top to bottom. A ring marks when a job started, and the arrow into it comes from the bot that asked for it. Faded arrows are context passed along later. Work asked for by a bot outside the group has a ring but no arrow. Bots that work alone are not in the graph.
 
-카드 오른쪽 위의 말풍선이나 쉬는 봇의 얼굴을 누르면 그 봇의 대화가 Orca 창에 열립니다. 대화로 하는 일을 펼치면 바로 그 대화를 여는 버튼이 나옵니다. 다른 컴퓨터의 봇도 이 컴퓨터의 Orca 창에 열립니다.
+**Below "Now".** One card per working bot. Click a job to see what the bot is saying, who asked for the job and what it has received since. The icon before the job's name is the agent running it. The speech bubble opens that bot's chat.
 
-그래프에는 그룹 안에서 서로 일이나 맥락을 주고받은 봇만 나옵니다. 혼자 일하는 봇은 카드만 나오고, 그런 봇만 있는 그룹은 그래프 없이 카드만 보입니다. 대화로 일하는 봇의 카드에는 그 일이 예약인지, 직접 시킨 일인지, 맡긴 작업의 보고나 메시지를 받아 움직이는지가 적힙니다.
+**At the bottom.** Waiting jobs, bots that have delegated work, and idle bots, with the time of any run scheduled within a day.
 
-쉬는 봇은 맨 아래에 얼굴로 나오고, 하루 안에 실행될 예약이 있으면 시각도 나옵니다. 조건을 먼저 확인하는 예약은 건너뛰는 때가 많아 적지 않습니다.
+## With the panel closed
 
-그룹이 둘 이상이면 위아래로 놓이고, 제목을 누르면 접힙니다. 접은 그룹에 내 답을 기다리는 일이 있으면 제목 옆에 건수가 나옵니다.
+When a bot you chose is waiting for your answer, the count appears in Orca's status bar. Click it to open the chat that has waited longest. When nothing is waiting, nothing is shown. Desktop notifications are off until you turn them on in the panel's settings.
 
-## 알아 둘 점
+## Permissions
 
-- 봇에게 메시지를 보내거나 작업을 바꾸지 않습니다. 대화를 누를 때 Orca 창에 그 봇의 공간을 여는 것 말고는 읽기만 하고, 바깥 서비스로 아무것도 보내지 않습니다.
-- Orca는 작업을 누가 시켰는지 기록하지 않습니다. 작업을 시작하기 전 45분 안에 받은 메시지 가운데 제목과 내용이 가장 잘 맞는 것으로 추정하고, 뚜렷하지 않으면 비워 둡니다.
-- 직접 시킨 일은 Orca에 시작 시각이 남지 않습니다. 패널을 열어 둔 동안 시작한 일만 시각이 나옵니다.
-- 링크, 이메일, 전화번호, 비밀값처럼 보이는 글자는 화면에 내보내기 전에 지웁니다.
-- 상태는 `orca` 명령이 쓰는 연결 모듈로 바로 읽습니다. 명령을 매번 띄우지 않아 CPU와 메모리를 적게 씁니다. 다른 컴퓨터와는 연결 하나를 열어 두고 쓰며, 패널을 닫으면 20초 뒤에 끊습니다. 이 모듈은 공개된 기능이 아니어서, Orca가 바뀌어 읽지 못하면 `orca` 명령으로 읽습니다. 봇의 얼굴은 명령으로 읽을 수 없어 이름 첫 글자가 대신 나옵니다. 캐릭터에 입힌 옷은 아직 나오지 않습니다.
-- 한국어로 볼 때는 봇이 섞어 쓰는 영어 혼잣말을 빼고 보여 줍니다. 영어로 볼 때는 봇이 쓴 말을 번역하지 않고 그대로 보여 줍니다.
-- 권한은 둘입니다. 플러그인 저장소에는 그룹, 접은 상태, 봇의 선 색을 저장합니다. 공간 열기는 누른 봇의 대화를 여는 데만 씁니다.
+| Permission | Used for |
+| --- | --- |
+| Plugin storage | Your groups, what you folded, lane colors and the notification setting |
+| Open workspaces | Opening the chat of the bot you click |
+| Notifications | Only if you turn them on: a bot has started waiting for your answer |
 
-## 개발
+Bot Flow never messages your bots or changes their work. It reads only from your own computers and sends nothing anywhere else. Links, email addresses, phone numbers and anything that looks like a secret are removed before they reach the screen.
 
-화면은 `panel/`, 데이터를 읽는 코드는 `src/`에 있습니다. `worker.mjs`는 `src/`를 하나로 묶은 결과라 직접 고치지 않습니다.
+## Good to know
+
+- **Who asked for a job is an estimate.** Orca does not record it. Bot Flow picks the best match, by title and text, among messages received in the 45 minutes before the job started, and leaves it blank when none fits well.
+- **The start time of work you asked for directly may be missing.** Orca does not record it, so it is known only for work that starts while the panel is open.
+- **It uses a part of Orca that is not a public API.** To avoid launching a command for every read, it uses the connection module behind the `orca` command. If an Orca update breaks that, it falls back to the public `orca` command, and faces become the first letter of each bot's name.
+- **Tested on macOS only.** It is written to find Orca on Windows and Linux too, but has not been run there yet.
+- In Korean, the English a bot mutters between Korean sentences is left out. In English, bots' words are shown as written, untranslated.
+
+## Development
+
+Written in TypeScript. The panel is in `panel/`, and the code that reads Orca is in `src/`. `worker.mjs` and `index.html` are bundled from them, so do not edit those two directly.
 
 ```sh
 bun install
-bun run build   # src/를 묶어 worker.mjs를 만듭니다
+bun run check   # type check
 bun run test
+bun run build
 orca plugin validate .
-bun run bump    # 버전 끝자리를 1 올립니다
+bun run bump    # raise the last number of the version by 1
 ```
 
-버전은 0.0.1에서 시작해 0.0.2, 0.0.3처럼 끝자리만 1씩 올립니다. 바꾼 것을 `main`에 넣을 때마다 한 번 올립니다.
+Versions start at 0.0.1 and only the last number goes up, once for every change that reaches `main`.
 
-## 라이선스
+## License
 
-MIT입니다. 함께 쓴 zod와 Lucide 아이콘의 라이선스는 `licenses/`에 있습니다.
+MIT. The licenses of zod and the Lucide icons are in `licenses/`.

@@ -3,7 +3,8 @@
   "id": "bot-flow",
   "name": "Bot Flow",
   "version": "0.0.1",
-  "description": "고른 봇들이 누구에게 받은 일을 지금 어디까지 했는지, 그룹마다 하나의 타임라인으로 보여 줍니다.",
+  "description": "See what each of your bots is doing now and who asked for it, on one live timeline per group. Bots waiting for your answer come first.",
+  "icon": "assets/icon.png",
   "author": {
     "name": "yjun1806"
   },
