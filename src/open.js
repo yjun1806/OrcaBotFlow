@@ -1,7 +1,8 @@
-import { z } from 'zod'
-import { SHAPES, ask } from './orca.js'
+import * as z from 'zod/mini'
+import { ask } from './cli.js'
+import { SHAPES } from './orca.js'
 
-export const OPEN = z.object({ bot: z.string(), chat: z.string().nullish() })
+export const OPEN = z.object({ bot: z.string(), chat: z.nullish(z.string()) })
 
 /** 봇의 공간을 이 컴퓨터의 Orca 창에 연다. 고른 대화의 탭이 닫혀 있으면 먼저 되살린다. */
 export const openChat = async (host, { name, host: where }, chat) => {

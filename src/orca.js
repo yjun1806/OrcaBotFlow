@@ -1,49 +1,73 @@
-import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { z } from 'zod'
+import * as z from 'zod/mini'
+import { ask } from './cli.js'
+import { call } from './link.js'
 
-const exec = promisify(execFile)
-// 앱에서 띄운 작업자는 PATH가 짧을 수 있어 앱 안의 명령을 먼저 찾는다.
-export const CLI = [process.resourcesPath && join(process.resourcesPath, 'bin', 'orca'), '/usr/local/bin/orca', '/Applications/Orca.app/Contents/Resources/bin/orca'].find((path) => path && existsSync(path)) ?? 'orca'
-const s = z.string(), n = z.number().nullish()
+// zod/mini를 써서 작업자의 크기와 메모리를 줄인다. 모양에 없는 칸은 버린다.
+const s = z.string(), n = z.nullish(z.number()), text = z.nullish(s), list = (shape) => z.array(z.object(shape)), maybe = (shape) => z.nullish(z.object(shape))
 
 export const SHAPES = {
   bots: z.object({
-    bots: z.array(z.object({ id: s, name: s, agent: s.nullish(), specialty: s.nullish(), server: z.object({ name: s, on: s }).nullish() })),
-    unreachable: z.array(z.object({ name: s })).nullish()
+    bots: list({ id: s, name: s, agent: text, specialty: text, server: maybe({ name: s, on: s }) }),
+    unreachable: z.nullish(list({ name: s }))
   }),
-  chats: z.object({ chats: z.array(z.object({ id: s, title: s.nullish(), home: z.boolean().optional(), closed: z.boolean().optional(), lastActivityAt: z.union([s, z.number()]).nullish(), lastAsked: s.nullish() })) }),
-  jobs: z.object({ items: z.array(z.object({ id: s, title: s.nullish(), agent: s.nullish(), workspace: s.nullish(), state: s, startedAt: n, dispatchId: s.nullish(), progressNote: s.nullish(), progressUpdatedAt: n })) }),
-  asks: z.object({ items: z.array(z.object({
-    uid: s, title: s.nullish(), status: s, snoozedUntil: n, updatedAt: n, chat: z.object({ id: s.nullish() }).nullish(),
-    question: z.object({ gist: s.nullish(), text: s.nullish(), decisions: z.array(z.object({ question: s.nullish() })).nullish().catch(null) }).nullish()
-  })) }),
-  spaces: z.object({ worktrees: z.array(z.object({ worktreeId: s, bot: s.nullish(), botHome: z.boolean().nullish() })) }),
-  sessions: z.object({ agents: z.array(z.object({ orcaSessionId: s.nullish(), title: s.nullish(), agent: s.nullish(), state: s, updatedAt: n })), truncated: z.boolean().optional() }),
-  plans: z.object({ automations: z.array(z.object({ id: s, name: s.nullish(), prompt: s.nullish(), bot: z.object({ botId: s.nullish() }).nullish(), enabled: z.boolean().nullish(), nextRunAt: n, precheck: z.unknown() })) }),
-  runs: z.object({ runs: z.array(z.object({ automationId: s, chatSessionId: s.nullish(), startedAt: n })) }),
-  inbox: z.object({ messages: z.array(z.object({ id: s, type: s, from_handle: s, to_handle: s, run_id: s.nullish(), subject: s.nullish(), body: s.nullish(), created_at: s })) }),
+  chats: z.object({ chats: list({ id: s, title: text, home: z.optional(z.boolean()), closed: z.optional(z.boolean()), lastActivityAt: z.nullish(z.union([s, z.number()])), lastAsked: text }) }),
+  jobs: z.object({ items: list({ id: s, title: text, agent: text, workspace: text, state: s, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
+  asks: z.object({ items: list({
+    uid: s, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
+    question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) })
+  }) }),
+  spaces: z.object({ worktrees: list({ worktreeId: s, bot: text, botHome: z.nullish(z.boolean()) }) }),
+  sessions: z.object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
+  plans: z.object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: z.nullish(z.boolean()), nextRunAt: n, precheck: z.optional(z.unknown()) }) }),
+  runs: z.object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
+  inbox: z.object({ messages: list({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s }) }),
   output: z.object({
-    projection: z.object({ runId: s.nullish(), stage: z.object({ activity: s.nullish() }) }),
-    transcript: z.object({ messages: z.array(z.object({
+    projection: z.object({ runId: text, stage: z.object({ activity: text }) }),
+    transcript: maybe({ messages: list({
       role: s, timestamp: n, completedAt: n,
-      blocks: z.array(z.object({ type: s, text: s.nullish(), name: s.nullish(), state: s.nullish(), input: z.object({ description: s.nullish() }).nullish().catch(null) }))
-    })) }).nullish()
+      blocks: list({ type: s, text, name: text, state: text, input: z.catch(maybe({ description: text }), null) })
+    }) })
   }),
-  chat: z.object({ entries: z.array(z.object({ kind: s, role: s.nullish(), text: s.nullish(), name: s.nullish(), state: s.nullish() })) })
+  chat: z.object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
 }
 
-/** Orca 명령 하나를 읽기 전용으로 실행하고 모양을 확인한다. host는 연결된 컴퓨터의 이름이고, 비어 있으면 이 컴퓨터다. */
-export const ask = async (args, shape, host = '') => {
-  const { stdout } = await exec(CLI, [...args, '--environment', host || 'local', '--json'], { timeout: 9_000, maxBuffer: 16_777_216 })
-  return z.object({ ok: z.literal(true), result: shape }).parse(JSON.parse(stdout)).result
+/** 읽기마다 바로 묻는 요청과, 그 길이 막혔을 때 쓸 orca 명령. 둘은 같은 것을 돌려준다. */
+export const READS = {
+  bots: () => ({ method: 'bots.roster', params: { allComputers: true }, args: ['bot', 'list'], shape: SHAPES.bots }),
+  chats: ({ id, name }) => ({ method: 'bots.chats', params: { excludeWorkers: true, botId: id }, args: ['bot', 'chats', '--bot', name], shape: SHAPES.chats }),
+  jobs: ({ id, name }) => ({ method: 'bots.work.list', params: { botId: id }, args: ['bot', 'work', 'list', '--bot', name], shape: SHAPES.jobs }),
+  asks: ({ id, name }) => ({ method: 'bots.items.list', params: { botId: id, statuses: ['needs_you'], limit: 20 }, args: ['bot', 'item', 'list', '--bot', name, '--status', 'needs_you', '--limit', '20'], shape: SHAPES.asks }),
+  sessions: () => ({ method: 'agent.list', params: {}, args: ['agent', 'list'], shape: SHAPES.sessions }),
+  working: () => ({ method: 'agent.list', params: { state: 'working' }, args: ['agent', 'list', '--state', 'working'], shape: SHAPES.sessions }),
+  inbox: (limit) => ({ method: 'orchestration.inbox', params: { limit }, args: ['orchestration', 'inbox', '--full', '--limit', String(limit)], shape: SHAPES.inbox }),
+  output: (dispatch, limit) => ({ method: 'orchestration.workerRead', params: { dispatch, limit }, args: ['orchestration', 'worker-read', '--dispatch', dispatch, '--limit', String(limit)], shape: SHAPES.output }),
+  chat: (id) => ({ method: 'agent.read', params: { id: `orca_session_id:${id}`, limit: 12 }, args: ['agent', 'read', `orca_session_id:${id}`, '--limit', '12'], shape: SHAPES.chat }),
+  plans: () => ({ method: 'automation.list', params: undefined, args: ['automations', 'list'], shape: SHAPES.plans }),
+  runs: () => ({ method: 'automation.runs', params: { limit: 100 }, args: ['automations', 'runs', '--limit', '100'], shape: SHAPES.runs })
 }
 
-/** 한 번에 size개씩만 실행한다. */
-export const each = async (items, size, work) => {
-  const out = []
-  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(work)))
-  return out
+const RETRY_MS = 300_000 // 막힌 길을 다시 시도하기까지
+const AWAY = new Set(['remote_runtime_unavailable', 'remote_runtime_busy', 'runtime_unavailable', 'runtime_timeout']) // 컴퓨터가 꺼졌거나 바쁜 것이라 명령으로 물어도 같다
+let blocked = new Map()
+
+/** 하나를 읽는다. 바로 묻는 길이 실패했는데 명령은 되면, 그 요청은 한동안 명령으로 읽는다. */
+export const get = async ({ method, params, args, shape }, host = '', { direct = call, command = ask, now = Date.now() } = {}) => {
+  const key = `${host} ${method}`
+  if (blocked.get(key) > now) return command(args, shape, host)
+  try {
+    return shape.parse(await direct(method, params, host))
+  } catch (error) {
+    if (AWAY.has(error?.code)) throw error
+    const found = await command(args, shape, host)
+    console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, error?.message)
+    blocked = new Map([...blocked, [key, now + RETRY_MS]])
+    return found
+  }
+}
+
+/** 한 번에 size개까지만 함께 실행하고, 하나가 끝나면 바로 다음을 시작한다. */
+export const pool = async (items, size, work) => {
+  const queue = items.entries(), done = []
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => { for (const [i, item] of queue) done.push([i, await work(item)]) }))
+  return done.sort(([a], [b]) => a - b).map(([, value]) => value)
 }

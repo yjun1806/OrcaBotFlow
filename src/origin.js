@@ -1,4 +1,4 @@
-const WINDOW = 45 * 60_000, LATE = 60_000, ENOUGH = 2.4
+export const WINDOW = 45 * 60_000, LATE = 60_000, ENOUGH = 2.4
 const wordsOf = (text) => [...new Set((text ?? '').toLowerCase().match(/[a-z0-9]{2,}|[가-힣]{2,}/g) ?? [])]
 // 조사를 떼려고 긴 한글 낱말은 끝 글자를 뺀 앞부분만 맞춰 본다.
 const stem = (word) => (/[가-힣]/.test(word) && word.length > 2 ? word.slice(0, -1) : word)

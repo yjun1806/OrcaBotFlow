@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { askedOf, nextOf, watcher } from '../src/asked.js'
-import { aliasesOf, handoffs } from '../src/handoffs.js'
+import { aliasesOf, handoffs, letterOf } from '../src/handoffs.js'
 import { originsOf } from '../src/origin.js'
 import { liveOf } from '../src/live.js'
 import { korean, mask, spoken } from '../src/text.js'
 
 const at = (minute) => `2026-12-23T09:${String(minute).padStart(2, '0')}:00Z`, now = Date.parse(at(30))
-const mail = (id, from, to, minute, title, extra = {}) => ({ id, type: 'status', from_handle: from, to_handle: to, run_id: null, subject: title, body: `${title} 본문`, created_at: at(minute), ...extra })
+const mail = (id, from, to, minute, title, extra = {}) => letterOf({ id, type: 'status', from_handle: from, to_handle: to, run_id: null, subject: title, body: `${title} 본문`, created_at: at(minute), ...extra })
 const jobs = [{ id: 'j1', bot: 'Backend', dispatch: 'ctx_b', run: 'run_b' }, { id: 'j2', bot: 'QA', dispatch: 'ctx_q', run: null }]
 const sessionBot = new Map([['s-lead', 'Lead'], ['s-back', 'Backend'], ['s-qa', 'QA']])
 const aliases = aliasesOf([{ id: 'Lead', name: 'Lead' }, { id: 'Backend', name: 'Lab Backend' }, { id: 'QA', name: 'Lab QA' }]), team = ['Lead', 'Backend', 'QA']
@@ -23,7 +23,7 @@ test('같은 봇 안의 메시지는 봇 사이 전달에 넣지 않고 작업�
   assert.deepEqual(result.toJob('j1').map((item) => item.id), ['a'])
 })
 test('쉬는 봇이 받은 것, 한 시간 지난 것, 모르는 주소는 뺀다', () => {
-  const old = { ...mail('b', 'orca_session_id:s-lead', 'run:run_b', 1, '옛일'), created_at: '2026-12-23T08:20:00Z' }
+  const old = mail('b', 'orca_session_id:s-lead', 'run:run_b', 1, '옛일', { created_at: '2026-12-23T08:20:00Z' })
   assert.equal(run([mail('a', 'orca_session_id:s-back', 'orca_session_id:s-lead', 1, '보고'), old, mail('c', 'orca_session_id:none', 'run:run_b', 2, '모름')]).between.length, 0)
 })
 test('주고받은 같은 제목은 마지막 하나만, 봇마다 최근 두 건만 남긴다', () => {

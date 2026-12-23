@@ -5,13 +5,16 @@ const HOUR = 3_600_000
 const KINDS = { question: 'question', handoff: 'handoff', escalation: 'trouble', worker_done: 'done' }
 const kindOf = (message) => (/^\s*Re:/i.test(message.subject ?? '') ? 'answer' : KINDS[message.type] ?? 'news')
 
+/** 메시지 하나에서 달라지지 않는 것은 받을 때 한 번만 뽑아 둔다. */
+export const letterOf = (message) => ({ id: message.id, from: message.from_handle, to: message.to_handle, run: message.run_id ?? null, kind: kindOf(message), title: subject(message.subject), body: message.body, at: Date.parse(message.created_at) })
+
 /** 보낸 쪽과 받은 쪽 주소를 봇과 작업으로 바꾼다. */
 const resolver = (messages, jobs, sessionBot) => {
   const byDispatch = new Map(jobs.filter((job) => job.dispatch).map((job) => [job.dispatch, job]))
   const runs = new Map(jobs.filter((job) => job.run).map((job) => [job.run, job.bot]))
   for (const message of messages) {
-    const job = byDispatch.get(message.to_handle.replace(/^dispatch:/, ''))
-    if (job && message.run_id) runs.set(message.run_id, job.bot)
+    const job = message.run && byDispatch.get(message.to.replace(/^dispatch:/, ''))
+    if (job) runs.set(message.run, job.bot)
   }
   return (handle, run) => {
     const [kind, id] = handle.split(':')
@@ -33,8 +36,8 @@ export const aliasesOf = (bots) => {
 export const handoffs = ({ messages, jobs, sessionBot, aliases, now }) => {
   const resolve = resolver(messages, jobs, sessionBot)
   const all = messages.map((message) => {
-    const from = resolve(message.from_handle, message.run_id), to = resolve(message.to_handle, message.run_id)
-    return { id: message.id, kind: kindOf(message), from: from.bot, to: to.bot, job: to.job, title: subject(message.subject), body: message.body, at: Date.parse(message.created_at) }
+    const from = resolve(message.from, message.run), to = resolve(message.to, message.run)
+    return { ...message, from: from.bot, to: to.bot, job: to.job }
   }).filter((item) => item.from && item.to && item.title).sort((a, b) => a.at - b.at)
   const show = (item) => ({ ...item, body: bodyOf(item.body) })
   const origins = originsOf(jobs, all, aliases), started = new Set([...origins.values()].map((item) => item.id))

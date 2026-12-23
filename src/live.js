@@ -5,6 +5,11 @@ const TOOLS = { Bash: 'command', Edit: 'edit', Write: 'edit', MultiEdit: 'edit',
 const readable = (text, lang) => (lang === 'ko' ? korean(text) : !!text?.trim())
 const toolKind = (name) => TOOLS[name] ?? 'tool'
 
+const talks = (message) => message?.role === 'assistant' && message.blocks.every((block) => block.type === 'text')
+const behind = (messages) => messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))
+/** 말을 마치고 멈춘 것이 생각 중인지, 뒤에서 돌린 명령을 기다리는 것인지는 더 앞의 출력을 봐야 안다. */
+export const unsure = ({ transcript }) => talks(transcript?.messages.at(-1)) && !behind(transcript.messages)
+
 const doingOf = (activity, messages, lang) => {
   const last = messages.at(-1)
   if (!last) return null
@@ -12,17 +17,17 @@ const doingOf = (activity, messages, lang) => {
   if (activity && activity !== 'working') return { kind: 'wait', since }
   const tool = last.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
   if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input.description, 60) : '' }
-  const talking = last.role === 'assistant' && last.blocks.every((block) => block.type === 'text')
-  const behind = messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))
-  return { kind: talking && behind ? 'background' : 'think', since }
+  return { kind: talks(last) && behind(messages) ? 'background' : 'think', since }
 }
 
-/** 작업의 최근 출력에서 지금 하는 일과 바로 앞의 말을 고른다. 명령과 그 결과는 내보내지 않는다. */
-export const liveOf = ({ projection, transcript }, startedAt = 0, lang = 'ko') => {
+/** 작업의 최근 출력에서 지금 하는 일과 바로 앞의 말을 고른다. 명령과 그 결과는 내보내지 않는다. earlier는 앞서 읽은 말이라, 출력을 조금만 받아도 이어진다. */
+export const liveOf = ({ projection, transcript }, startedAt = 0, lang = 'ko', earlier = []) => {
   const messages = transcript?.messages ?? []
-  const said = messages
+  const heard = messages
     .filter((message) => message.role === 'assistant' || message.role === 'reasoning')
     .flatMap((message) => message.blocks.filter((block) => block.type === 'text' && readable(block.text, lang)).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })))
+  const from = heard.find((item) => item.at)?.at
+  const said = [...earlier.filter((item) => item && item.at && (from == null || item.at < from)), ...heard]
     // 같은 세션이 이어서 맡은 작업이면 앞 작업에서 한 말이 섞여 있다.
     .filter((item) => !item.at || item.at >= (startedAt ?? 0))
     .filter((item, i, all) => item.text && item.text !== all[i - 1]?.text)

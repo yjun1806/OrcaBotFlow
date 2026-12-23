@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as z from 'zod/mini'
+import { letterOf } from '../src/handoffs.js'
+import { liveOf, unsure } from '../src/live.js'
+import { mailOf, reachBack, readMail } from '../src/mail.js'
+import { get, pool } from '../src/orca.js'
+import { reach } from '../src/reach.js'
+import { readSessions } from '../src/sessions.js'
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms)), away = Object.assign(new Error('꺼짐'), { code: 'remote_runtime_unavailable' })
+const want = (method) => ({ method, params: {}, args: [method], shape: z.object({ n: z.number() }) })
+
+test('바로 읽히면 명령을 쓰지 않고, 모양이 달라졌으면 명령으로 읽고 한동안 그대로 둔다', async () => {
+  const used = [], direct = async (method) => { used.push('바로'); return method === 'ok' ? { n: 1 } : { 다른: '모양' } }, command = async () => { used.push('명령'); return { n: 2 } }
+  assert.deepEqual([await get(want('ok'), '', { direct, command, now: 0 }), used.splice(0)], [{ n: 1 }, ['바로']])
+  assert.deepEqual([await get(want('changed'), '', { direct, command, now: 0 }), used.splice(0)], [{ n: 2 }, ['바로', '명령']])
+  assert.deepEqual([await get(want('changed'), '', { direct, command, now: 1_000 }), used.splice(0)], [{ n: 2 }, ['명령']])
+  await get(want('changed'), '', { direct, command, now: 400_000 })
+  assert.deepEqual(used, ['바로', '명령'])
+})
+test('컴퓨터가 꺼졌거나 명령으로도 안 되는 것은 실패로 두고, 다음에도 바로 읽어 본다', async () => {
+  let calls = 0
+  const command = async () => { calls += 1; throw new Error('없는 작업') }
+  await assert.rejects(get(want('gone'), 'mini', { direct: async () => { throw away }, command }), { message: '꺼짐' })
+  assert.equal(calls, 0)
+  await assert.rejects(get(want('missing'), '', { direct: async () => { throw new Error('없음') }, command }), { message: '없는 작업' })
+  assert.deepEqual(await get(want('missing'), '', { direct: async () => ({ n: 3 }), command }), { n: 3 })
+})
+test('정한 수까지만 함께 실행하고 순서를 지킨다', async () => {
+  let now = 0, most = 0
+  const out = await pool([5, 1, 3, 2], 2, async (n) => { most = Math.max(most, now += 1); await wait(n); now -= 1; return n * 10 })
+  assert.deepEqual([out, most, await pool([], 3, async () => 1)], [[50, 10, 30, 20], 2, []])
+})
+
+const raw = (n) => ({ id: `m${n}`, type: 'status', from_handle: 'a', to_handle: 'b', run_id: null, subject: `제목 ${n}`, body: '', created_at: new Date(n * 60_000).toISOString() })
+const server = (count) => { let size = count; const asked = []; return { asked, grow: (n) => { size += n }, read: async ({ params: { limit } }) => { asked.push(limit); return { messages: Array.from({ length: Math.min(limit, size) }, (_, i) => raw(size - i)) } } } }
+test('메시지는 처음에만 많이 받고, 그 뒤로는 아는 메시지에 닿을 때까지만 받는다', async () => {
+  const box = server(2_000), first = await readMail('가', box.read)
+  assert.deepEqual([first.length, first[0].id, box.asked.splice(0)], [300, 'm2000', [300]])
+  assert.equal(await readMail('가', box.read), first)
+  box.grow(2)
+  assert.deepEqual([(await readMail('가', box.read)).length, box.asked.splice(0)], [302, [6, 6]])
+  box.grow(50)
+  const later = await readMail('가', box.read)
+  assert.deepEqual([later.length, new Set(later.map((letter) => letter.id)).size, later[0].id, box.asked.splice(0)], [352, 352, 'm2052', [6, 100]])
+})
+test('오래된 메시지는 필요한 때까지만 채우고, 필요 없어지면 버린다', async () => {
+  const box = server(2_000)
+  await readMail('나', box.read); box.asked.length = 0
+  await reachBack('나', 1_800 * 60_000, box.read)
+  assert.deepEqual([mailOf('나').length, box.asked.splice(0)], [300, []])
+  await reachBack('나', 1_200 * 60_000, box.read)
+  assert.deepEqual([mailOf('나').length, box.asked.splice(0)], [1_000, [1_000]])
+  await reachBack('나', 1_990 * 60_000, box.read)
+  assert.deepEqual([mailOf('나').length, mailOf('나')[0].id, box.asked], [300, 'm2000', []])
+})
+test('세션은 가끔만 모두 받고 그 사이에는 일하는 것만 받는다', async () => {
+  const asked = [], agents = [{ orcaSessionId: '1', title: '가', state: 'working' }, { orcaSessionId: '2', title: '나', state: 'done' }]
+  const read = async ({ params }) => { asked.push(params.state ?? '모두'); return { agents: params.state ? agents.slice(0, 1) : agents } }
+  const [first, second] = [await readSessions('다', 0, read), await readSessions('다', 3_000, read)]
+  assert.deepEqual([first.working, first.names], [second.working, second.names])
+  assert.deepEqual(first.names.map((item) => item.title), ['가', '나'])
+  await readSessions('다', 21_000, read)
+  assert.deepEqual(asked, ['모두', 'working', '모두'])
+})
+test('꺼진 컴퓨터는 두 번째부터 기다리지 않고, 응답이 돌아오면 다시 읽는다', async () => {
+  let on = false, runs = 0
+  const run = async () => { runs += 1; if (!on) throw away; return '읽음' }, knock = async () => { if (!on) throw away }
+  await assert.rejects(reach('mini', run, knock)); await assert.rejects(reach('mini', run, knock)); await wait(1)
+  assert.equal(runs, 1)
+  on = true
+  await assert.rejects(reach('mini', run, knock)); await wait(1)
+  assert.deepEqual([await reach('mini', run, knock), runs], ['읽음', 2])
+  await assert.rejects(reach('', async () => { throw away }, knock)); assert.equal(await reach('', async () => '이 컴퓨터', knock), '이 컴퓨터')
+})
+test('출력을 조금만 받아도 앞서 읽은 말이 이어지고, 멈춘 까닭을 모르면 알린다', () => {
+  const said = (at, text) => ({ role: 'assistant', timestamp: at, blocks: [{ type: 'text', text }] }), output = (messages) => ({ projection: { runId: 'r', stage: { activity: 'working' } }, transcript: { messages } })
+  const all = [said(1, '첫 번째 말입니다.'), said(2, '두 번째 말입니다.'), said(3, '세 번째 말입니다.')], long = liveOf(output(all)), before = liveOf(output(all.slice(0, 2)))
+  const earlier = [before.before, before.now]
+  assert.deepEqual(liveOf(output(all.slice(2)), 0, 'ko', earlier), long)
+  assert.deepEqual(liveOf(output(all.slice(1)), 0, 'ko', earlier), long)
+  assert.deepEqual([liveOf(output([]), 0, 'ko', earlier).now, liveOf(output([]), 2, 'ko', earlier).before], [before.now, null])
+  const task = { role: 'tool', timestamp: 0, blocks: [{ type: 'background-task', state: 'working' }] }
+  assert.deepEqual([unsure(output(all)), unsure(output([task, ...all])), unsure(output([...all, task])), unsure({ transcript: null })], [true, false, false, false])
+})
+test('메시지에서 달라지지 않는 것은 받을 때 한 번만 뽑는다', () => {
+  assert.deepEqual(letterOf({ ...raw(1), subject: 'Re: 저장 구조', type: 'handoff' }), { id: 'm1', from: 'a', to: 'b', run: null, kind: 'answer', title: '저장 구조', body: '', at: 60_000 })
+})
