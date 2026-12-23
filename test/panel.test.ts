@@ -93,6 +93,11 @@ test('말풍선으로 나온 말은 카드에 「내가 시킴」을 되풀이�
   assert.match(page(team([said('t1', '이걸 하자', { chat: '다른 대화' })], chat('이걸 하자'))), /09:30 내가 시킴/) // 같은 말이라도 다른 대화에서 한 것이다
   assert.match(page(group([bot('1', chat('이걸 하자'))])), /class="by-me">.*09:30 내가 시킴/)
 })
+test('받은 메시지로 시작한 일은 덧붙일 말이 있을 때만 「메시지」라고 적는다', () => {
+  const card = (more: Partial<Work>) => page(group([bot('1', work('c', { kind: 'chat', title: '검토 부탁', asked: { kind: 'message', text: '검토 부탁' }, ...more }))]))
+  assert.doesNotMatch(card({}), /메시지|class="act"/)
+  assert.match(card({ asked: { kind: 'message', text: '다른 내용' } }), /<time>메시지<\/time><span class="said"[^>]*>다른 내용/)
+})
 test('내가 한 말에 든 꺾쇠와 따옴표가 화면을 깨지 않는다', () => {
   const html = page(team([said('"><img src=x>', '<img src=x onerror="alert(1)">')]))
   assert.doesNotMatch(html, /<img/)

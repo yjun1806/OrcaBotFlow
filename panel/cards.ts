@@ -13,13 +13,15 @@ const lastOf = (work: Work): { key: string; text: string } | null => {
   if (got) return { key: got.id, text: `${kindOf(got)}: ${got.title}` }
   return asked && asked.kind !== 'schedule' && !asked.text.startsWith(title.replace(/…$/, '')) ? { key: asked.text, text: asked.text } : null
 }
+/** 시각도 덧붙일 말도 없이 「메시지」라고만 적히는 작업. 알려 주는 것이 없어 줄을 두지 않는다. */
+const bare = ({ at, asked }: Work) => !at && (asked?.kind === 'message' || asked?.kind === 'report')
 const startOf = (work: Work) => {
   const when = origin(work), mine = work.asked?.kind === 'direct'
   return when ? `<time${mine ? ' class="by-me"' : ''}>${mine ? icon('person') : ''}${when}</time>` : ''
 }
 /** 지금 하는 일 하나. 위에서 갈라진 줄이 이 제목 앞까지 이어진다. 그래프에 시작점이나 내 말이 나온 작업(drawn)은 언제 누가 시켰는지를 되풀이하지 않는다. */
 const jobNow = (work: Work, bot: string, state: State, now: number, drawn: boolean) => {
-  const open = state.job === work.id, start = drawn ? '' : startOf(work), said = lastOf(work)
+  const open = state.job === work.id, said = lastOf(work), start = drawn || (!said && bare(work)) ? '' : startOf(work)
   const short = start || said ? `<span class="act" data-key="act">${start}${said ? `<span class="said" data-key="said-${esc(said.key)}">${esc(said.text)}</span>` : ''}</span>` : ''
   return `<article class="job fade ${open ? 'open' : ''}" data-key="job-${esc(work.id)}" data-tip="${esc(work.id)}" ${work.by ? `data-pass="${esc(work.by.id)}"` : ''}><i class="dot" aria-hidden="true"><i></i></i>
     <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, null, now)}${open ? doingNow(work, now) : short}</button>
