@@ -4,6 +4,6 @@ export type Host = { call(method: string, params?: unknown): Promise<unknown> }
 export type Orca = {
   panels: { handle(name: string, handler: (input: unknown) => unknown): Dispose }
   commands: { register(id: string, handler: () => unknown): Dispose }
-  storage: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<unknown>; onDidChange(listener: () => void): Dispose }
+  storage: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<unknown>; onDidChange(listener: (change: { key: string }) => void): Dispose }
   host: Host
 }

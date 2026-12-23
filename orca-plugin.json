@@ -4,10 +4,14 @@
   "name": "Bot Flow",
   "version": "0.0.1",
   "description": "고른 봇들이 누구에게 받은 일을 지금 어디까지 했는지, 그룹마다 하나의 타임라인으로 보여 줍니다.",
-  "author": { "name": "yjun1806" },
+  "author": {
+    "name": "yjun1806"
+  },
   "license": "MIT",
   "repository": "https://github.com/yjun1806/OrcaBotFlow",
-  "engines": { "orca": ">=1.4.316" },
+  "engines": {
+    "orca": ">=1.4.316"
+  },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "worker.mjs",
@@ -19,10 +23,32 @@
         "icon": "branch",
         "entry": "index.html"
       }
+    ],
+    "statusBarItems": [
+      {
+        "id": "asks",
+        "text": "",
+        "icon": "bell",
+        "tone": "warning",
+        "command": "asks.open"
+      }
+    ],
+    "commands": [
+      {
+        "id": "asks.open",
+        "title": "Bot Flow: Answer the bot waiting longest"
+      }
     ]
   },
   "capabilities": [
-    { "kind": "storage:own" },
-    { "kind": "workspace:write" }
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "notifications:show"
+    }
   ]
 }

@@ -1482,9 +1482,9 @@ function _catch(innerType, catchValue) {
     catchValue: typeof catchValue === "function" ? catchValue : constantCatch(catchValue)
   });
 }
-// src/bots/faces.ts
-import { readFile, readdir } from "node:fs/promises";
-import { join as join4 } from "node:path";
+// src/orca/cli.ts
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 // src/orca/app.ts
 import { existsSync } from "node:fs";
@@ -1511,9 +1511,52 @@ var app = () => {
   return join(RESOURCES, OUT);
 };
 
-// src/orca/link.ts
-import { createRequire as createRequire2 } from "node:module";
-import { join as join3 } from "node:path";
+// src/orca/cli.ts
+var exec = promisify(execFile);
+var ask = async (args, shape, host = "") => {
+  const { stdout } = await exec(CLI, [...args, "--environment", host || "local", "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true });
+  const { result } = object({ ok: literal(true), result: unknown() }).parse(JSON.parse(stdout));
+  return shape.parse(result);
+};
+
+// src/orca/shapes.ts
+var s = string2();
+var n = nullish2(number2());
+var text = nullish2(s);
+var list = (shape) => array(object(shape));
+var maybe = (shape) => nullish2(object(shape));
+var SHAPES = {
+  bots: object({
+    bots: list({ id: s, name: s, agent: text, specialty: text, server: maybe({ name: s, on: s }) }),
+    unreachable: nullish2(list({ name: s }))
+  }),
+  chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
+  jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: s, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
+  asks: object({ items: list({
+    uid: s,
+    title: text,
+    status: s,
+    snoozedUntil: n,
+    updatedAt: n,
+    chat: maybe({ id: text }),
+    question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) })
+  }) }),
+  spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
+  sessions: object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
+  plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
+  runs: object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
+  inbox: object({ messages: list({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s }) }),
+  output: object({
+    projection: object({ runId: text, stage: object({ activity: text }) }),
+    transcript: maybe({ messages: list({
+      role: s,
+      timestamp: n,
+      completedAt: n,
+      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null) })
+    }) })
+  }),
+  chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
+};
 
 // src/util/maps.ts
 var put = (map, key, value) => new Map([...map, [key, value]]);
@@ -1547,6 +1590,23 @@ var failing = (label) => (error) => {
   console.error(label, messageOf(error));
   throw new Error(label);
 };
+
+// src/bots/open.ts
+var OPEN = object({ bot: string2(), chat: nullish2(string2()) });
+var openChat = async (host, { name, host: where }, chat) => {
+  const { worktrees } = await ask(["worktree", "ps"], SHAPES.spaces, where);
+  const home = worktrees.find((space) => space.botHome && space.bot === name);
+  if (!home)
+    throw new Error("봇의 공간이 없습니다");
+  if (chat)
+    await ask(["bot", "chats", "open", chat, "--bot", name, ...where ? [] : ["--focus"]], unknown(), where).catch((error) => console.error("대화 탭을 고르지 못했습니다:", messageOf(error)));
+  await host.call("workspace.open", { workspaceId: home.worktreeId });
+  return { opened: true };
+};
+
+// src/orca/link.ts
+import { createRequire as createRequire2 } from "node:module";
+import { join as join3 } from "node:path";
 
 // src/orca/line.ts
 import { createRequire } from "node:module";
@@ -1732,105 +1792,6 @@ var call = async (method, params, host = "") => {
   });
 };
 
-// src/bots/faces.ts
-var KEEP_MS = 60000;
-var LOOKS = object({ bots: array(object({ id: string2(), avatar: nullish2(string2()), avatarColor: _catch(nullish2(string2().check(_regex(/^#[0-9a-f]{6}$/))), null) })) });
-var PICTURE = object({ png: nullish2(string2()) });
-var BASE_COLOR = "#b3dbf4";
-var kept = new Map;
-var looksOf = async (host) => {
-  const old = kept.get(host);
-  if (old && Date.now() < old.until)
-    return old.looks;
-  const looks = await call("bots.list", undefined, host).then((result) => new Map(LOOKS.parse(result).bots.map(({ id, avatar, avatarColor }) => [id, { avatar: avatar ?? "", color: avatarColor ?? "" }]))).catch((error) => {
-    console.error("봇 얼굴을 읽지 못했습니다:", messageOf(error));
-    return old?.looks ?? new Map;
-  });
-  kept = put(kept, host, { until: Date.now() + KEEP_MS, looks });
-  return looks;
-};
-var mascot = async (name, color) => {
-  const folder = join4(app(), "renderer", "assets"), file = (await readdir(folder)).find((item) => item.startsWith(`${name}-`) && item.endsWith(".svg"));
-  if (!file)
-    return null;
-  const svg = await readFile(join4(folder, file), "utf8");
-  return `data:image/svg+xml;base64,${Buffer.from(color ? svg.replaceAll(BASE_COLOR, color) : svg).toString("base64")}`;
-};
-var faceOf = async (id, host) => {
-  const { avatar = "", color = "" } = (await looksOf(host)).get(id) ?? {};
-  if (!avatar)
-    return { image: null, emoji: null };
-  const [kind, value = ""] = avatar.split(":");
-  if (kind === "mascot")
-    return { image: /^[A-Z]\d$/.test(value) ? await mascot(value, color) : null, emoji: null };
-  if (kind !== "upload")
-    return { image: null, emoji: avatar };
-  const { png } = PICTURE.parse(await call("bots.avatar.read", { botId: id }, host));
-  return { image: png ? `data:image/png;base64,${png}` : null, emoji: null };
-};
-
-// src/orca/cli.ts
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-var exec = promisify(execFile);
-var ask = async (args, shape, host = "") => {
-  const { stdout } = await exec(CLI, [...args, "--environment", host || "local", "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true });
-  const { result } = object({ ok: literal(true), result: unknown() }).parse(JSON.parse(stdout));
-  return shape.parse(result);
-};
-
-// src/orca/shapes.ts
-var s = string2();
-var n = nullish2(number2());
-var text = nullish2(s);
-var list = (shape) => array(object(shape));
-var maybe = (shape) => nullish2(object(shape));
-var SHAPES = {
-  bots: object({
-    bots: list({ id: s, name: s, agent: text, specialty: text, server: maybe({ name: s, on: s }) }),
-    unreachable: nullish2(list({ name: s }))
-  }),
-  chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
-  jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: s, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
-  asks: object({ items: list({
-    uid: s,
-    title: text,
-    status: s,
-    snoozedUntil: n,
-    updatedAt: n,
-    chat: maybe({ id: text }),
-    question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) })
-  }) }),
-  spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
-  sessions: object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
-  plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
-  runs: object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
-  inbox: object({ messages: list({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s }) }),
-  output: object({
-    projection: object({ runId: text, stage: object({ activity: text }) }),
-    transcript: maybe({ messages: list({
-      role: s,
-      timestamp: n,
-      completedAt: n,
-      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null) })
-    }) })
-  }),
-  chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
-};
-
-// src/bots/open.ts
-var OPEN = object({ bot: string2(), chat: nullish2(string2()) });
-var openChat = async (host, { name, host: where }, chat) => {
-  const { worktrees } = await ask(["worktree", "ps"], SHAPES.spaces, where);
-  const home = worktrees.find((space) => space.botHome && space.bot === name);
-  if (!home)
-    throw new Error("봇의 공간이 없습니다");
-  if (chat)
-    await ask(["bot", "chats", "open", chat, "--bot", name, ...where ? [] : ["--focus"]], unknown(), where).catch((error) => console.error("대화 탭을 고르지 못했습니다:", messageOf(error)));
-  await host.call("workspace.open", { workspaceId: home.worktreeId });
-  return { opened: true };
-};
-
 // src/orca/reads.ts
 var read = (shape, method, params, ...args) => ({ method, params, args, shape });
 var READS = {
@@ -1885,6 +1846,45 @@ var korean = (text) => {
 };
 var subject = (text) => mask((text ?? "").replace(/^(\s*Re:\s*)+/i, ""));
 
+// src/bots/faces.ts
+import { readFile, readdir } from "node:fs/promises";
+import { join as join4 } from "node:path";
+var KEEP_MS = 60000;
+var LOOKS = object({ bots: array(object({ id: string2(), avatar: nullish2(string2()), avatarColor: _catch(nullish2(string2().check(_regex(/^#[0-9a-f]{6}$/))), null) })) });
+var PICTURE = object({ png: nullish2(string2()) });
+var BASE_COLOR = "#b3dbf4";
+var kept = new Map;
+var looksOf = async (host) => {
+  const old = kept.get(host);
+  if (old && Date.now() < old.until)
+    return old.looks;
+  const looks = await call("bots.list", undefined, host).then((result) => new Map(LOOKS.parse(result).bots.map(({ id, avatar, avatarColor }) => [id, { avatar: avatar ?? "", color: avatarColor ?? "" }]))).catch((error) => {
+    console.error("봇 얼굴을 읽지 못했습니다:", messageOf(error));
+    return old?.looks ?? new Map;
+  });
+  kept = put(kept, host, { until: Date.now() + KEEP_MS, looks });
+  return looks;
+};
+var mascot = async (name, color) => {
+  const folder = join4(app(), "renderer", "assets"), file = (await readdir(folder)).find((item) => item.startsWith(`${name}-`) && item.endsWith(".svg"));
+  if (!file)
+    return null;
+  const svg = await readFile(join4(folder, file), "utf8");
+  return `data:image/svg+xml;base64,${Buffer.from(color ? svg.replaceAll(BASE_COLOR, color) : svg).toString("base64")}`;
+};
+var faceOf = async (id, host) => {
+  const { avatar = "", color = "" } = (await looksOf(host)).get(id) ?? {};
+  if (!avatar)
+    return { image: null, emoji: null };
+  const [kind, value = ""] = avatar.split(":");
+  if (kind === "mascot")
+    return { image: /^[A-Z]\d$/.test(value) ? await mascot(value, color) : null, emoji: null };
+  if (kind !== "upload")
+    return { image: null, emoji: avatar };
+  const { png } = PICTURE.parse(await call("bots.avatar.read", { botId: id }, host));
+  return { image: png ? `data:image/png;base64,${png}` : null, emoji: null };
+};
+
 // src/bots/roster.ts
 var KEEP_MS2 = 30000;
 var kept2 = null;
@@ -1926,6 +1926,151 @@ var reach = async (host, run, knock) => {
       down = add(down, host);
     throw error;
   }
+};
+
+// src/work/asks.ts
+var questionOf = (question) => {
+  const each = (question?.decisions ?? []).map((item) => item.question).filter(Boolean);
+  return spoken(each.length ? each.join(" ") : question?.gist || question?.text || "", 240);
+};
+var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" && !((item.snoozedUntil ?? 0) > now)).map((item) => ({ id: item.uid, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+
+// src/work/lists.ts
+var ENDED = new Set(["completed", "done", "failed", "canceled", "cancelled"]);
+var ended = (job) => ENDED.has(job.state);
+var HERE_MS = 2500;
+var AWAY_MS = 20000;
+var MOVED_MS = 5000;
+var lists = new Map;
+var working = new Map;
+var timeOf = (value) => value == null ? null : typeof value === "number" ? value : Date.parse(value) || null;
+var readBot = async ({ id, name, host }) => {
+  const old = lists.get(id), at = Date.now(), who = { id, name };
+  if (old && at - old.at < (host ? old.moved ? MOVED_MS : AWAY_MS : HERE_MS))
+    return old.bot;
+  const [chats, work, asks] = await Promise.all([
+    get(READS.chats(who), host).catch(() => null),
+    get(READS.jobs(who), host).catch(() => null),
+    get(READS.asks(who), host).catch(() => null)
+  ]);
+  const bot = {
+    id,
+    host,
+    partial: !chats || !work,
+    chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
+    asks: asksOf(asks?.items ?? [], Date.now()),
+    seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
+    jobs: (work?.items ?? []).map((job) => ({
+      id: job.id,
+      bot: id,
+      host,
+      title: mask(job.title),
+      note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null,
+      agent: job.agent ?? "",
+      where: mask(job.workspace),
+      state: job.state,
+      at: job.startedAt ?? null,
+      dispatch: job.dispatchId ?? null
+    }))
+  };
+  lists = put(lists, id, { at, bot, moved: false });
+  return bot;
+};
+var recent = (id, maxAge) => {
+  const old = lists.get(id);
+  return old && Date.now() - old.at < maxAge ? old.bot : null;
+};
+var watchLists = (host, agents, bots) => {
+  const old = working.get(host), next = new Set(agents.flatMap((agent) => agent.orcaSessionId ?? []));
+  working = put(working, host, next);
+  if (!old)
+    return;
+  const moved = [...new Set([...next, ...old])].filter((id) => old.has(id) !== next.has(id)), owner = new Map(bots.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id])));
+  if (!moved.length)
+    return;
+  const owners = new Set(moved.map((id) => owner.get(id))), all = owners.has(undefined);
+  lists = new Map([...lists].map(([id, item]) => [id, item.bot.host === host && (all || owners.has(id)) ? { ...item, moved: true } : item]));
+};
+
+// src/alert/words.ts
+var WORDS = {
+  ko: { count: (n) => `내 답 필요 ${n}건`, title: (bot) => `${bot} · 내 답 필요`, more: (n) => `그 밖에 ${n}건` },
+  en: { count: (n) => `${n} need${n === 1 ? "s" : ""} you`, title: (bot) => `${bot} needs your answer`, more: (n) => `and ${n} more` }
+};
+var wordsFor = (lang) => WORDS[lang];
+var langOf = (saved, locale = Intl.DateTimeFormat().resolvedOptions().locale) => saved === "ko" || saved === "en" ? saved : locale.startsWith("ko") ? "ko" : "en";
+
+// src/alert/alert.ts
+var ITEM = "asks";
+var TIP = 256;
+var NAMED = 4;
+var cut2 = (text, max) => text.length > max ? `${text.slice(0, max - 1)}…` : text;
+var inOrder = (asks) => asks.toSorted((a, b) => (a.at ?? 0) - (b.at ?? 0));
+var withBot = ({ id, name }, asks) => asks.map((ask) => ({ ...ask, bot: id, name }));
+var fromFlow = ({ groups, people, partial }, before) => {
+  const names = new Map(people.map((bot) => [bot.id, bot.name])), read = groups.flatMap((group) => group.bots).filter((bot) => !partial.includes(bot.id)), done = new Set(read.map((bot) => bot.id));
+  return inOrder([...read.flatMap(({ id, asks }) => withBot({ id, name: names.get(id) ?? "" }, asks)), ...before.filter((ask) => !done.has(ask.bot))]);
+};
+var keyOf = (ask) => `${ask.id} ${ask.text}`;
+var itemOf = (asks, lang) => {
+  if (!asks.length)
+    return { id: ITEM, visible: false };
+  const t = wordsFor(lang), left = asks.length - NAMED;
+  return { id: ITEM, visible: true, icon: "bell", tone: "warning", text: t.count(asks.length), tooltip: cut2([...asks.slice(0, NAMED).map((ask) => `${ask.name}: ${ask.title}`), ...left > 0 ? [t.more(left)] : []].join(`
+`), TIP) };
+};
+var noticeOf = (asks, known, lang) => {
+  const [first, ...rest] = known ? asks.filter((ask) => !known.has(keyOf(ask))) : [], t = wordsFor(lang);
+  return first ? { title: t.title(first.name), body: [cut2(first.title, 120), ...rest.length ? [t.more(rest.length)] : []].join(" · ") } : null;
+};
+
+// src/alert/watch.ts
+var EVERY_MS = 60000;
+var FRESH_MS = 25000;
+var SOON_MS = 1500;
+var REMEMBER = 500;
+var GROUPS = array(object({ bots: array(string2()) }));
+var WATCHED = new Set(["groups", "notify", "lang"]);
+var readAsks = async ({ id, name, host }) => recent(id, FRESH_MS)?.asks ?? asksOf((await reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host))).items, Date.now());
+var watchAsks = (orca) => {
+  let known = null, waiting = [], shown = "", timer;
+  const tell = async (asks) => {
+    const [notify, saved] = await Promise.all([orca.storage.get("notify"), orca.storage.get("lang")]), lang = langOf(saved), notice = notify === true ? noticeOf(asks, known, lang) : null, item = itemOf(asks, lang);
+    waiting = asks;
+    known = new Set([...known ?? [], ...asks.map(keyOf)].slice(-REMEMBER));
+    if (JSON.stringify(item) !== shown)
+      await orca.host.call("statusBar.update", item);
+    shown = JSON.stringify(item);
+    if (notice)
+      await orca.host.call("notifications.show", notice);
+  };
+  const look = async () => {
+    const picked = new Set((GROUPS.safeParse(await orca.storage.get("groups")).data ?? []).flatMap((group) => group.bots));
+    const bots = picked.size ? (await once("bots", readRoster)).bots.filter((bot) => picked.has(bot.id)) : [];
+    const asks = await pool(bots, 4, async (bot) => readAsks(bot).then((found) => withBot(bot, found), () => waiting.filter((ask) => ask.bot === bot.id)));
+    await tell(inOrder(asks.flat()));
+  };
+  const safely = (run) => once("asks", run).catch((error) => console.error("답이 필요한 일을 확인하지 못했습니다:", messageOf(error)));
+  const plan = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      safely(look).finally(() => plan(EVERY_MS));
+    }, ms);
+  };
+  orca.commands.register("asks.open", async () => {
+    const [first] = waiting, bot = first && (await once("bots", readRoster)).bots.find((item) => item.id === first.bot);
+    if (bot)
+      await openChat(orca.host, bot, first.chat);
+  });
+  orca.storage.onDidChange(({ key }) => {
+    if (WATCHED.has(key))
+      plan(SOON_MS);
+  });
+  plan(SOON_MS);
+  return { seen: (flow) => {
+    safely(() => tell(fromFlow(flow, waiting)));
+    plan(EVERY_MS);
+  } };
 };
 
 // src/mail/origin.ts
@@ -2168,66 +2313,6 @@ var readJob = async (job, lang) => {
   return { ...job, ...live ?? STILL, kind: "job" };
 };
 
-// src/work/asks.ts
-var questionOf = (question) => {
-  const each = (question?.decisions ?? []).map((item) => item.question).filter(Boolean);
-  return spoken(each.length ? each.join(" ") : question?.gist || question?.text || "", 240);
-};
-var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" && !((item.snoozedUntil ?? 0) > now)).map((item) => ({ id: item.uid, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-
-// src/work/lists.ts
-var ENDED = new Set(["completed", "done", "failed", "canceled", "cancelled"]);
-var ended = (job) => ENDED.has(job.state);
-var HERE_MS = 2500;
-var AWAY_MS = 20000;
-var MOVED_MS = 5000;
-var lists = new Map;
-var working = new Map;
-var timeOf = (value) => value == null ? null : typeof value === "number" ? value : Date.parse(value) || null;
-var readBot = async ({ id, name, host }) => {
-  const old = lists.get(id), at = Date.now(), who = { id, name };
-  if (old && at - old.at < (host ? old.moved ? MOVED_MS : AWAY_MS : HERE_MS))
-    return old.bot;
-  const [chats, work, asks] = await Promise.all([
-    get(READS.chats(who), host).catch(() => null),
-    get(READS.jobs(who), host).catch(() => null),
-    get(READS.asks(who), host).catch(() => null)
-  ]);
-  const bot = {
-    id,
-    host,
-    partial: !chats || !work,
-    chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
-    asks: asksOf(asks?.items ?? [], Date.now()),
-    seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
-    jobs: (work?.items ?? []).map((job) => ({
-      id: job.id,
-      bot: id,
-      host,
-      title: mask(job.title),
-      note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null,
-      agent: job.agent ?? "",
-      where: mask(job.workspace),
-      state: job.state,
-      at: job.startedAt ?? null,
-      dispatch: job.dispatchId ?? null
-    }))
-  };
-  lists = put(lists, id, { at, bot, moved: false });
-  return bot;
-};
-var watchLists = (host, agents, bots) => {
-  const old = working.get(host), next = new Set(agents.flatMap((agent) => agent.orcaSessionId ?? []));
-  working = put(working, host, next);
-  if (!old)
-    return;
-  const moved = [...new Set([...next, ...old])].filter((id) => old.has(id) !== next.has(id)), owner = new Map(bots.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id])));
-  if (!moved.length)
-    return;
-  const owners = new Set(moved.map((id) => owner.get(id))), all = owners.has(undefined);
-  lists = new Map([...lists].map(([id, item]) => [id, item.bot.host === host && (all || owners.has(id)) ? { ...item, moved: true } : item]));
-};
-
 // src/work/plans.ts
 var KEEP_MS3 = 17000;
 var NEVER = Date.UTC(9000, 0);
@@ -2332,9 +2417,9 @@ var trace = ({ letters, jobs, sessionBot, all }) => {
 };
 
 // src/flow/read.ts
-var GROUPS = object({ groups: array(object({ id: string2(), bots: array(string2()).check(_maxLength(200)) })).check(_maxLength(30)), lang: _default(_enum(["ko", "en"]), "ko") });
+var GROUPS2 = object({ groups: array(object({ id: string2(), bots: array(string2()).check(_maxLength(200)) })).check(_maxLength(30)), lang: _default(_enum(["ko", "en"]), "ko") });
 var readFlow = async (input) => {
-  const { groups, lang } = GROUPS.parse(input), { bots: all, offline, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots));
+  const { groups, lang } = GROUPS2.parse(input), { bots: all, offline, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots));
   const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))];
   const readOne = (host) => reach(host, () => readHost(host, picked.filter((bot) => bot.host === host), all, lang), () => get(READS.working(), host)).catch((error) => {
     console.error("컴퓨터 하나를 읽지 못했습니다:", messageOf(error));
@@ -2365,6 +2450,8 @@ var FACE = object({ id: string2() });
 var roster = () => once("bots", readRoster);
 var botOf = async (id) => (await roster()).bots.find((bot) => bot.id === id);
 var src_default = (orca) => {
+  const watch = watchAsks(orca);
+  let last = null;
   orca.panels.handle("bots.list", () => roster().catch(failing("봇 목록 조회 실패")));
   orca.panels.handle("bots.face", async (input) => {
     const { id } = FACE.parse(input), bot = await botOf(id);
@@ -2374,7 +2461,16 @@ var src_default = (orca) => {
     const { bot: id, chat } = OPEN.parse(input), bot = await botOf(id);
     return bot ? once(`open ${id} ${chat ?? ""}`, () => openChat(orca.host, bot, chat)).catch(failing("봇 대화 열기 실패")) : { opened: false };
   });
-  orca.panels.handle("flow.read", (input) => once(`flow ${JSON.stringify(input)}`, () => readFlow(input)).catch(failing("Orca 상태 조회 실패")));
+  orca.panels.handle("flow.read", (input) => {
+    const key = JSON.stringify(input);
+    return once(`flow ${key}`, async () => {
+      const flow = await readFlow(input);
+      last = { key, flow };
+      watch.seen(flow);
+      return flow;
+    }).catch(failing("Orca 상태 조회 실패"));
+  });
+  orca.panels.handle("flow.last", (input) => last?.key === JSON.stringify(input) ? last.flow : null);
 };
 export {
   src_default as default
