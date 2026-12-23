@@ -42,3 +42,9 @@ test('그룹 밖의 봇이 시킨 일은 화살표 없이 시작점만 남고, �
   const { events, lanes } = layoutOf({ handoffs: [], bots: [{ id: '2', work: [work('x', '9')] }, { id: '1', work: [work('y', '2')] }, { id: '3', work: [] }] }, 400, (id) => id)
   assert.deepEqual([events.map((event) => event.pass?.from ?? null), lanes.map((lane) => lane.id)], [[null, '2'], ['2', '1']])
 })
+test('같은 분에 같은 봇이 시킨 일은 지난 일 한 줄에 모이고, 분이나 시킨 봇이 다르면 따로 놓인다', () => {
+  const work = (id, at, from) => ({ id, at, doing: { kind: 'think' }, got: [], by: { id: `m${id}`, from } })
+  const { rows, rowOf } = layoutOf({ handoffs: [], bots: [{ id: '1', work: [] }, { id: '2', work: [work('a', 60_000, '1'), work('d', 150_000, '1')] }, { id: '3', work: [work('b', 90_000, '1'), work('c', 90_000, '2')] }] }, 400, (id) => id)
+  assert.deepEqual(rows.map((row) => row.events.map((event) => event.id)), [['a', 'b'], ['c'], ['d']])
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => rowOf.get(id)), ['a', 'a', 'c', 'd'])
+})
