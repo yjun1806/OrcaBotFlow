@@ -32,9 +32,11 @@ const ICONS = {
   chat: '<path d="M13.5 10a1.5 1.5 0 0 1-1.5 1.5H5.2l-2.7 2.6V3.6a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5Z"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   check: '<path d="M3.5 8.4 6.6 11.5 12.5 4.8"/>',
-  trash: '<path d="M3 4.5h10M6.5 4.5v-1h3v1M4.5 4.5l.5 8h6l.5-8"/>'
+  trash: '<path d="M3 4.5h10M6.5 4.5v-1h3v1M4.5 4.5l.5 8h6l.5-8"/>',
+  chevron: '<path d="M4 6l4 4 4-4"/>',
+  alert: '<circle cx="8" cy="8" r="5.75"/><path d="M8 5.2v3.3M8 10.8h.01"/>'
 }
-export const icon = (name) => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`
+export const icon = (name, more = '') => `<svg class="icon${more && ` ${more}`}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`
 
 // 4초마다 다시 그려도 초점과 스크롤이 유지되도록 바뀐 곳만 고친다.
 const drawn = new WeakMap()

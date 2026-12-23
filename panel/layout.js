@@ -4,7 +4,9 @@ export const moving = (work) => !!work.doing && !STILL.has(work.doing.kind)
 export const blocked = (work) => work.doing?.kind === 'blocked'
 
 const PASSES = 3 // 지난 일은 짧게, 마지막에 넘긴 것만
-const AXIS = 40, RAIL = 53, TEXT = 68 // 시각 자리, 카드 안에서 봇 얼굴과 작업 점이 놓이는 줄, 글이 시작하는 자리. 작업이 늘어도 변하지 않는다.
+// 시각 자리, 카드 안에서 봇 얼굴과 작업 점이 놓이는 줄, 글이 시작하는 자리. 작업이 늘어도 변하지 않는다.
+// 줄은 글에서 14px 왼쪽이다. 20px 얼굴의 가운데가 줄에 놓이고 얼굴과 글 사이가 4px이 된다. panel.css의 --text, --gutter와 맞물린다.
+const AXIS = 40, RAIL = 54, TEXT = 68
 const CABLE = 28 // 「지금」 아래에서 봇 줄이 모이는 묶음의 가장 넓은 폭
 // 대화는 시작 시각이 남지 않아 맨 뒤에 둔다.
 const byStart = (a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0

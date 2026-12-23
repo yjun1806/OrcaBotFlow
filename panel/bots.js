@@ -16,7 +16,8 @@ export const hostIcon = (id) => `<span class="where" title="${esc(hostName(id))}
 /** 봇의 실행 환경. 컴퓨터가 하나뿐이면 알릴 것이 없다. */
 export const whereOf = (id) => (hosts.length > 1 && people.has(id) ? people.get(id).host ?? '' : null)
 export const tone = (id) => `var(--tone-${tones[id] ?? 'other'})`
-export const avatar = (id, { size = '' } = {}) => `<span class="avatar ${size}" data-bot="${esc(id)}"><b>${esc([...nameOf(id)][0])}</b></span>`
+/** 얼굴. 이름이 옆에 적혀 있으면 화면 낭독기가 건너뛰고, 얼굴만 있는 자리(named)에서는 이름을 읽고 손을 대면 이름이 뜬다. */
+export const avatar = (id, { size = '', named = false } = {}) => `<span class="avatar ${size}" data-bot="${esc(id)}" ${named ? `role="img" aria-label="${esc(nameOf(id))}" title="${esc(nameOf(id))}"` : 'aria-hidden="true"'}><b>${esc([...nameOf(id)][0])}</b></span>`
 
 /** 줄이 새로 생긴 봇에게 남은 색을 준다. 이미 색이 있는 봇은 바뀌지 않고, 색이 모자라면 지금 줄이 없는 봇의 색을 넘겨받는다. */
 export const assignTones = (held, ids) => ids.reduce((out, id) => {
@@ -44,7 +45,7 @@ const shrink = async (src) => {
 const ruleOf = async (id, { image, emoji }) => {
   const spot = `.avatar[data-bot="${CSS.escape(id)}"]`
   if (image) return `${spot}{background:url(${await shrink(image)}) center/cover}${spot} b{display:none}`
-  return emoji ? `${spot} b{font-size:0}${spot} b::before{content:${JSON.stringify(emoji)};font-size:12px}` : ''
+  return emoji ? `${spot} b{font-size:0}${spot} b::before{content:${JSON.stringify(emoji)};font-size:calc(var(--size) * .6)}` : ''
 }
 export const loadFaces = (list, ask) => Promise.all(list.filter(({ id, look }) => look && looks.get(id) !== look).map(async ({ id, look }) => {
   looks = new Map([...looks, [id, look]])

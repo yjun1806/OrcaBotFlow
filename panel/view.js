@@ -30,14 +30,14 @@ const story = (work, bot, state) => {
   const words = [before, said === last ? null : last, note && said !== note ? { ...note, tag: t.note } : null].filter(Boolean).map((item, i) => ({ at: item.at ?? 0, html: `<li data-key="words-${i}"><p class="row"><time>${item.at ? clock(item.at) : ''}</time><span>${item.tag ? `<i class="tag">${item.tag}</i> ` : ''}${esc(item.text)}</span></p></li>` }))
   const start = asked ? [{ at: at ?? 0, html: `<li data-key="asked"><p class="row"><time>${at ? clock(at) : ''}</time><span><i class="tag">${t.asked[asked.kind]}</i> <span class="subject">${esc(asked.text)}</span></span></p></li>` }] : []
   const past = [...start, ...(by ? [{ at: by.at, html: step(by, t.given, bot, on(by)) }] : []), ...got.map((item) => ({ at: item.at, html: step(item, kindOf(item), bot, on(item)) })), ...words].sort((a, b) => a.at - b.at)
-  return `<div class="story" data-key="story">${said ? `<p class="saying" data-key="saying">${esc(said.text)}</p>` : ''}${past.length ? `<ol data-key="past">${past.map((item) => item.html).join('')}</ol>` : ''}${work.kind === 'chat' && !work.home ? `<button class="text-button" data-key="talk" ${talkTo(state, bot, work.id)}>${t.openThis}</button>` : ''}</div>`
+  return `<div class="story" data-key="story">${said ? `<p class="saying" data-key="saying">${esc(said.text)}</p>` : ''}${past.length ? `<ol data-key="past">${past.map((item) => item.html).join('')}</ol>` : ''}${work.kind === 'chat' && !work.home ? `<button class="chip" data-key="talk" ${talkTo(state, bot, work.id)}>${icon('chat')}${t.openThis}</button>` : ''}</div>`
 }
 /** 펼치면 짧은 상태 대신 무엇을 얼마나 하고 있는지 다 적는다. */
 const doingNow = (work, now) => `<span class="act full" data-key="full"><b class="state">${wordsOf(work.doing)[1]} ${timer(work.doing, now)}</b>${work.doing?.note ? ` <span>${esc(work.doing.note)}</span>` : ''}${work.at ? ` <span class="for">${t.running(duration(now - work.at))}</span>` : ''}</span>`
 
 /** 언제 무엇 때문에 시작했는지. 작업은 시작한 때만, 대화는 예약인지 직접 시킨 일인지도 적는다. */
 const origin = ({ at, asked }) => (asked ? [at && clock(at), asked.kind === 'report' ? t.reported : t.asked[asked.kind]].filter(Boolean).join(' ') : at ? t.since(clock(at)) : '')
-const heading = (work, bot) => `<span class="name">${bot ? avatar(bot, { size: 'tiny' }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${bot || !origin(work) ? '' : `<time>${origin(work)}</time>`}</span>`
+const heading = (work, bot) => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${bot || !origin(work) ? '' : `<time>${origin(work)}</time>`}</span>`
 
 /** 지난 일 한 줄. 언제 누구에게서 갈라졌는지만 그림으로 보이고, 내용은 누르거나 손을 대면 나온다. */
 const eventRow = ({ type, id, bot, at, pass }, before, state) => {
@@ -57,7 +57,7 @@ const jobNow = (work, bot, state, now) => {
     <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work)}${open ? doingNow(work, now) : `<span class="act" data-key="act"><b class="state" title="${long}">${short} ${timer(work.doing, now)}</b>${said ? ` <span class="said" data-key="said-${esc(said.key)}">${esc(said.text)}</span>` : ''}</span>`}</button>
     ${open ? story(work, bot, state) : ''}</article>`
 }
-const botNow = (lane, state, now) => `<section class="bot" data-key="bot-${esc(lane.id)}" data-lane="${esc(lane.id)}"><h3>${avatar(lane.id, { size: 'small' })}<span>${esc(nameOf(lane.id))}</span>${whereOf(lane.id) == null ? '' : hostIcon(whereOf(lane.id))}<button class="icon-button talk" ${talkTo(state, lane.id)} aria-label="${esc(t.openChat(nameOf(lane.id)))}" title="${esc(t.openChat(nameOf(lane.id)))}">${icon('chat')}</button></h3>${lane.jobs.map((work) => jobNow(work, lane.id, state, now)).join('')}</section>`
+const botNow = (lane, state, now) => `<section class="bot" data-key="bot-${esc(lane.id)}" data-lane="${esc(lane.id)}"><h3>${avatar(lane.id)}<span>${esc(nameOf(lane.id))}</span>${whereOf(lane.id) == null ? '' : hostIcon(whereOf(lane.id))}<button class="icon-button talk" ${talkTo(state, lane.id)} aria-label="${esc(t.openChat(nameOf(lane.id)))}" title="${esc(t.openChat(nameOf(lane.id)))}">${icon('chat')}</button></h3>${lane.jobs.map((work) => jobNow(work, lane.id, state, now)).join('')}</section>`
 
 const stillRow = ({ bot, work }, state, now) => {
   const open = state.job === work.id
@@ -70,13 +70,13 @@ const ASKS = 3 // 먼저 보이는 수. 나머지는 눌러서 펼친다
 /** 사람의 답을 기다리는 일. 누르면 그 질문이 나온 대화가 열린다. */
 const asksOf = (group, state, now) => {
   const all = group.bots.flatMap((bot) => (bot.asks ?? []).map((ask) => ({ bot: bot.id, ask }))).sort((a, b) => (a.ask.at ?? 0) - (b.ask.at ?? 0)), open = state.asks.includes(group.id)
-  const row = ({ bot, ask }) => `<button class="ask" data-key="ask-${esc(ask.id)}" ${talkTo(state, bot, ask.chat)} title="${esc(t.openChat(nameOf(bot)))}"><span class="name">${avatar(bot, { size: 'tiny' })}<span class="title">${esc(ask.title || t.untitled)}</span>${ask.at ? `<time>${t.ago(duration(now - ask.at))}</time>` : ''}</span>${ask.text ? `<span class="act"><span class="said">${esc(ask.text)}</span></span>` : ''}</button>`
-  return all.length ? `<section class="asks" data-key="asks"><h3>${t.asks(all.length)}</h3>${(open ? all : all.slice(0, ASKS)).map(row).join('')}${all.length > ASKS ? `<button class="text-button" data-key="asks-more" data-asks="${esc(group.id)}" aria-expanded="${open}">${open ? t.less : t.more(all.length - ASKS)}</button>` : ''}</section>` : ''
+  const row = ({ bot, ask }) => `<button class="ask" data-key="ask-${esc(ask.id)}" ${talkTo(state, bot, ask.chat)} title="${esc(t.openChat(nameOf(bot)))}"><span class="name">${avatar(bot, { size: 'tiny', named: true })}<span class="title">${esc(ask.title || t.untitled)}</span>${ask.at ? `<time>${t.ago(duration(now - ask.at))}</time>` : ''}${icon('chat')}</span>${ask.text ? `<span class="act"><span class="said">${esc(ask.text)}</span></span>` : ''}</button>`
+  return all.length ? `<section class="asks" data-key="asks"><h3>${t.asks(all.length)}</h3>${(open ? all : all.slice(0, ASKS)).map(row).join('')}${all.length > ASKS ? `<button class="more" data-key="asks-more" data-asks="${esc(group.id)}" aria-expanded="${open}">${open ? t.less : t.more(all.length - ASKS)}${icon('chevron', 'chev')}</button>` : ''}</section>` : ''
 }
 
 const DAY = 86_400_000
 /** 그룹 하나의 타임라인. 위는 언제 누구에게서 갈라졌는지, 「지금」 아래는 실행 중인 봇과 지금 하는 일이다. */
-const timeline = (group, layout, state, now, titled) => {
+const timeline = (group, layout, state, now) => {
   // 줄이 서로 엇갈리지 않도록 오른쪽 줄의 봇부터 놓는다.
   const { events, lanes, alone, named } = layout, busy = lanes.filter((lane) => lane.jobs.length).reverse(), free = group.bots.filter((bot) => !bot.work.length)
   // 자기 일은 없어도 맡긴 일이 진행 중인 봇은 쉬는 봇과 나눠 보여 준다.
@@ -85,23 +85,23 @@ const timeline = (group, layout, state, now, titled) => {
   const asked = free.filter((bot) => given(bot.id)), idle = free.filter((bot) => !given(bot.id))
   const rest = group.bots.flatMap((bot) => bot.work.filter((work) => !moving(work)).map((work) => ({ bot: bot.id, work }))), stuck = rest.filter(({ work }) => blocked(work)), waiting = rest.filter(({ work }) => !blocked(work))
   const faces = [...new Set(waiting.map(({ bot }) => bot))], open = state.waiting.includes(group.id), last = (bot) => `${nameOf(bot.id)}${whereOf(bot.id) == null ? '' : `, ${hostName(whereOf(bot.id))}`}${bot.seen ? `, ${t.lastSeen(duration(now - bot.seen))}` : ''}${bot.next ? `, ${t.nextPlan(bot.next.title)}` : ''}`
-  return `${lanes.length ? `<div class="heads named-${named}" data-key="heads">${lanes.map((lane) => `<span data-key="head-${esc(lane.id)}" style="left:${lane.x}px;width:${layout.col}px" title="${esc(nameOf(lane.id))}">${avatar(lane.id, { size: layout.col < 22 ? 'tiny' : 'head' })}${named ? `<b>${esc(nameOf(lane.id))}</b>` : ''}</span>`).join('')}</div>` : ''}
+  return `${lanes.length ? `<div class="heads named-${named}" data-key="heads">${lanes.map((lane) => `<span data-key="head-${esc(lane.id)}" style="left:${lane.x}px;width:${layout.col}px" title="${esc(nameOf(lane.id))}"${named ? '' : ` role="img" aria-label="${esc(nameOf(lane.id))}"`}>${avatar(lane.id, { size: layout.col < 22 ? 'tiny' : '' })}${named ? `<b>${esc(nameOf(lane.id))}</b>` : ''}</span>`).join('')}</div>` : ''}
     <svg class="wires" aria-hidden="true" data-key="wires" data-keep></svg>
     ${events.map((event, i) => eventRow(event, events[i - 1], state)).join('')}
     ${lanes.length ? `<p class="now-line" data-key="now-line" style="margin-bottom:${layout.turn}px"><b>${t.now}</b></p>` : ''}
-    ${busy.length || alone.length ? [...busy, ...alone].map((lane) => botNow(lane, state, now)).join('') : titled ? '' : `<p class="blank" data-key="blank">${t.nobody}</p>`}
+    ${[...busy, ...alone].map((lane) => botNow(lane, state, now)).join('')}
     ${stuck.length || waiting.length || free.length ? `<footer data-key="still">${stuck.map((item) => stillRow(item, state, now)).join('')}
-    ${waiting.length ? `<button class="fold" data-key="fold" data-waiting="${esc(group.id)}" aria-expanded="${open}"><span>${t.waiting(waiting.length)}</span>${faces.map((id) => avatar(id, { size: 'tiny' })).join('')}</button>${open ? waiting.map((item) => stillRow(item, state, now)).join('') : ''}` : ''}
-    ${asked.length ? `<p class="idle" data-key="asked"><span>${t.givers}</span>${asked.map((bot) => `<i class="given" data-key="asked-${esc(bot.id)}">${avatar(bot.id, { size: 'tiny' })}${esc(nameOf(bot.id))}, ${t.givenCount(given(bot.id))}</i>`).join('')}</p>` : ''}
-    ${idle.length ? `<p class="idle" data-key="idle"><span>${t.idle}</span>${idle.map((bot) => `<button class="face" data-key="idle-${esc(bot.id)}" ${talkTo(state, bot.id)} aria-label="${esc(t.openChat(nameOf(bot.id)))}" title="${esc(last(bot))}">${avatar(bot.id, { size: 'tiny' })}${soon(bot) ? `${esc(nameOf(bot.id))}, ${t.planAt(clock(bot.next.at))}` : ''}</button>`).join('')}</p>` : ''}</footer>` : ''}`
+    ${waiting.length ? `<button class="fold" data-key="fold" data-waiting="${esc(group.id)}" aria-expanded="${open}"><span class="label">${t.waiting(waiting.length)}</span><span class="faces">${faces.map((id) => avatar(id, { size: 'tiny', named: true })).join('')}${icon('chevron', 'chev')}</span></button>${open ? waiting.map((item) => stillRow(item, state, now)).join('') : ''}` : ''}
+    ${asked.length ? `<p class="idle" data-key="asked"><span class="label">${t.givers}</span><span class="faces">${asked.map((bot) => `<i class="given" data-key="asked-${esc(bot.id)}">${avatar(bot.id, { size: 'tiny' })}${esc(nameOf(bot.id))}, ${t.givenCount(given(bot.id))}</i>`).join('')}</span></p>` : ''}
+    ${idle.length ? `<p class="idle" data-key="idle"><span class="label">${t.idle}</span><span class="faces">${idle.map((bot) => `<button class="face" data-key="idle-${esc(bot.id)}" ${talkTo(state, bot.id)} aria-label="${esc(t.openChat(nameOf(bot.id)))}" title="${esc(last(bot))}">${avatar(bot.id, { size: 'tiny' })}${soon(bot) ? `<span>${esc(nameOf(bot.id))}, ${t.planAt(clock(bot.next.at))}</span>` : ''}</button>`).join('')}</span></p>` : ''}</footer>` : ''}`
 }
 
 const headingOf = (group, title, folded) => {
   const { bots, run, needs } = summary([group])
-  return `<h2 data-key="title"><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : t.allIdle}${needs ? `<b>${t.needs(needs)}</b>` : ''}</span></button></h2>`
+  return `<h2 data-key="title"><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : t.allIdle}${folded && needs ? `<b>${t.needs(needs)}</b>` : ''}</span>${icon('chevron', 'chev')}</button></h2>`
 }
 /** 그룹마다 타임라인 하나씩 위아래로 놓는다. 그룹이 하나뿐이면 제목이 없다. */
 export const flowView = (groups, state, now) => groups.map(({ group, title, layout }) => {
   const folded = groups.length > 1 && state.folded.includes(group.id)
-  return `<section class="group" data-key="group-${esc(group.id)}">${groups.length > 1 ? headingOf(group, title, folded) : ''}${folded ? '' : `${asksOf(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now, groups.length > 1)}</div>`}</section>`
+  return `<section class="group" data-key="group-${esc(group.id)}">${groups.length > 1 ? headingOf(group, title, folded) : ''}${folded ? '' : `${asksOf(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div>`}</section>`
 }).join('')

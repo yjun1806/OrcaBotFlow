@@ -29,14 +29,18 @@ const subline = ({ data, error, paused, editing }) => {
   if (editing) return t.chooseHint
   if (!data) return ''
   const { run, still, needs } = summary(data.groups)
-  const counts = t.list([needs && t.needs(needs), run && t.runCount(run), still && t.stillCount(still)].filter(Boolean))
+  // 그룹이 하나면 내 답을 기다리는 일이 바로 아래에 나온다. 여러 그룹이면 화면 밖에 있을 수 있어 여기서 모두 합쳐 알린다.
+  const counts = t.list([data.groups.length > 1 && needs && t.needs(needs), run && t.runCount(run), still && t.stillCount(still)].filter(Boolean))
   const fresh = paused ? t.pausedAt(clock(data.at)) : error ? t.staleAt(clock(data.at)) : t.live
-  return counts ? t.list([fresh, counts]) : fresh
+  return counts ? `${fresh} · ${counts}` : fresh // 갱신 상태와 건수는 다른 종류라 가운뎃점으로 나눈다
 }
+/** 읽지 못한 까닭. 아직 아무것도 못 읽었으면 머리글이 이미 말했으므로 할 일만 적는다. */
+const trouble = ({ data, error, editing }) => (!error ? '' : !data && !editing ? t.checkOrca : `${error === 'list' ? t.listFailed : t.failed}. ${t.checkOrca}`)
 const notice = ({ data, error, editing, flash }) => [
-  flash, error,
+  flash, trouble({ data, error, editing }),
   !editing && data?.offline.length && t.offline(t.list(data.offline.map((name) => name || hostName('')))),
   !editing && data?.partial.length && t.partial(t.list(data.partial.map(nameOf))),
+  !editing && (data?.offline.length || data?.partial.length) && t.others,
   !editing && data?.truncated && t.truncated
 ].filter(Boolean).join(' ')
 
@@ -69,16 +73,21 @@ const paint = () => {
 }
 
 const button = (id, name, label) => { patch($(id), icon(name)); $(id).setAttribute('aria-label', label); $(id).title = label }
+// 같은 말을 다시 넣으면 화면 낭독기가 3초마다 되풀이해 읽는다.
+const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text }
 const render = () => {
   const { data, error, paused, editing, bots, groups, flash } = state
   speak(orca.locale)
   document.documentElement.lang = t.lang
   document.body.classList.toggle('paused', paused || !!error)
-  $('headline').textContent = headline(state)
-  $('subline').textContent = subline(state)
+  document.body.classList.toggle('editing', editing) // 고르는 동안은 머리가 위에 붙어 완료 버튼이 늘 보인다
+  say('headline', headline(state))
+  say('subline', subline(state))
   $('subline').classList.toggle('live', !!data && !paused && !error && !editing)
+  $('subline').classList.toggle('busy', !!data && summary(data.groups).run > 0) // 주황 점은 실행 중인 일이 있을 때만
   $('notice').hidden = !notice(state)
-  $('notice-text').textContent = notice(state)
+  say('notice-text', notice(state))
+  patch($('notice-icon'), icon('alert'))
   button('pause', paused ? 'play' : 'pause', paused ? t.resume : t.pause)
   button('gear', 'sliders', t.choose)
   $('done').textContent = t.done
@@ -116,7 +125,7 @@ const read = async () => {
     if (!seen) for (const motion of document.getAnimations()) if (motion.animationName === 'arrive') motion.finish() // 처음 읽은 문장은 새 소식이 아니다
   } catch (error) {
     console.error('봇 상태를 읽지 못했습니다:', error)
-    set({ error: t.failedNote })
+    set({ error: 'read' })
   } finally {
     reading = false
   }
@@ -134,7 +143,7 @@ const edit = async () => {
     loadFaces(bots, face)
   } catch (error) {
     console.error('봇 목록을 읽지 못했습니다:', error)
-    set({ error: t.listFailed })
+    set({ error: 'list' })
   }
 }
 /** 봇의 대화를 Orca 창에 연다. 다른 컴퓨터의 봇은 몇 초 걸려, 그동안 누른 자리를 흐리게 한다. */

@@ -1,25 +1,31 @@
-/* 설정: 그룹마다 카드 하나, 봇은 눌러서 넣고 뺀다 */
-#settings { display: grid; gap: 10px; margin-top: var(--s3); }
-.done-button { flex: none; height: 28px; margin-top: -2px; padding: 0 var(--s3); border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 600; }
+/* 설정: 그룹마다 카드 하나, 봇은 눌러서 넣고 뺀다. 흰 바탕에 테두리가 있는 것은 모두 누르거나 적는 자리다. */
+#settings { display: grid; gap: var(--s2); margin-top: var(--s1); }
+.done-button { flex: none; height: var(--h2); margin: calc(var(--s0) * -1) var(--s2) 0 0; padding: 0 var(--s3); background: var(--ink); color: var(--bg); font-size: var(--f1); font-weight: var(--w3); }
+.done-button:hover { background: color-mix(in srgb, var(--ink) 84%, var(--bg)); }
 .done-button:disabled { background: var(--fill); color: var(--muted); cursor: default; }
-.pick { padding: var(--s3); border-radius: 12px; background: var(--card); }
-.pick-head { display: flex; align-items: center; gap: var(--s2); }
-.pick-head input { flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 650; }
-.pick-head input::placeholder { color: var(--muted); font-weight: 500; }
+.pick { padding: var(--s3); border-radius: var(--r3); background: var(--card); }
+.pick-head { display: flex; align-items: center; gap: var(--s1); }
+.pick-head input { flex: 1; min-width: 0; height: var(--h3); padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--r2); background: var(--bg); color: inherit; font: inherit; font-size: var(--f3); font-weight: var(--w3); }
+.pick-head input::placeholder { color: var(--muted); font-weight: var(--w1); }
+.pick-head input:hover { border-color: var(--wire); }
 .pick-head input:focus { outline: none; border-color: var(--ink); }
-.pick-head .icon-button { margin: 0 -8px 0 0; }
+.pick-head .icon-button { margin-right: calc(var(--s2) * -1); }
 .host { margin-top: var(--s3); }
-.host p { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
-.host-name { display: inline-flex; align-items: center; gap: 5px; }
-.host .text-button { color: var(--ink); font-weight: 500; }
-.pills { display: flex; flex-wrap: wrap; gap: 6px; }
-.pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 10px 0 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 12px; }
-.pill span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill .avatar { opacity: .55; }
+.host p { display: flex; justify-content: space-between; align-items: center; min-height: var(--h1); margin-bottom: var(--s1); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.host-name { display: inline-flex; align-items: center; gap: var(--s1); }
+.host .text-button { color: var(--ink); }
+.pills { display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* 알약: 고르면 테두리와 글자가 진해지고 더하기가 체크로 바뀐다. 폭은 그대로라 옆 알약이 밀리지 않는다. */
+.pill { display: inline-flex; align-items: center; gap: var(--s1); max-width: 100%; height: var(--h2); padding: 0 var(--s2) 0 var(--s1); border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: var(--f1); font-weight: var(--w2); }
+.pill > span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill .icon { width: var(--i1); height: var(--i1); }
+.pill[aria-pressed=false] .icon { opacity: .5; }
 .pill:hover { border-color: var(--wire); color: var(--ink); }
-.pill[aria-pressed=true] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
-.pill[aria-pressed=true] .avatar { opacity: 1; }
-.pill .icon { width: 13px; height: 13px; margin-right: -2px; stroke-width: 2; }
-.none { margin-top: var(--s3); color: var(--muted); font-size: 12px; }
-.add { display: inline-flex; align-items: center; justify-self: start; gap: 6px; height: 32px; padding: 0 var(--s2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.pill:hover .icon { opacity: 1; }
+.pill:active { background: var(--fill); }
+.pill[aria-pressed=true] { border-color: var(--ink); color: var(--ink); }
+.none { margin-top: var(--s3); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.add { display: inline-flex; align-items: center; justify-self: start; gap: var(--s1); height: var(--h2); margin-left: var(--s1); padding: 0 var(--s2); color: var(--muted); font-size: var(--f1); font-weight: var(--w2); }
 .add:hover { background: var(--hover); color: var(--ink); }
+.add:active { background: var(--press); }
+.add .icon { width: var(--i1); height: var(--i1); }
