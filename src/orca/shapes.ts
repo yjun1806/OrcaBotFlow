@@ -2,7 +2,12 @@ import * as z from 'zod/mini'
 
 // zod/mini를 써서 작업자의 크기와 메모리를 줄인다. 모양에 없는 칸은 버린다.
 const s = z.string(), n = z.nullish(z.number()), text = z.nullish(s)
-const list = <T extends z.core.$ZodLooseShape>(shape: T) => z.array(z.object(shape)), maybe = <T extends z.core.$ZodLooseShape>(shape: T) => z.nullish(z.object(shape))
+/** 목록에서 모양이 다른 항목은 그것만 버린다. 모두 다르면 Orca가 바뀐 것이라 실패로 둔다. */
+const list = <T extends z.core.$ZodLooseShape>(shape: T) => z.pipe(
+  z.array(z.catch(z.nullable(z.object(shape)), null)).check(z.refine((items) => !items.length || items.some((item) => item !== null), '목록의 모양이 달라졌습니다')),
+  z.transform((items) => items.filter((item) => item !== null))
+)
+const maybe = <T extends z.core.$ZodLooseShape>(shape: T) => z.nullish(z.object(shape))
 
 export const SHAPES = {
   bots: z.object({
@@ -19,7 +24,8 @@ export const SHAPES = {
   sessions: z.object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
   plans: z.object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: z.nullish(z.boolean()), nextRunAt: n, precheck: z.optional(z.unknown()) }) }),
   runs: z.object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
-  inbox: z.object({ messages: list({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s }) }),
+  // 메시지는 요청한 수만큼 왔는지로 더 있는지를 가리므로, 버릴 것도 자리를 남긴다.
+  inbox: z.object({ messages: z.array(z.catch(z.nullable(z.object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
   output: z.object({
     projection: z.object({ runId: text, stage: z.object({ activity: text }) }),
     transcript: maybe({ messages: list({
@@ -31,11 +37,12 @@ export const SHAPES = {
 }
 
 type Shapes = { [K in keyof typeof SHAPES]: z.infer<(typeof SHAPES)[K]> }
+export type RawBots = Shapes['bots']
 export type RawChat = Shapes['chats']['chats'][number]
 export type RawJob = Shapes['jobs']['items'][number]
 export type RawAsk = Shapes['asks']['items'][number]
 export type RawSession = Shapes['sessions']['agents'][number]
 export type RawPlan = Shapes['plans']['automations'][number]
-export type RawLetter = Shapes['inbox']['messages'][number]
+export type RawLetter = NonNullable<Shapes['inbox']['messages'][number]>
 export type RawOutput = Shapes['output']
 export type RawTalk = Shapes['chat']

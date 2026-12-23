@@ -121,3 +121,21 @@ test('링크는 글자만 남기고 주소를 지운다', () => {
   assert.equal(mask('https://example.com/x 이게 뭐지'), '\uE000 이게 뭐지')
   assert.ok(!/example/.test(mask('보기(https://example.com/x?token=1) a@example.com')))
 })
+test('같은 말이 첫 문단만으로 오든 앞부분만으로 오든 시작한 때가 바뀌지 않는다', () => {
+  const watch = watcher(), start = (text: string, now: number) => watch.startOf({ bot: 'b', chat: 'c', text }, now)
+  watch.done(['b'], new Set(), 1_000)
+  assert.equal(start('이걸 고쳐 줘.', 4_000), 4_000)
+  assert.equal(start('이걸 고쳐 줘. 그리고 시험도 돌…', 600_000), 4_000)
+  assert.notEqual(start('다른 일이야.', 700_000), 4_000)
+})
+test('비밀값과 연락처는 흔한 모양이면 모두 가린다', () => {
+  const secret = ['DB_PASS=hunter2', 'pwd=hunter2', 'secret_key=hunter2', 'ACCESS_KEY: hunter2', '비번: hunter2', '비밀번호는 hunter2', '--token hunter2', '"password": "hunter2 and more"', 'Bearer hunter2.abc', 'sk-live-hunter2abc', 'postgres://me:hunter2@localhost/db']
+  for (const text of secret) assert.doesNotMatch(mask(text), /hunter2|more/, text)
+  for (const text of ['AKIAIOSFODNN7EXAMPLE', 'xoxb-12345-67890', '+82 10-1234-5678', '(415) 555-1234', '010-1234-5678', '01012345678', '900101-1234567']) assert.equal(mask(text), '…', text)
+  for (const text of ['시험 48개 통과, pass 48 fail 0', '2026-12-24 00:15에 시작', '비밀번호 찾기 화면을 고칩니다', 'PR 1234 병합', '3,000건 중 1,200건']) assert.equal(mask(text), text)
+})
+test('아주 긴 한 덩어리 글도 금방 가린다', () => {
+  const start = performance.now()
+  mask('a'.repeat(200_000)); mask('a.b-'.repeat(50_000)); mask('1'.repeat(200_000)); mask('비밀번호 '.repeat(40_000))
+  assert.ok(performance.now() - start < 500)
+})

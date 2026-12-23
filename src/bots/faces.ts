@@ -5,7 +5,7 @@ import { app } from '../orca/app.ts'
 import { call } from '../orca/link.ts'
 import type { Face } from '../types.ts'
 import { put } from '../util/maps.ts'
-import { messageOf } from '../util/run.ts'
+import { messageOf, once } from '../util/run.ts'
 
 // 봇의 얼굴은 orca 명령이 알려 주지 않아, 그 명령이 쓰는 연결 모듈로 읽기만 한다.
 // 공개된 약속이 아니므로 Orca가 바뀌어 읽지 못하면 얼굴 대신 이름 첫 글자를 보여 준다.
@@ -16,10 +16,15 @@ const BASE_COLOR = '#b3dbf4' // Orca의 캐릭터 그림에 칠해진 기본 배
 
 export type Look = { avatar: string; color: string }
 let kept: ReadonlyMap<string, { until: number; looks: ReadonlyMap<string, Look> }> = new Map()
+/** 이미 아는 얼굴. 기다리지 않는다. */
+export const looksNow = (host: string): ReadonlyMap<string, Look> => kept.get(host)?.looks ?? new Map()
 /** 한 컴퓨터에 있는 봇마다 사용자가 정한 얼굴. */
 export const looksOf = async (host: string): Promise<ReadonlyMap<string, Look>> => {
   const old = kept.get(host)
-  if (old && Date.now() < old.until) return old.looks
+  return old && Date.now() < old.until ? old.looks : once(`looks ${host}`, () => readLooks(host))
+}
+const readLooks = async (host: string): Promise<ReadonlyMap<string, Look>> => {
+  const old = kept.get(host)
   const looks: ReadonlyMap<string, Look> = await call('bots.list', undefined, host).then((result) => new Map(LOOKS.parse(result).bots.map(({ id, avatar, avatarColor }) => [id, { avatar: avatar ?? '', color: avatarColor ?? '' }]))).catch((error: unknown) => {
     console.error('봇 얼굴을 읽지 못했습니다:', messageOf(error))
     return old?.looks ?? new Map<string, Look>()

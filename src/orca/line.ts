@@ -8,6 +8,7 @@ import { messageOf } from '../util/run.ts'
 const IDLE_MS = 20_000 // 화면을 닫으면 연결도 닫는다
 const OPEN_MS = 1_000 // 여는 중이면 이만큼까지 기다린다. 요청이 몰릴 때 저마다 새로 연결하지 않게 한다
 const AGAIN_MS = 30_000 // 열지 못했으면 이만큼 지난 뒤에 다시 연다. 그동안은 요청마다 새로 연결한다
+const GREET_MS = 8_000 // 연결은 받았는데 인사에 답하지 않는 컴퓨터가 있다. 이만큼 기다리고 버린다
 const REPLY_MS = 5_000 // 잠자기에서 깨면 끊긴 줄 모르는 연결이 남는다. 이만큼 답이 없으면 버린다
 
 /** 연결에 쓰는 주소와 열쇠. 연결 모듈에 그대로 넘기기만 하고, 읽거나 적지 않는다. */
@@ -64,12 +65,14 @@ const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd:
     if (stage === 'ended') return
     stage = 'ended'
     clearTimeout(idle)
+    clearTimeout(greeting)
     for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(error) }
     waiting = new Map()
     socket.terminate()
     onEnd()
     fail(error)
   }
+  const greeting = setTimeout(() => end(parts.remoteRuntimeUnavailableError('인사에 답이 없습니다')), GREET_MS)
   const rest = () => { clearTimeout(idle); idle = setTimeout(() => end(parts.remoteRuntimeUnavailableError()), IDLE_MS); idle.unref() }
   const settle = (id: string) => { const item = waiting.get(id); clearTimeout(item?.timer); waiting = forget(waiting, id); return item }
   const request: Send = (method, params, timeoutMs, envelope, signal, options = {}) => new Promise((resolve, reject) => {
@@ -93,6 +96,7 @@ const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd:
     if (stage === 'auth') {
       if (handshake.classifyAuthReply(opened.text).kind !== 'authenticated') return end(parts.invalidRemoteRuntimeResponseError('인증되지 않았습니다'))
       stage = 'open'
+      clearTimeout(greeting)
       rest()
       return ready(request)
     }

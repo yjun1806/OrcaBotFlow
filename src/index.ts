@@ -3,20 +3,20 @@ import { watchAsks } from './alert/watch.ts'
 import { faceOf } from './bots/faces.ts'
 import { OPEN, openChat } from './bots/open.ts'
 import { readRoster } from './bots/roster.ts'
-import { readFlow } from './flow/read.ts'
+import { pickedIn, readFlow } from './flow/read.ts'
 import type { Orca } from './plugin.ts'
 import type { Bot, Face, Flow, Opened } from './types.ts'
 import { failing, once } from './util/run.ts'
 
 const FACE = z.object({ id: z.string() })
-const roster = () => once('bots', readRoster)
+const roster = () => once('bots', readRoster).catch(failing('봇 목록 조회 실패'))
 const botOf = async (id: string): Promise<Bot | undefined> => (await roster()).bots.find((bot) => bot.id === id)
 
 export default (orca: Orca): void => {
   const watch = watchAsks(orca)
   let last: { key: string; flow: Flow } | null = null
 
-  orca.panels.handle('bots.list', () => roster().catch(failing('봇 목록 조회 실패')))
+  orca.panels.handle('bots.list', roster)
   orca.panels.handle('bots.face', async (input): Promise<Face> => {
     const { id } = FACE.parse(input), bot = await botOf(id)
     return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing('봇 얼굴 조회 실패')) : { image: null, emoji: null }
@@ -30,10 +30,10 @@ export default (orca: Orca): void => {
     return once(`flow ${key}`, async () => {
       const flow = await readFlow(input)
       last = { key, flow }
-      watch.seen(flow)
+      watch.seen(flow, pickedIn(input))
       return flow
     }).catch(failing('Orca 상태 조회 실패'))
   })
   // 패널을 다시 열면 새로 읽는 동안 마지막으로 본 것을 먼저 보여 준다.
-  orca.panels.handle('flow.last', (input) => (last?.key === JSON.stringify(input) ? last.flow : null))
+  orca.panels.handle('flow.last', (input) => (last && last.key === JSON.stringify(input) ? last.flow : null))
 }

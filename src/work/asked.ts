@@ -32,12 +32,14 @@ export const nextOf = (plans: readonly Omit<Plan, 'id' | 'prompt'>[], bot: strin
   .map((plan) => ({ at: plan.next, title: mask(plan.name, 60) })).sort((a, b) => a.at - b.at)[0] ?? null
 
 const WATCH_MS = 15_000
+/** 같은 말을 첫 문단만으로도, 앞 200자만으로도 받는다. 한쪽이 다른 쪽의 앞머리면 같은 말이다. */
+const sameText = (a: string, b: string) => { const [x, y] = [a, b].map((text) => text.replace(/…$/, '')) as [string, string]; return x.startsWith(y) || y.startsWith(x) }
 /** 직접 시킨 일은 시작한 때가 기록에 없다. 계속 지켜보던 봇이 새로 움직인 때만 시각을 안다. */
 export const watcher = () => {
   let bots: ReadonlyMap<string, number> = new Map(), asks: ReadonlyMap<string, { text: string; at: number | null }> = new Map()
   return {
     startOf: ({ bot, chat, text }: { bot: string; chat: string; text: string }, now: number): number | null => {
-      const old = asks.get(chat), at = old?.text === text ? old.at : now - (bots.get(bot) ?? 0) < WATCH_MS ? now : null
+      const old = asks.get(chat), at = old && sameText(old.text, text) ? old.at : now - (bots.get(bot) ?? 0) < WATCH_MS ? now : null
       asks = put(asks, chat, { text, at })
       return at
     },

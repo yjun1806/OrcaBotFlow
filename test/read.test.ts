@@ -5,8 +5,8 @@ import type { ask } from '../src/orca/cli.ts'
 import { letterOf } from '../src/mail/handoffs.ts'
 import { liveOf, unsure } from '../src/work/live.ts'
 import { mailOf, reachBack, readMail } from '../src/mail/box.ts'
-import { get, type Reader } from '../src/orca/reads.ts'
-import type { RawOutput } from '../src/orca/shapes.ts'
+import { get, isMissing, type Reader } from '../src/orca/reads.ts'
+import { type RawOutput, SHAPES } from '../src/orca/shapes.ts'
 import { planOf } from '../src/work/plans.ts'
 import { pool } from '../src/util/run.ts'
 import { reach } from '../src/orca/reach.ts'
@@ -30,6 +30,20 @@ test('컴퓨터가 꺼졌거나 명령으로도 안 되는 것은 실패로 두�
   assert.equal(calls, 0)
   await assert.rejects(get(want('missing'), '', { direct: async () => { throw new Error('없음') }, command }), { message: '없는 작업' })
   assert.deepEqual(await get(want('missing'), '', { direct: async () => ({ n: 3 }), command }), { n: 3 })
+})
+test('Orca에 없는 요청은 명령으로도 한 번만 물어보고, 한동안 다시 묻지 않는다', async () => {
+  let calls = 0
+  const absent = Object.assign(new Error('없음'), { code: 'method_not_found' }), ways = { direct: async () => { calls += 1; throw absent }, command: async () => { calls += 1; throw new Error('모르는 명령') } }
+  for (const now of [0, 1_000, 2_000]) await assert.rejects(get(want('absent'), 'old', { ...ways, now }), isMissing)
+  assert.equal(calls, 2)
+  await assert.rejects(get(want('absent'), 'old', { ...ways, now: 400_000 }), isMissing)
+  assert.equal(calls, 4)
+})
+test('목록에서 모양이 다른 항목만 버리고, 모두 다르면 실패로 둔다', () => {
+  const job = { id: '1', state: 'working' }
+  assert.deepEqual(SHAPES.jobs.parse({ items: [job, { id: '2', state: null }] }).items.map((item) => item.id), ['1'])
+  assert.deepEqual(SHAPES.jobs.parse({ items: [] }).items, [])
+  assert.equal(SHAPES.jobs.safeParse({ items: [{ 다른: '모양' }] }).success, false)
 })
 test('정한 수까지만 함께 실행하고 순서를 지킨다', async () => {
   let now = 0, most = 0
@@ -68,6 +82,13 @@ test('오래된 메시지는 필요한 때까지만 채우고, 필요 없어지�
   await reachBack('나', 1_990 * 60_000, box.read)
   assert.deepEqual([mailOf('나').length, mailOf('나')[0]?.id, box.asked], [300, 'm2000', []])
 })
+test('오래된 메시지 앞이 한참 비어 있어도 같은 것을 되풀이해 받지 않는다', async () => {
+  const H = 3_600_000, now = 1_000 * H, since = now - 3 * H, asked: number[] = []
+  const times = [...Array.from({ length: 700 }, (_, i) => now - i * 10_000), ...Array.from({ length: 1_500 }, (_, i) => since - 2 * H - i * 1_000)], all = times.map((time, i) => ({ ...raw(1), id: `n${i}`, created_at: new Date(time).toISOString() }))
+  const read: Reader = async ({ params, shape }) => { const { limit } = limitOf.parse(params); asked.push(limit); return shape.parse({ messages: all.slice(0, limit) }) }
+  for (let i = 0; i < 8; i++) { await readMail('라', read); await reachBack('라', since, read) }
+  assert.deepEqual(asked.filter((limit) => limit > 300), [1_000])
+})
 test('세션은 가끔만 모두 받고 그 사이에는 일하는 것만 받는다', async () => {
   const asked: string[] = [], agents = [{ orcaSessionId: '1', title: '가', state: 'working' }, { orcaSessionId: '2', title: '나', state: 'done' }]
   const read: Reader = async ({ params, shape }) => { const { state } = z.object({ state: z.optional(z.string()) }).parse(params); asked.push(state ?? '모두'); return shape.parse({ agents: state ? agents.slice(0, 1) : agents }) }
@@ -97,6 +118,11 @@ test('출력을 조금만 받아도 앞서 읽은 말이 이어지고, 멈춘 �
   assert.deepEqual([liveOf(output([]), 0, 'ko', earlier).now, liveOf(output([]), 2, 'ko', earlier).before], [before.now, null])
   const task = { role: 'tool', timestamp: 0, blocks: [{ type: 'background-task', state: 'working' }] }
   assert.deepEqual([unsure(output(all)), unsure(output([task, ...all])), unsure(output([...all, task])), unsure({ transcript: null })], [true, false, false, false])
+})
+test('요청 하나만 실패한 컴퓨터는 꺼진 것으로 보지 않는다', async () => {
+  const knock = async () => {}
+  await assert.rejects(reach('studio', async () => { throw Object.assign(new Error('오류'), { code: 'internal_error' }) }, knock))
+  assert.equal(await reach('studio', async () => '읽음', knock), '읽음')
 })
 test('메시지에서 달라지지 않는 것은 받을 때 한 번만 뽑는다', () => {
   assert.deepEqual(letterOf({ ...raw(1), subject: 'Re: 저장 구조', type: 'handoff' }), { id: 'm1', from: 'a', to: 'b', run: null, kind: 'answer', title: '저장 구조', body: '', at: 60_000 })

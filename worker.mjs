@@ -199,6 +199,18 @@ function getLengthableOrigin(input) {
     return "string";
   return "unknown";
 }
+function issue(...args) {
+  const [iss, input, inst] = args;
+  if (typeof iss === "string") {
+    return {
+      message: iss,
+      code: "custom",
+      input,
+      inst
+    };
+  }
+  return { ...iss };
+}
 function members(proto, table) {
   for (const key in table) {
     const desc = Object.getOwnPropertyDescriptor(table, key);
@@ -398,6 +410,13 @@ function $constructor(name, initializer, proto, params) {
 class $ZodAsyncError extends Error {
   constructor() {
     super(`Encountered Promise during synchronous parse. Use .parseAsync() instead.`);
+  }
+}
+
+class $ZodEncodeError extends Error {
+  constructor(name) {
+    super(`Encountered unidirectional transform during encode: ${name}`);
+    this.name = "ZodEncodeError";
   }
 }
 (_a = globalThis).__zod_globalConfig ?? (_a.__zod_globalConfig = {});
@@ -1156,6 +1175,29 @@ var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
     return payload;
   };
 });
+var $ZodTransform = /* @__PURE__ */ $constructor("$ZodTransform", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.optin = "optional";
+  globalConfig.memoizer?.guard(inst);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      throw new $ZodEncodeError(inst.constructor.name);
+    }
+    const _out = def.transform(payload.value, payload);
+    if (ctx.async) {
+      const output = _out instanceof Promise ? _out : Promise.resolve(_out);
+      return output.then((output) => {
+        payload.value = output;
+        return payload;
+      });
+    }
+    if (_out instanceof Promise) {
+      throw new $ZodAsyncError;
+    }
+    payload.value = _out;
+    return payload;
+  };
+});
 function handleOptionalResult(payload, result) {
   payload.value = result.issues.length ? undefined : result.value;
   return payload;
@@ -1259,6 +1301,64 @@ var $ZodCatch = /* @__PURE__ */ $constructor("$ZodCatch", (inst, def) => {
     return handleCatchResult(payload, result, def, ctx);
   };
 });
+var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
+  defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      const right = def.out._zod.run(payload, ctx);
+      if (right instanceof Promise) {
+        return right.then((right) => handlePipeResult(right, def.in, ctx));
+      }
+      return handlePipeResult(right, def.in, ctx);
+    }
+    const left = def.in._zod.run(payload, ctx);
+    if (left instanceof Promise) {
+      return left.then((left) => handlePipeResult(left, def.out, ctx));
+    }
+    return handlePipeResult(left, def.out, ctx);
+  };
+});
+function handlePipeResult(left, next, ctx) {
+  if (left.issues.some((iss) => iss.code !== "unrecognized_keys")) {
+    left.aborted = true;
+    return left;
+  }
+  return next._zod.run({ value: left.value, issues: left.issues }, ctx);
+}
+var $ZodCustom = /* @__PURE__ */ $constructor("$ZodCustom", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload, _) => {
+    return payload;
+  };
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    const r = def.fn(input);
+    if (r instanceof Promise) {
+      return r.then((r) => handleRefineResult(r, payload, input, inst));
+    }
+    handleRefineResult(r, payload, input, inst);
+    return;
+  };
+});
+function handleRefineResult(result, payload, input, inst) {
+  if (!result) {
+    const _iss = {
+      code: "custom",
+      input,
+      inst,
+      path: [...inst._zod.def.path ?? []],
+      continue: !inst._zod.def.abort
+    };
+    if (inst._zod.def.params)
+      _iss.params = inst._zod.def.params;
+    payload.issues.push(issue(_iss));
+  }
+}
 // node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
@@ -1297,6 +1397,15 @@ function _regex(pattern, params) {
     ...normalizeParams(params),
     pattern
   });
+}
+function _refine(Class, fn, _params) {
+  const schema = new Class({
+    type: "custom",
+    check: "custom",
+    fn,
+    ...normalizeParams(_params)
+  });
+  return schema;
 }
 // node_modules/zod/v4/mini/schemas.js
 var ZodMiniType = /* @__PURE__ */ $constructor("ZodMiniType", (inst, def) => {
@@ -1435,6 +1544,16 @@ function literal(value, params) {
     ...normalizeParams(params)
   });
 }
+var ZodMiniTransform = /* @__PURE__ */ $constructor("ZodMiniTransform", (inst, def) => {
+  $ZodTransform.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+function transform(fn) {
+  return new ZodMiniTransform({
+    type: "transform",
+    transform: fn
+  });
+}
 var ZodMiniOptional = /* @__PURE__ */ $constructor("ZodMiniOptional", (inst, def) => {
   $ZodOptional.init(inst, def);
   ZodMiniType.init(inst, def);
@@ -1482,6 +1601,24 @@ function _catch(innerType, catchValue) {
     catchValue: typeof catchValue === "function" ? catchValue : constantCatch(catchValue)
   });
 }
+var ZodMiniPipe = /* @__PURE__ */ $constructor("ZodMiniPipe", (inst, def) => {
+  $ZodPipe.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+function pipe(in_, out) {
+  return new ZodMiniPipe({
+    type: "pipe",
+    in: in_,
+    out
+  });
+}
+var ZodMiniCustom = /* @__PURE__ */ $constructor("ZodMiniCustom", (inst, def) => {
+  $ZodCustom.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+function refine(fn, _params = {}) {
+  return _refine(ZodMiniCustom, fn, _params);
+}
 // src/orca/cli.ts
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -1513,8 +1650,21 @@ var app = () => {
 
 // src/orca/cli.ts
 var exec = promisify(execFile);
+var FAILED = object({ error: object({ code: string2() }) });
+var failed = (error) => {
+  const { stdout, killed } = object({ stdout: _catch(string2(), ""), killed: _catch(boolean2(), false) }).parse(error);
+  const code = killed ? "runtime_timeout" : FAILED.safeParse(jsonOf(stdout)).data?.error.code;
+  throw Object.assign(new Error("orca 명령이 실패했습니다", { cause: error }), code ? { code } : {});
+};
+var jsonOf = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
 var ask = async (args, shape, host = "") => {
-  const { stdout } = await exec(CLI, [...args, "--environment", host || "local", "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true });
+  const { stdout } = await exec(CLI, [...args, "--environment", host || "local", "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true }).catch(failed);
   const { result } = object({ ok: literal(true), result: unknown() }).parse(JSON.parse(stdout));
   return shape.parse(result);
 };
@@ -1523,7 +1673,7 @@ var ask = async (args, shape, host = "") => {
 var s = string2();
 var n = nullish2(number2());
 var text = nullish2(s);
-var list = (shape) => array(object(shape));
+var list = (shape) => pipe(array(_catch(nullable(object(shape)), null)).check(refine((items) => !items.length || items.some((item) => item !== null), "목록의 모양이 달라졌습니다")), transform((items) => items.filter((item) => item !== null)));
 var maybe = (shape) => nullish2(object(shape));
 var SHAPES = {
   bots: object({
@@ -1545,7 +1695,7 @@ var SHAPES = {
   sessions: object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
   plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
   runs: object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
-  inbox: object({ messages: list({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s }) }),
+  inbox: object({ messages: array(_catch(nullable(object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
   output: object({
     projection: object({ runId: text, stage: object({ activity: text }) }),
     transcript: maybe({ messages: list({
@@ -1614,6 +1764,7 @@ import { join as join2 } from "node:path";
 var IDLE_MS = 20000;
 var OPEN_MS = 1000;
 var AGAIN_MS = 30000;
+var GREET_MS = 8000;
 var REPLY_MS = 5000;
 var partsOf = (from) => {
   const use = createRequire(join2(from, "cli", "index.js")), shared = (...path) => use(join2(from, "shared", ...path)), remote = (...path) => shared("remote-runtime", ...path);
@@ -1650,6 +1801,7 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
       return;
     stage = "ended";
     clearTimeout(idle);
+    clearTimeout(greeting);
     for (const { reject, timer } of waiting.values()) {
       clearTimeout(timer);
       reject(error);
@@ -1659,6 +1811,7 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
     onEnd();
     fail(error);
   };
+  const greeting = setTimeout(() => end(parts.remoteRuntimeUnavailableError("인사에 답이 없습니다")), GREET_MS);
   const rest = () => {
     clearTimeout(idle);
     idle = setTimeout(() => end(parts.remoteRuntimeUnavailableError()), IDLE_MS);
@@ -1695,6 +1848,7 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
       if (handshake.classifyAuthReply(opened.text).kind !== "authenticated")
         return end(parts.invalidRemoteRuntimeResponseError("인증되지 않았습니다"));
       stage = "open";
+      clearTimeout(greeting);
       rest();
       return ready(request);
     }
@@ -1715,14 +1869,14 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
 });
 var parts = null;
 var lines = new Map;
-var failed = new Map;
+var failed2 = new Map;
 var made = 0;
 var held = (host) => !!lines.get(host)?.request;
 var settled = (host) => Promise.race([lines.get(host)?.opening, new Promise((done) => {
   setTimeout(done, OPEN_MS).unref();
 })]);
 var hold = (from, host, connection) => {
-  if (lines.has(host) || Date.now() - (failed.get(host) ?? 0) < AGAIN_MS)
+  if (lines.has(host) || Date.now() - (failed2.get(host) ?? 0) < AGAIN_MS)
     return;
   const drop2 = () => {
     lines = drop(lines, host);
@@ -1741,7 +1895,7 @@ var hold = (from, host, connection) => {
   };
   const opening = Promise.resolve().then(open).catch((error) => {
     drop2();
-    failed = put(failed, host, Date.now());
+    failed2 = put(failed2, host, Date.now());
     console.error("연결을 열어 두지 못해 요청마다 새로 연결합니다:", messageOf(error));
   });
   lines = put(lines, host, { opening });
@@ -1792,6 +1946,32 @@ var call = async (method, params, host = "") => {
   });
 };
 
+// src/orca/reach.ts
+var AWAY = new Set(["remote_runtime_unavailable", "remote_runtime_busy", "runtime_unavailable", "runtime_timeout"]);
+var isAway = (error) => AWAY.has(codeOf(error));
+var down = new Set;
+var trying = new Set;
+var reach = async (host, run, knock) => {
+  if (host && down.has(host)) {
+    if (!trying.has(host)) {
+      trying = add(trying, host);
+      knock().then(() => {
+        down = without(down, host);
+      }, () => {}).finally(() => {
+        trying = without(trying, host);
+      });
+    }
+    throw Object.assign(new Error("연결되지 않은 컴퓨터입니다"), { code: "remote_runtime_unavailable" });
+  }
+  try {
+    return await run();
+  } catch (error) {
+    if (host && isAway(error))
+      down = add(down, host);
+    throw error;
+  }
+};
+
 // src/orca/reads.ts
 var read = (shape, method, params, ...args) => ({ method, params, args, shape });
 var READS = {
@@ -1808,30 +1988,47 @@ var READS = {
   runs: () => read(SHAPES.runs, "automation.runs", { limit: 100 }, "automations", "runs", "--limit", "100")
 };
 var RETRY_MS = 300000;
-var AWAY = new Set(["remote_runtime_unavailable", "remote_runtime_busy", "runtime_unavailable", "runtime_timeout"]);
+var MISSING = "method_not_found";
 var blocked = new Map;
+var isMissing = (error) => codeOf(error) === MISSING;
 var get = async ({ method, params, args, shape }, host = "", { direct = call, command = ask, now = Date.now() } = {}) => {
-  const key = `${host} ${method}`;
-  if ((blocked.get(key) ?? 0) > now)
+  const key = `${host} ${method}`, way = blocked.get(key), missing = (cause) => Object.assign(new Error(`이 Orca에는 ${method}가 없습니다`, { cause }), { code: MISSING });
+  if (way && way.until > now) {
+    if (way.missing)
+      throw missing();
     return command(args, shape, host);
+  }
   try {
     return shape.parse(await direct(method, params, host));
   } catch (error) {
-    if (AWAY.has(codeOf(error)))
+    if (isAway(error))
       throw error;
-    const found = await command(args, shape, host);
+    const found = await command(args, shape, host).catch((other) => {
+      if (!isMissing(error))
+        throw other;
+      blocked = put(blocked, key, { until: now + RETRY_MS, missing: true });
+      throw missing(other);
+    });
     console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error));
-    blocked = put(blocked, key, now + RETRY_MS);
+    blocked = put(blocked, key, { until: now + RETRY_MS, missing: false });
     return found;
   }
 };
 
 // src/util/text.ts
 var LINK = "";
+var NAMES = "비밀번호|비번|암호|패스워드|인증번호|password|passwd|passphrase|pwd|\\w{1,20}[_-]pass|token|토큰|secret|credentials?|(?:api|access|private|secret|encryption)[ _-]?key";
+var VALUE = "(?:\"[^\"\\n]*\"|'[^'\\n]*'|`[^`\\n]*`|[^\\s,}]+)";
 var HIDDEN = [
-  [/((?:비밀번호|암호|password|passwd|token|토큰|secret|api[ _-]?key)["'`]?\s*[:=]\s*)\S+/gi, "$1…"],
-  [/https?:\/\/[^\s)\]>]+/g, LINK],
-  [/[\w.+-]+@[\w-]+\.[\w.-]+|[A-Za-z0-9_-]{30,}|0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}/g, "…"]
+  [new RegExp(`((?:${NAMES})\\w*["'\`]?\\s*[:=]\\s*)${VALUE}`, "gi"), "$1…"],
+  [new RegExp(`(--?(?:${NAMES})[ =])${VALUE}`, "gi"), "$1…"],
+  [/((?:비밀번호|비번|암호|패스워드|인증번호)(?:는|은|가|이|를)?\s+)[!-~]{4,}/g, "$1…"],
+  [/\b(bearer\s+)[\w.~+/=-]{6,}/gi, "$1…"],
+  [/\b(?:sk|rk|pk|xox[abeprs]|glpat|shp[a-z]{2})[-_][\w-]{8,}|\b(?:gh[oprsu]|github_pat|npm|hf)_\w{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|\bAIza[\w-]{20,}/g, "…"],
+  [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s)\]>"'`]+|\bwww\.[^\s)\]>"'`]+/gi, LINK],
+  [/[\w.+-]{1,64}@[\w-]+\.[\w.-]+|[A-Za-z0-9_-]{30,}/g, "…"],
+  [/\b\d{6}-[1-4]\d{6}\b/g, "…"],
+  [/(?:\+\d{1,3}[- .]?)?\(?\b0?\d{2,3}\)?[- .]\d{3,4}[- .]\d{4}\b|\b0\d{8,10}\b/g, "…"]
 ];
 var cut = (text, max) => text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 var mask = (text, max = 90) => cut(HIDDEN.reduce((out, [find, put]) => out.replace(find, put), text ?? "").trim(), max);
@@ -1854,10 +2051,13 @@ var LOOKS = object({ bots: array(object({ id: string2(), avatar: nullish2(string
 var PICTURE = object({ png: nullish2(string2()) });
 var BASE_COLOR = "#b3dbf4";
 var kept = new Map;
+var looksNow = (host) => kept.get(host)?.looks ?? new Map;
 var looksOf = async (host) => {
   const old = kept.get(host);
-  if (old && Date.now() < old.until)
-    return old.looks;
+  return old && Date.now() < old.until ? old.looks : once(`looks ${host}`, () => readLooks(host));
+};
+var readLooks = async (host) => {
+  const old = kept.get(host);
   const looks = await call("bots.list", undefined, host).then((result) => new Map(LOOKS.parse(result).bots.map(({ id, avatar, avatarColor }) => [id, { avatar: avatar ?? "", color: avatarColor ?? "" }]))).catch((error) => {
     console.error("봇 얼굴을 읽지 못했습니다:", messageOf(error));
     return old?.looks ?? new Map;
@@ -1887,45 +2087,27 @@ var faceOf = async (id, host) => {
 
 // src/bots/roster.ts
 var KEEP_MS2 = 30000;
+var FACES_MS = 1500;
 var kept2 = null;
+var waited = new Set;
 var readRoster = async () => {
-  if (kept2 && Date.now() < kept2.until)
-    return kept2.roster;
-  const { bots, unreachable } = await get(READS.bots());
+  if (!kept2 || Date.now() >= kept2.until)
+    kept2 = { until: Date.now() + KEEP_MS2, raw: await get(READS.bots()) };
+  const { bots, unreachable } = kept2.raw;
   const servers = new Map(bots.flatMap(({ server }) => server ? [[server.on, server.name]] : [])), hosts = [...new Set(bots.map((bot) => bot.server?.on ?? ""))];
-  const looks = new Map((await Promise.all(hosts.map(looksOf))).flatMap((found) => [...found]));
-  const roster = {
+  const faces = Promise.all(hosts.map(looksOf)), fresh = hosts.some((host) => !waited.has(host));
+  if (fresh)
+    await Promise.race([faces, new Promise((done) => {
+      setTimeout(done, FACES_MS).unref();
+    })]);
+  waited = new Set(hosts);
+  const looks = new Map(hosts.flatMap((host) => [...looksNow(host)]));
+  return {
     offline: (unreachable ?? []).map((server) => server.name),
     hosts: hosts.map((id) => id ? { id, name: servers.get(id) ?? id } : { id, os: process.platform }),
     bots: bots.map(({ id, name, specialty, server }) => ({ id, name, about: mask((specialty ?? "").split(`
 `)[0], 80), host: server?.on ?? "", look: Object.values(looks.get(id) ?? {}).join("|") }))
   };
-  kept2 = { until: Date.now() + KEEP_MS2, roster };
-  return roster;
-};
-
-// src/orca/reach.ts
-var down = new Set;
-var trying = new Set;
-var reach = async (host, run, knock) => {
-  if (host && down.has(host)) {
-    if (!trying.has(host)) {
-      trying = add(trying, host);
-      knock().then(() => {
-        down = without(down, host);
-      }, () => {}).finally(() => {
-        trying = without(trying, host);
-      });
-    }
-    throw new Error("연결되지 않은 컴퓨터입니다");
-  }
-  try {
-    return await run();
-  } catch (error) {
-    if (host)
-      down = add(down, host);
-    throw error;
-  }
 };
 
 // src/work/asks.ts
@@ -1936,7 +2118,7 @@ var questionOf = (question) => {
 var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" && !((item.snoozedUntil ?? 0) > now)).map((item) => ({ id: item.uid, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 
 // src/work/lists.ts
-var ENDED = new Set(["completed", "done", "failed", "canceled", "cancelled"]);
+var ENDED = new Set(["completed", "done", "failed", "stopped", "canceled", "cancelled"]);
 var ended = (job) => ENDED.has(job.state);
 var HERE_MS = 2500;
 var AWAY_MS = 20000;
@@ -1946,19 +2128,20 @@ var working = new Map;
 var timeOf = (value) => value == null ? null : typeof value === "number" ? value : Date.parse(value) || null;
 var readBot = async ({ id, name, host }) => {
   const old = lists.get(id), at = Date.now(), who = { id, name };
-  if (old && at - old.at < (host ? old.moved ? MOVED_MS : AWAY_MS : HERE_MS))
+  if (old && at - old.at < (host && !old.bot.partial ? old.moved ? MOVED_MS : AWAY_MS : HERE_MS))
     return old.bot;
   const [chats, work, asks] = await Promise.all([
     get(READS.chats(who), host).catch(() => null),
     get(READS.jobs(who), host).catch(() => null),
-    get(READS.asks(who), host).catch(() => null)
+    get(READS.asks(who), host).then(({ items }) => asksOf(items, Date.now()), (error) => isMissing(error) ? [] : null)
   ]);
   const bot = {
     id,
     host,
-    partial: !chats || !work,
+    partial: !chats || !work || !asks,
+    asksRead: !!asks,
     chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
-    asks: asksOf(asks?.items ?? [], Date.now()),
+    asks: asks ?? old?.bot.asks ?? [],
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: (work?.items ?? []).map((job) => ({
       id: job.id,
@@ -1994,8 +2177,8 @@ var watchLists = (host, agents, bots) => {
 
 // src/alert/words.ts
 var WORDS = {
-  ko: { count: (n) => `내 답 필요 ${n}건`, title: (bot) => `${bot} · 내 답 필요`, more: (n) => `그 밖에 ${n}건` },
-  en: { count: (n) => `${n} need${n === 1 ? "s" : ""} you`, title: (bot) => `${bot} needs your answer`, more: (n) => `and ${n} more` }
+  ko: { link: "(링크)", count: (n) => `내 답 필요 ${n}건`, title: (bot) => `${bot} · 내 답 필요`, more: (n) => `그 밖에 ${n}건` },
+  en: { link: "(link)", count: (n) => `${n} need${n === 1 ? "s" : ""} you`, title: (bot) => `${bot} needs your answer`, more: (n) => `and ${n} more` }
 };
 var wordsFor = (lang) => WORDS[lang];
 var langOf = (saved, locale = Intl.DateTimeFormat().resolvedOptions().locale) => saved === "ko" || saved === "en" ? saved : locale.startsWith("ko") ? "ko" : "en";
@@ -2004,40 +2187,53 @@ var langOf = (saved, locale = Intl.DateTimeFormat().resolvedOptions().locale) =>
 var ITEM = "asks";
 var TIP = 256;
 var NAMED = 4;
-var cut2 = (text, max) => text.length > max ? `${text.slice(0, max - 1)}…` : text;
+var cut2 = (text, max, lang) => {
+  const plain = text.replaceAll(LINK, wordsFor(lang).link);
+  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
+};
 var inOrder = (asks) => asks.toSorted((a, b) => (a.at ?? 0) - (b.at ?? 0));
 var withBot = ({ id, name }, asks) => asks.map((ask) => ({ ...ask, bot: id, name }));
-var fromFlow = ({ groups, people, partial }, before) => {
-  const names = new Map(people.map((bot) => [bot.id, bot.name])), read = groups.flatMap((group) => group.bots).filter((bot) => !partial.includes(bot.id)), done = new Set(read.map((bot) => bot.id));
-  return inOrder([...read.flatMap(({ id, asks }) => withBot({ id, name: names.get(id) ?? "" }, asks)), ...before.filter((ask) => !done.has(ask.bot))]);
+var fromFlow = ({ groups, people, partial }, picked, before) => {
+  const names = new Map(people.map((bot) => [bot.id, bot.name])), found = groups.flatMap((group) => group.bots).filter((bot) => !partial.includes(bot.id)), read = new Set(found.map((bot) => bot.id));
+  return { read, asks: inOrder([...found.flatMap(({ id, asks }) => withBot({ id, name: names.get(id) ?? "" }, asks)), ...before.filter((ask) => !read.has(ask.bot) && names.has(ask.bot) && picked.includes(ask.bot))]) };
 };
 var keyOf = (ask) => `${ask.id} ${ask.text}`;
+var knownAfter = (known, { asks, read }) => new Map([...known, ...[...read].map((bot) => [bot, new Set(asks.filter((ask) => ask.bot === bot).map(keyOf))])]);
 var itemOf = (asks, lang) => {
   if (!asks.length)
     return { id: ITEM, visible: false };
   const t = wordsFor(lang), left = asks.length - NAMED;
   return { id: ITEM, visible: true, icon: "bell", tone: "warning", text: t.count(asks.length), tooltip: cut2([...asks.slice(0, NAMED).map((ask) => `${ask.name}: ${ask.title}`), ...left > 0 ? [t.more(left)] : []].join(`
-`), TIP) };
+`), TIP, lang) };
 };
 var noticeOf = (asks, known, lang) => {
-  const [first, ...rest] = known ? asks.filter((ask) => !known.has(keyOf(ask))) : [], t = wordsFor(lang);
-  return first ? { title: t.title(first.name), body: [cut2(first.title, 120), ...rest.length ? [t.more(rest.length)] : []].join(" · ") } : null;
+  const [first, ...rest] = asks.filter((ask) => known.get(ask.bot)?.has(keyOf(ask)) === false), t = wordsFor(lang);
+  return first ? { title: t.title(first.name), body: [cut2(first.title, 120, lang), ...rest.length ? [t.more(rest.length)] : []].join(" · ") } : null;
 };
 
 // src/alert/watch.ts
 var EVERY_MS = 60000;
 var FRESH_MS = 25000;
 var SOON_MS = 1500;
-var REMEMBER = 500;
-var GROUPS = array(object({ bots: array(string2()) }));
+var GROUPS = _catch(array(_catch(object({ bots: array(string2()) }), { bots: [] })), []);
 var WATCHED = new Set(["groups", "notify", "lang"]);
-var readAsks = async ({ id, name, host }) => recent(id, FRESH_MS)?.asks ?? asksOf((await reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host))).items, Date.now());
+var readAsks = async ({ id, name, host }) => {
+  const old = recent(id, FRESH_MS);
+  if (old?.asksRead)
+    return old.asks;
+  return reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host)).then(({ items }) => asksOf(items, Date.now()), (error) => {
+    if (isMissing(error))
+      return [];
+    throw error;
+  });
+};
 var watchAsks = (orca) => {
-  let known = null, waiting = [], shown = "", timer;
-  const tell = async (asks) => {
+  let known = new Map, waiting = [], shown = "", timer;
+  const tell = async (look) => {
+    const { asks } = look;
     const [notify, saved] = await Promise.all([orca.storage.get("notify"), orca.storage.get("lang")]), lang = langOf(saved), notice = notify === true ? noticeOf(asks, known, lang) : null, item = itemOf(asks, lang);
     waiting = asks;
-    known = new Set([...known ?? [], ...asks.map(keyOf)].slice(-REMEMBER));
+    known = knownAfter(known, look);
     if (JSON.stringify(item) !== shown)
       await orca.host.call("statusBar.update", item);
     shown = JSON.stringify(item);
@@ -2045,10 +2241,10 @@ var watchAsks = (orca) => {
       await orca.host.call("notifications.show", notice);
   };
   const look = async () => {
-    const picked = new Set((GROUPS.safeParse(await orca.storage.get("groups")).data ?? []).flatMap((group) => group.bots));
+    const picked = new Set(GROUPS.parse(await orca.storage.get("groups")).flatMap((group) => group.bots));
     const bots = picked.size ? (await once("bots", readRoster)).bots.filter((bot) => picked.has(bot.id)) : [];
-    const asks = await pool(bots, 4, async (bot) => readAsks(bot).then((found) => withBot(bot, found), () => waiting.filter((ask) => ask.bot === bot.id)));
-    await tell(inOrder(asks.flat()));
+    const found = await pool(bots, 4, async (bot) => readAsks(bot).then((asks) => ({ bot: bot.id, ok: true, asks: withBot(bot, asks) }), () => ({ bot: bot.id, ok: false, asks: waiting.filter((ask) => ask.bot === bot.id) })));
+    await tell({ asks: inOrder(found.flatMap((item) => item.asks)), read: new Set(found.filter((item) => item.ok).map((item) => item.bot)) });
   };
   const safely = (run) => once("asks", run).catch((error) => console.error("답이 필요한 일을 확인하지 못했습니다:", messageOf(error)));
   const plan = (ms) => {
@@ -2058,17 +2254,23 @@ var watchAsks = (orca) => {
     }, ms);
   };
   orca.commands.register("asks.open", async () => {
-    const [first] = waiting, bot = first && (await once("bots", readRoster)).bots.find((item) => item.id === first.bot);
-    if (bot)
-      await openChat(orca.host, bot, first.chat);
+    const { bots } = await once("bots", readRoster).catch(failing("봇 목록 조회 실패"));
+    for (const ask of waiting) {
+      const bot = bots.find((item) => item.id === ask.bot);
+      if (bot && await openChat(orca.host, bot, ask.chat).then(({ opened }) => opened, (error) => {
+        console.error("대화를 열지 못해 다음 것을 엽니다:", messageOf(error));
+        return false;
+      }))
+        return;
+    }
   });
   orca.storage.onDidChange(({ key }) => {
     if (WATCHED.has(key))
       plan(SOON_MS);
   });
   plan(SOON_MS);
-  return { seen: (flow) => {
-    safely(() => tell(fromFlow(flow, waiting)));
+  return { seen: (flow, picked) => {
+    safely(() => tell(fromFlow(flow, picked, waiting)));
     plan(EVERY_MS);
   } };
 };
@@ -2159,19 +2361,22 @@ var store = (host, letters, whole) => {
   boxes = put(boxes, host, { letters, ids: new Set(letters.map((letter) => letter.id)), whole });
   return letters;
 };
-var receive = async (host, limit, read) => (await read(READS.inbox(limit), host)).messages.map(letterOf);
+var receive = async (host, limit, read) => {
+  const { messages } = await read(READS.inbox(limit), host);
+  return { found: messages.flatMap((item) => item ? [letterOf(item)] : []), last: messages.length < limit };
+};
 var merge2 = (old, found) => [...found.filter((letter) => !old.ids.has(letter.id)), ...old.letters].sort((a, b) => b.at - a.at).slice(0, KEEP);
 var readMail = async (host, read = get) => {
   const box = boxes.get(host);
   if (!box) {
-    const letters = await receive(host, FIRST, read);
-    return store(host, letters, letters.length < FIRST);
+    const { found, last } = await receive(host, FIRST, read);
+    return store(host, found, last);
   }
   for (const limit of NEW) {
-    const found = await receive(host, limit, read), old = boxes.get(host) ?? box;
+    const { found, last } = await receive(host, limit, read), old = boxes.get(host) ?? box;
     if (found.every((letter) => old.ids.has(letter.id)))
       return old.letters;
-    if (found.length < limit || limit === KEEP || found.some((letter) => old.ids.has(letter.id)))
+    if (last || limit === KEEP || found.some((letter) => old.ids.has(letter.id)))
       return store(host, merge2(old, found), old.whole);
   }
   return mailOf(host);
@@ -2181,15 +2386,15 @@ var reachBack = async (host, since, read = get) => {
   if (!box || filling.has(host))
     return;
   if (oldest <= since || box.whole) {
-    const needed = box.letters.filter((letter, i) => i < FIRST || letter.at > since - HOUR2);
+    const past = box.letters.findIndex((letter) => letter.at <= since - HOUR2), needed = past < 0 ? box.letters : box.letters.slice(0, Math.max(FIRST, past + 1));
     if (box.letters.length - needed.length > FIRST)
       store(host, needed, false);
     return;
   }
   filling = add(filling, host);
   try {
-    const limit = BACK.find((size) => size > box.letters.length) ?? KEEP, found = await receive(host, limit, read);
-    store(host, merge2(boxes.get(host) ?? box, found), found.length < limit || limit === KEEP);
+    const limit = BACK.find((size) => size > box.letters.length) ?? KEEP, { found, last } = await receive(host, limit, read);
+    store(host, merge2(boxes.get(host) ?? box, found), last || limit === KEEP);
   } finally {
     filling = without(filling, host);
   }
@@ -2219,11 +2424,15 @@ var askedOf = ({ texts, bot, chat, plans, runs }) => {
 };
 var nextOf = (plans, bot, now) => plans.filter((plan) => plan.bot === bot && plan.enabled && !plan.checks && plan.next > now).map((plan) => ({ at: plan.next, title: mask(plan.name, 60) })).sort((a, b) => a.at - b.at)[0] ?? null;
 var WATCH_MS = 15000;
+var sameText = (a, b) => {
+  const [x, y] = [a, b].map((text) => text.replace(/…$/, ""));
+  return x.startsWith(y) || y.startsWith(x);
+};
 var watcher = () => {
   let bots = new Map, asks = new Map;
   return {
     startOf: ({ bot, chat, text }, now) => {
-      const old = asks.get(chat), at = old?.text === text ? old.at : now - (bots.get(bot) ?? 0) < WATCH_MS ? now : null;
+      const old = asks.get(chat), at = old && sameText(old.text, text) ? old.at : now - (bots.get(bot) ?? 0) < WATCH_MS ? now : null;
       asks = put(asks, chat, { text, at });
       return at;
     },
@@ -2309,6 +2518,8 @@ var STILL = { run: null, doing: null, now: null, before: null };
 var readJob = async (job, lang) => {
   if (job.state === "blocked")
     return { ...job, ...STILL, kind: "job", doing: { kind: "blocked", since: null } };
+  if (job.state === "unverifiable")
+    return { ...job, ...STILL, kind: "job" };
   const live = job.dispatch && job.state !== "waiting" ? await readOutput(job.id, job.dispatch, job, lang).catch(() => null) : null;
   return { ...job, ...live ?? STILL, kind: "job" };
 };
@@ -2356,7 +2567,11 @@ var readSessions = async (host, now = Date.now(), read = get) => {
 // src/flow/host.ts
 var activeOf = (bots) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)));
 var readLetters = async (host, lists) => {
-  const first = !mailOf(host).length, letters = readMail(host);
+  const first = !mailOf(host).length, letters = readMail(host).catch((error) => {
+    if (isAway(error))
+      throw error;
+    console.error("메시지를 읽지 못했습니다:", messageOf(error));
+  });
   const [bots] = await Promise.all([lists, letters]), since = Math.min(Date.now(), ...activeOf(bots).map((job) => job.at ?? Infinity)) - WINDOW;
   const back = reachBack(host, since).catch((error) => console.error("오래된 메시지를 읽지 못했습니다:", messageOf(error)));
   if (first)
@@ -2417,7 +2632,8 @@ var trace = ({ letters, jobs, sessionBot, all }) => {
 };
 
 // src/flow/read.ts
-var GROUPS2 = object({ groups: array(object({ id: string2(), bots: array(string2()).check(_maxLength(200)) })).check(_maxLength(30)), lang: _default(_enum(["ko", "en"]), "ko") });
+var GROUPS2 = object({ groups: array(object({ id: string2(), bots: array(string2()).check(_maxLength(1000)) })).check(_maxLength(30)), lang: _default(_enum(["ko", "en"]), "ko") });
+var pickedIn = (input) => GROUPS2.parse(input).groups.flatMap((group) => group.bots);
 var readFlow = async (input) => {
   const { groups, lang } = GROUPS2.parse(input), { bots: all, offline, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots));
   const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))];
@@ -2447,12 +2663,12 @@ var readFlow = async (input) => {
 
 // src/index.ts
 var FACE = object({ id: string2() });
-var roster = () => once("bots", readRoster);
+var roster = () => once("bots", readRoster).catch(failing("봇 목록 조회 실패"));
 var botOf = async (id) => (await roster()).bots.find((bot) => bot.id === id);
 var src_default = (orca) => {
   const watch = watchAsks(orca);
   let last = null;
-  orca.panels.handle("bots.list", () => roster().catch(failing("봇 목록 조회 실패")));
+  orca.panels.handle("bots.list", roster);
   orca.panels.handle("bots.face", async (input) => {
     const { id } = FACE.parse(input), bot = await botOf(id);
     return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing("봇 얼굴 조회 실패")) : { image: null, emoji: null };
@@ -2466,11 +2682,11 @@ var src_default = (orca) => {
     return once(`flow ${key}`, async () => {
       const flow = await readFlow(input);
       last = { key, flow };
-      watch.seen(flow);
+      watch.seen(flow, pickedIn(input));
       return flow;
     }).catch(failing("Orca 상태 조회 실패"));
   });
-  orca.panels.handle("flow.last", (input) => last?.key === JSON.stringify(input) ? last.flow : null);
+  orca.panels.handle("flow.last", (input) => last && last.key === JSON.stringify(input) ? last.flow : null);
 };
 export {
   src_default as default

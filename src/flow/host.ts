@@ -1,6 +1,7 @@
 import { mailOf, reachBack, readMail } from '../mail/box.ts'
 import type { Traced } from '../mail/handoffs.ts'
 import { WINDOW } from '../mail/origin.ts'
+import { isAway } from '../orca/reach.ts'
 import type { Bot, Lang, Letter, Next } from '../types.ts'
 import { messageOf, pool } from '../util/run.ts'
 import { nextOf } from '../work/asked.ts'
@@ -15,7 +16,8 @@ export type HostFlow = { host: string; bots: BotLists[]; next: ReadonlyMap<strin
 const activeOf = (bots: readonly BotLists[]) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)))
 /** 지금 하는 작업을 누가 시켰는지 찾을 수 있는 데까지 메시지를 읽는다. 처음에만 기다리고, 그 뒤로는 뒤에서 채운다. */
 const readLetters = async (host: string, lists: Promise<BotLists[]>): Promise<Letter[]> => {
-  const first = !mailOf(host).length, letters = readMail(host)
+  // 메시지를 못 읽으면 누가 시켰는지만 비고, 봇이 지금 하는 일은 그대로 보여 준다.
+  const first = !mailOf(host).length, letters = readMail(host).catch((error: unknown) => { if (isAway(error)) throw error; console.error('메시지를 읽지 못했습니다:', messageOf(error)) })
   const [bots] = await Promise.all([lists, letters]), since = Math.min(Date.now(), ...activeOf(bots).map((job) => job.at ?? Infinity)) - WINDOW
   const back = reachBack(host, since).catch((error: unknown) => console.error('오래된 메시지를 읽지 못했습니다:', messageOf(error)))
   if (first) await back

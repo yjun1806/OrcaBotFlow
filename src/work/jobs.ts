@@ -25,6 +25,7 @@ const STILL: Live = { run: null, doing: null, now: null, before: null }
 export type LiveJob = Job & Live & { kind: 'job' }
 export const readJob = async (job: Job, lang: Lang): Promise<LiveJob> => {
   if (job.state === 'blocked') return { ...job, ...STILL, kind: 'job', doing: { kind: 'blocked', since: null } }
+  if (job.state === 'unverifiable') return { ...job, ...STILL, kind: 'job' } // Orca도 살아 있는지 모르는 작업
   const live = job.dispatch && job.state !== 'waiting' ? await readOutput(job.id, job.dispatch, job, lang).catch(() => null) : null
   return { ...job, ...(live ?? STILL), kind: 'job' }
 }

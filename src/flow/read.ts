@@ -9,7 +9,10 @@ import type { LiveJob } from '../work/jobs.ts'
 import { type HostFlow, readHost } from './host.ts'
 import { trace } from './trace.ts'
 
-const GROUPS = z.object({ groups: z.array(z.object({ id: z.string(), bots: z.array(z.string()).check(z.maxLength(200)) })).check(z.maxLength(30)), lang: z._default(z.enum(['ko', 'en']), 'ko') })
+const GROUPS = z.object({ groups: z.array(z.object({ id: z.string(), bots: z.array(z.string()).check(z.maxLength(1_000)) })).check(z.maxLength(30)), lang: z._default(z.enum(['ko', 'en']), 'ko') })
+
+/** 화면이 물은 봇. */
+export const pickedIn = (input: unknown): string[] => GROUPS.parse(input).groups.flatMap((group) => group.bots)
 
 /** 고른 봇들이 지금 하는 일을 그룹마다 모은다. */
 export const readFlow = async (input: unknown): Promise<Flow> => {
