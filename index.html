@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bot Flow</title>
+  <link rel="stylesheet" href="panel/panel.css" />
+  <link rel="stylesheet" href="panel/settings.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1 id="headline"></h1><p id="subline" role="status"></p></div>
+      <button class="icon-button" id="gear"></button>
+      <button class="icon-button" id="pause"></button>
+      <button class="done-button" id="done" hidden>완료</button>
+    </header>
+    <div id="notice" role="alert" hidden><p id="notice-text"></p><button class="text-button" id="retry">다시 읽기</button></div>
+    <div id="loading" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="settings" hidden></div>
+    <div id="flow"></div>
+  </main>
+  <script type="module" src="panel/main.js"></script>
+</body>
+</html>

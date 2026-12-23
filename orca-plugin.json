@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "bot-flow",
+  "name": "Bot Flow",
+  "version": "1.0.2",
+  "description": "고른 봇들이 누구에게 받은 일을 지금 어디까지 했는지, 그룹마다 하나의 타임라인으로 보여 줍니다.",
+  "author": { "name": "yjun1806" },
+  "license": "MIT",
+  "repository": "https://github.com/yjun1806/OrcaBotFlow",
+  "engines": { "orca": ">=1.4.316" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "flow",
+        "title": "Bot Flow",
+        "icon": "branch",
+        "entry": "index.html"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "storage:own" }]
+}
