@@ -4,7 +4,7 @@ import { askedIn, liveChat, liveOf } from './live.js'
 import { askedOf, nextOf, watcher } from './asked.js'
 import { aliasesOf, handoffs } from './handoffs.js'
 import { faceOf, looksOf } from './faces.js'
-import { asksOf } from './items.js'
+import { asksOf, readItems } from './items.js'
 import { OPEN, openChat } from './open.js'
 import { mask, spoken } from './text.js'
 
@@ -44,14 +44,13 @@ const readBot = async ({ id, name, host }) => {
   const old = lists.get(id)
   if (old && Date.now() < old.until) return old.bot
   const [chats, work, asks] = await Promise.all([
-    // 할 일 목록이 없는 Orca에서는 이 칸만 비고 나머지는 그대로 나온다.
     ask(['bot', 'chats', '--bot', name], SHAPES.chats, host).catch(() => null),
     ask(['bot', 'work', 'list', '--bot', name], SHAPES.jobs, host).catch(() => null),
-    ask(['bot', 'item', 'list', '--bot', name, '--status', 'needs_you', '--limit', '20'], SHAPES.asks, host).catch(() => null)
+    readItems(name, host, Date.now())
   ])
   const bot = {
     id, host, partial: !chats || !work, chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
-    asks: asksOf(asks?.items ?? [], Date.now()),
+    asks: asksOf(asks, Date.now()),
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: (work?.items ?? []).map((job) => ({ id: job.id, bot: id, host, title: mask(job.title), note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null, agent: job.agent ?? '', where: mask(job.workspace), state: job.state, at: job.startedAt ?? null, dispatch: job.dispatchId ?? null }))
   }

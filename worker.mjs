@@ -5769,6 +5769,16 @@ var faceOf = async (id, host) => {
 };
 
 // src/items.js
+var FRESH_MS = 15000;
+var kept2 = new Map;
+var readItems = (name, host, now, read = ask) => {
+  const key = `${host}/${name}`, last = kept2.get(key);
+  if (last && now - last.at < FRESH_MS)
+    return last.items;
+  const items = read(["bot", "item", "list", "--bot", name, "--status", "needs_you", "--limit", "20"], SHAPES.asks, host).then((found) => found.items, () => []);
+  kept2 = new Map([...kept2, [key, { at: now, items }]]);
+  return items;
+};
 var questionOf = (question) => {
   const each = (question?.decisions ?? []).map((item) => item.question).filter(Boolean);
   return spoken(each.length ? each.join(" ") : question?.gist || question?.text || "", 240);
@@ -5829,14 +5839,14 @@ var readBot = async ({ id, name, host }) => {
   const [chats, work, asks] = await Promise.all([
     ask(["bot", "chats", "--bot", name], SHAPES.chats, host).catch(() => null),
     ask(["bot", "work", "list", "--bot", name], SHAPES.jobs, host).catch(() => null),
-    ask(["bot", "item", "list", "--bot", name, "--status", "needs_you", "--limit", "20"], SHAPES.asks, host).catch(() => null)
+    readItems(name, host, Date.now())
   ]);
   const bot = {
     id,
     host,
     partial: !chats || !work,
     chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
-    asks: asksOf(asks?.items ?? [], Date.now()),
+    asks: asksOf(asks, Date.now()),
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: (work?.items ?? []).map((job) => ({ id: job.id, bot: id, host, title: mask(job.title), note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null, agent: job.agent ?? "", where: mask(job.workspace), state: job.state, at: job.startedAt ?? null, dispatch: job.dispatchId ?? null }))
   };
