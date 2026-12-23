@@ -1,7 +1,8 @@
 // 화면에 내보내기 전에 링크, 이메일, 전화번호, 긴 키 모양, 비밀값 표기를 지운다.
+export const LINK = '\uE000' // 화면이 보는 사람의 언어로 바꿔 적는다
 const HIDDEN = [
   [/((?:비밀번호|암호|password|passwd|token|토큰|secret|api[ _-]?key)["'`]?\s*[:=]\s*)\S+/gi, '$1…'],
-  [/https?:\/\/[^\s)\]>]+/g, '(링크)'],
+  [/https?:\/\/[^\s)\]>]+/g, LINK],
   [/[\w.+-]+@[\w-]+\.[\w.-]+|[A-Za-z0-9_-]{30,}|0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}/g, '…']
 ]
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)

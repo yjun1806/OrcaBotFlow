@@ -8,7 +8,7 @@ const shared = (stems, text) => (stems.length ? stems.filter((word) => text.incl
 const scoreOf = (job, stems, named, item) => {
   if (named && named !== item.from) return 0
   const words = 3 * shared(stems, item.title.toLowerCase()) + 1.5 * shared(stems, (item.body ?? '').toLowerCase())
-  return words < 0.6 && !named ? 0 : words + (1 - Math.abs(job.at - item.at) / WINDOW) + (item.kind === '맥락' ? 1 : 0) + (named ? 1.5 : 0)
+  return words < 0.6 && !named ? 0 : words + (1 - Math.abs(job.at - item.at) / WINDOW) + (item.kind === 'handoff' ? 1 : 0) + (named ? 1.5 : 0)
 }
 
 /** 작업마다 그 일을 시킨 메시지를 고른다. Orca에 기록이 없어 시작 직전에 받은 것 중 가장 잘 맞는 것으로 정하고, 뚜렷하지 않으면 비운다. */

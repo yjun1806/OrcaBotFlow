@@ -15,7 +15,12 @@ export const SHAPES = {
     unreachable: z.array(z.object({ name: s })).nullish()
   }),
   chats: z.object({ chats: z.array(z.object({ id: s, title: s.nullish(), home: z.boolean().optional(), closed: z.boolean().optional(), lastActivityAt: z.union([s, z.number()]).nullish(), lastAsked: s.nullish() })) }),
-  jobs: z.object({ items: z.array(z.object({ id: s, title: s.nullish(), agent: s.nullish(), workspace: s.nullish(), state: s, startedAt: n, dispatchId: s.nullish() })) }),
+  jobs: z.object({ items: z.array(z.object({ id: s, title: s.nullish(), agent: s.nullish(), workspace: s.nullish(), state: s, startedAt: n, dispatchId: s.nullish(), progressNote: s.nullish(), progressUpdatedAt: n })) }),
+  asks: z.object({ items: z.array(z.object({
+    uid: s, title: s.nullish(), status: s, snoozedUntil: n, updatedAt: n, chat: z.object({ id: s.nullish() }).nullish(),
+    question: z.object({ gist: s.nullish(), text: s.nullish(), decisions: z.array(z.object({ question: s.nullish() })).nullish().catch(null) }).nullish()
+  })) }),
+  spaces: z.object({ worktrees: z.array(z.object({ worktreeId: s, bot: s.nullish(), botHome: z.boolean().nullish() })) }),
   sessions: z.object({ agents: z.array(z.object({ orcaSessionId: s.nullish(), title: s.nullish(), agent: s.nullish(), state: s, updatedAt: n })), truncated: z.boolean().optional() }),
   plans: z.object({ automations: z.array(z.object({ id: s, name: s.nullish(), prompt: s.nullish(), bot: z.object({ botId: s.nullish() }).nullish(), enabled: z.boolean().nullish(), nextRunAt: n, precheck: z.unknown() })) }),
   runs: z.object({ runs: z.array(z.object({ automationId: s, chatSessionId: s.nullish(), startedAt: n })) }),

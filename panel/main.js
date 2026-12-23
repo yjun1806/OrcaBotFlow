@@ -1,15 +1,16 @@
-import { assignTones, know, knowHosts, loadFaces, nameOf, setTones } from './bots.js'
+import { assignTones, hostName, know, knowHosts, loadFaces, nameOf, setTones } from './bots.js'
 import { chosen, newGroup, remove, rename, restore, titleOf, toggle, toggleAll, openTo } from './groups.js'
 import { layoutOf } from './layout.js'
 import { settingsView } from './settings.js'
 import { clock, elapsed, icon, patch } from './util.js'
 import { flowView, summary } from './view.js'
 import { drawWires, point, send } from './wires.js'
+import { speak, t } from './words.js'
 
-const POLL_MS = 3_000, TYPING_MS = 400
+const POLL_MS = 3_000, TYPING_MS = 400, FLASH_MS = 6_000
 const $ = (id) => document.getElementById(id)
 
-let state = { groups: null, folded: [], tones: {}, bots: null, editing: false, data: null, error: '', open: '', job: '', waiting: [], paused: false }
+let state = { groups: null, folded: [], tones: {}, bots: null, editing: false, data: null, error: '', open: '', job: '', waiting: [], asks: [], opening: '', flash: '', paused: false }
 let routes = new Map()
 let reading = false
 
@@ -19,24 +20,24 @@ const flip = (list, id) => (list.includes(id) ? list.filter((item) => item !== i
 const face = (id) => orca.plugin.request('bots.face', { id }, { timeoutMs: 20_000 })
 
 const headline = ({ data, error, editing }) => {
-  if (editing) return '볼 봇 고르기'
-  if (!data) return error ? '봇 상태를 읽지 못했습니다' : '봇 상태를 읽는 중'
+  if (editing) return t.choose
+  if (!data) return error ? t.failed : t.loading
   const { bots } = summary(data.groups)
-  return bots ? `봇 ${bots}개가 작업 중` : '작업 중인 봇이 없습니다'
+  return bots ? t.working(bots) : t.quiet
 }
 const subline = ({ data, error, paused, editing }) => {
-  if (editing) return '고른 봇만 보입니다. 그룹마다 타임라인이 하나씩 생깁니다.'
+  if (editing) return t.chooseHint
   if (!data) return ''
-  const { run, still } = summary(data.groups)
-  const counts = [run && `${run}건 실행 중`, still && `${still}건 기다리는 중`].filter(Boolean).join(', ')
-  const fresh = paused ? `${clock(data.at)}에 멈춤` : error ? `${clock(data.at)} 뒤로 갱신 안 됨` : '실시간'
-  return counts ? `${fresh}, ${counts}` : fresh
+  const { run, still, needs } = summary(data.groups)
+  const counts = t.list([needs && t.needs(needs), run && t.runCount(run), still && t.stillCount(still)].filter(Boolean))
+  const fresh = paused ? t.pausedAt(clock(data.at)) : error ? t.staleAt(clock(data.at)) : t.live
+  return counts ? t.list([fresh, counts]) : fresh
 }
-const notice = ({ data, error, editing }) => [
-  error && `${error} Orca가 켜져 있는지 확인하세요.`,
-  !editing && data?.offline.length && `${data.offline.join(', ')}에 연결하지 못했습니다. 나머지 봇만 표시합니다.`,
-  !editing && data?.partial.length && `${data.partial.map(nameOf).join(', ')}의 목록을 읽지 못했습니다. 나머지 봇만 표시합니다.`,
-  !editing && data?.truncated && '실행 중인 세션이 많아 일부만 받았습니다.'
+const notice = ({ data, error, editing, flash }) => [
+  flash, error,
+  !editing && data?.offline.length && t.offline(t.list(data.offline.map((name) => name || hostName('')))),
+  !editing && data?.partial.length && t.partial(t.list(data.partial.map(nameOf))),
+  !editing && data?.truncated && t.truncated
 ].filter(Boolean).join(' ')
 
 const boxes = () => [...document.querySelectorAll('.timeline')]
@@ -69,15 +70,20 @@ const paint = () => {
 
 const button = (id, name, label) => { patch($(id), icon(name)); $(id).setAttribute('aria-label', label); $(id).title = label }
 const render = () => {
-  const { data, error, paused, editing, bots, groups } = state
+  const { data, error, paused, editing, bots, groups, flash } = state
+  speak(orca.locale)
+  document.documentElement.lang = t.lang
   document.body.classList.toggle('paused', paused || !!error)
   $('headline').textContent = headline(state)
   $('subline').textContent = subline(state)
   $('subline').classList.toggle('live', !!data && !paused && !error && !editing)
   $('notice').hidden = !notice(state)
   $('notice-text').textContent = notice(state)
-  button('pause', paused ? 'play' : 'pause', paused ? '다시 시작' : '일시정지')
-  button('gear', 'sliders', '볼 봇 고르기')
+  button('pause', paused ? 'play' : 'pause', paused ? t.resume : t.pause)
+  button('gear', 'sliders', t.choose)
+  $('done').textContent = t.done
+  $('retry').textContent = t.retry
+  $('retry').hidden = !!flash && !error
   $('pause').hidden = editing || !data
   $('gear').hidden = editing || !groups
   $('done').hidden = !editing || !bots
@@ -98,7 +104,7 @@ const read = async () => {
   const groups = asking()
   reading = true
   try {
-    const data = await orca.plugin.request('flow.read', { groups }, { timeoutMs: 40_000 })
+    const data = await orca.plugin.request('flow.read', { groups, lang: t.lang }, { timeoutMs: 40_000 })
     if (state.editing || JSON.stringify(groups) !== JSON.stringify(asking())) return // 읽는 동안 고른 봇이 바뀌었다
     const seen = state.data && new Set(idsOf(state.data))
     know(data.people)
@@ -110,7 +116,7 @@ const read = async () => {
     if (!seen) for (const motion of document.getAnimations()) if (motion.animationName === 'arrive') motion.finish() // 처음 읽은 문장은 새 소식이 아니다
   } catch (error) {
     console.error('봇 상태를 읽지 못했습니다:', error)
-    set({ error: '봇 상태를 읽지 못했습니다.' })
+    set({ error: t.failedNote })
   } finally {
     reading = false
   }
@@ -128,20 +134,32 @@ const edit = async () => {
     loadFaces(bots, face)
   } catch (error) {
     console.error('봇 목록을 읽지 못했습니다:', error)
-    set({ error: '봇 목록을 읽지 못했습니다.' })
+    set({ error: t.listFailed })
   }
+}
+/** 봇의 대화를 Orca 창에 연다. 다른 컴퓨터의 봇은 몇 초 걸려, 그동안 누른 자리를 흐리게 한다. */
+const talk = async (bot, chat) => {
+  if (state.opening) return
+  set({ opening: `${bot} ${chat ?? ''}` })
+  const { opened } = await orca.plugin.request('chat.open', { bot, chat: chat || null }, { timeoutMs: 30_000 }).catch((error) => { console.error('대화를 열지 못했습니다:', error); return { opened: false } })
+  set({ opening: '', flash: opened ? '' : t.notOpened(nameOf(bot)) })
+  if (!opened) setTimeout(() => set({ flash: '' }), FLASH_MS)
 }
 const arrange = (groups) => { set({ groups }); keep('groups', groups) }
 let typing = 0
 
 document.addEventListener('click', (event) => {
   const at = (name) => event.target.closest(`[data-${name}]`)?.dataset
+  const to = at('talk')
+  if (to) return void talk(to.talk, to.chat)
   const id = at('open')?.open
   if (id) set({ open: state.open === id ? '' : id })
   const job = at('job')?.job
   if (job) set({ job: state.job === job ? '' : job, open: '' }) // 접은 작업의 원문이 강조로 남지 않게 한다
   const waiting = at('waiting')?.waiting
   if (waiting) set({ waiting: flip(state.waiting, waiting) })
+  const asks = at('asks')?.asks
+  if (asks) set({ asks: flip(state.asks, asks) })
   const fold = at('fold')?.fold
   if (fold) { set({ folded: flip(state.folded, fold) }); keep('folded', state.folded) }
   const pick = at('pick')

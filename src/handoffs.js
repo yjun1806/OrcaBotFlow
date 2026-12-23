@@ -2,8 +2,8 @@ import { originsOf } from './origin.js'
 import { bodyOf, subject } from './text.js'
 
 const HOUR = 3_600_000
-const KINDS = { question: '질문', handoff: '맥락', escalation: '문제', worker_done: '완료' }
-const kindOf = (message) => (/^\s*Re:/i.test(message.subject ?? '') ? '답' : KINDS[message.type] ?? '소식')
+const KINDS = { question: 'question', handoff: 'handoff', escalation: 'trouble', worker_done: 'done' }
+const kindOf = (message) => (/^\s*Re:/i.test(message.subject ?? '') ? 'answer' : KINDS[message.type] ?? 'news')
 
 /** 보낸 쪽과 받은 쪽 주소를 봇과 작업으로 바꾼다. */
 const resolver = (messages, jobs, sessionBot) => {

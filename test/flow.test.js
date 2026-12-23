@@ -54,7 +54,7 @@ test('앞 작업에서 한 말은 새 작업의 지금으로 보지 않는다', 
   assert.equal(liveOf({ ...output, transcript: { messages: [...output.transcript.messages, said(30, '새 작업을 시작합니다.')] } }, 20).now.text, '새 작업을 시작합니다.')
 })
 
-const HOUR = 3_600_000, sent = (id, from, to, before, title, kind = '맥락') => ({ id, from, to, kind, title, body: '', at: now - HOUR - before * 60_000 })
+const HOUR = 3_600_000, sent = (id, from, to, before, title, kind = 'handoff') => ({ id, from, to, kind, title, body: '', at: now - HOUR - before * 60_000 })
 const work = (id, bot, title, at = now - HOUR) => ({ id, bot, title, at })
 const origin = (jobs, messages) => Object.fromEntries([...originsOf(jobs, messages)].map(([id, item]) => [id, item.id]))
 test('작업을 시작하기 직전에 받은 것 중 제목이 맞는 메시지를 시킨 것으로 본다', () => {
@@ -69,7 +69,7 @@ test('메시지 하나는 가장 잘 맞는 작업 하나의 출발점만 된다
   assert.deepEqual(origin([work('a', 'QA', '댓글 재시험 준비'), work('b', 'QA', '댓글 재시험')], [sent('m', 'Frontend', 'QA', 1, '댓글 재시험')]), { b: 'm' })
 })
 test('제목이 봇 이름으로 시작하면 그 봇이 보낸 것만 본다', () => {
-  assert.deepEqual(origin([work('j', 'Frontend', 'Lead 결정: 백업 형식 확정')], [sent('a', 'Backend', 'Frontend', 5, '백업 형식 확정'), sent('b', 'Lead', 'Frontend', 1, '작업자 나누기', '답')]), { j: 'b' })
+  assert.deepEqual(origin([work('j', 'Frontend', 'Lead 결정: 백업 형식 확정')], [sent('a', 'Backend', 'Frontend', 5, '백업 형식 확정'), sent('b', 'Lead', 'Frontend', 1, '작업자 나누기', 'answer')]), { j: 'b' })
 })
 test('작업을 시킨 메시지는 봇 사이 전달에 다시 넣지 않는다', () => {
   const result = handoffs({ messages: [mail('a', 'orca_session_id:s-lead', 'run:run_b', 1, '저장 구조 바꾸기', { type: 'handoff' })], jobs: [{ ...jobs[0], title: '저장 구조 바꾸기', at: Date.parse(at(2)) }], sessionBot, aliases, now })
@@ -83,7 +83,7 @@ test('다른 그룹의 봇이 보낸 것은 이 그룹의 전달에 넣지 않�
 test('여러 봇이 함께 쓰는 앞 낱말만 떼고 부른다', () => {
   const names = aliasesOf([{ id: 1, name: 'Lab QA' }, { id: 2, name: 'Lab Reviewer 1' }, { id: 3, name: 'My Bot' }, { id: 4, name: '도우미' }])
   assert.deepEqual([...names.values()], [['Lab QA', 'QA'], ['Lab Reviewer 1', 'Reviewer 1'], ['My Bot'], ['도우미']])
-  const found = originsOf([work('j', 'QA', 'Backend 요청: 백업 형식')], [sent('a', 'Lead', 'QA', 5, '백업 형식'), sent('b', 'Backend', 'QA', 1, '작업자 나누기', '답')], aliases)
+  const found = originsOf([work('j', 'QA', 'Backend 요청: 백업 형식')], [sent('a', 'Lead', 'QA', 5, '백업 형식'), sent('b', 'Backend', 'QA', 1, '작업자 나누기', 'answer')], aliases)
   assert.equal(found.get('j').id, 'b')
 })
 
@@ -115,6 +115,6 @@ test('직접 시킨 일의 시각은 지켜보던 중에 시작했을 때만 안
 
 test('링크는 글자만 남기고 주소를 지운다', () => {
   assert.equal(spoken('[PR #2](https://example.com/a/2)를 병합했습니다.'), 'PR #2를 병합했습니다.')
-  assert.equal(mask('https://example.com/x 이게 뭐지'), '(링크) 이게 뭐지')
+  assert.equal(mask('https://example.com/x 이게 뭐지'), '\uE000 이게 뭐지')
   assert.ok(!/example/.test(mask('보기(https://example.com/x?token=1) a@example.com')))
 })

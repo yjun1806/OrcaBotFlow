@@ -1,6 +1,8 @@
+import { t } from './words.js'
+
 // 그룹은 { id, name, bots } 목록이다. 봇 하나는 그룹 하나에만 들어간다.
 export const newGroup = () => ({ id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: '', bots: [] })
-export const titleOf = (group, i) => group.name.trim() || `그룹 ${i + 1}`
+export const titleOf = (group, i) => group.name.trim() || t.group(i + 1)
 export const chosen = (groups) => groups.filter((group) => group.bots.length)
 
 const change = (groups, id, edit) => groups.map((group) => (group.id === id ? { ...group, ...edit(group) } : group))

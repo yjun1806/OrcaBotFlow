@@ -21,5 +21,8 @@
       }
     ]
   },
-  "capabilities": [{ "kind": "storage:own" }]
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "workspace:write" }
+  ]
 }

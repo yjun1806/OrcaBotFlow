@@ -1,4 +1,5 @@
 import { esc, icon } from './util.js'
+import { t } from './words.js'
 
 // 이름, 얼굴, 색은 봇의 고유 번호에 붙는다. 이름과 얼굴은 사용자가 Orca에서 정한 그대로다.
 const SLOTS = 5 // 색각 이상과 두 테마에서 모든 쌍이 구분되는 색의 수. 넘치면 회색에 얼굴로 구분한다.
@@ -7,9 +8,10 @@ let tones = {}
 let hosts = []
 
 export const know = (list) => { people = new Map([...people, ...list.map((bot) => [bot.id, bot])]) }
-export const nameOf = (id) => people.get(id)?.name ?? '이름 모를 봇'
+export const nameOf = (id) => people.get(id)?.name ?? t.someBot
 export const knowHosts = (list) => { hosts = list ?? [] }
-export const hostName = (id) => hosts.find((host) => host.id === id)?.name ?? (id || '이 컴퓨터')
+/** 실행 환경의 이름은 Orca가 쓰는 그대로다. 연결된 컴퓨터는 등록된 이름, 이 컴퓨터는 「로컬 Mac」처럼 적는다. */
+export const hostName = (id) => id ? hosts.find((host) => host.id === id)?.name ?? id : t.local[hosts.find((host) => !host.id)?.os] ?? t.here
 export const hostIcon = (id) => `<span class="where" title="${esc(hostName(id))}" role="img" aria-label="${esc(hostName(id))}">${icon(id ? 'server' : 'local')}</span>`
 /** 봇의 실행 환경. 컴퓨터가 하나뿐이면 알릴 것이 없다. */
 export const whereOf = (id) => (hosts.length > 1 && people.has(id) ? people.get(id).host ?? '' : null)
