@@ -6,6 +6,7 @@
 .pick { padding: var(--s3); border-radius: var(--r3); background: var(--card); }
 .pick-head { display: flex; align-items: center; gap: var(--s1); }
 .pick-head input { flex: 1; min-width: 0; height: var(--h3); padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--r2); background: var(--bg); color: inherit; font: inherit; font-size: var(--f3); font-weight: var(--w3); }
+.pick-head input { transition: border-color var(--t1) var(--ease); }
 .pick-head input::placeholder { color: var(--muted); font-weight: var(--w1); }
 .pick-head input:hover { border-color: var(--wire); }
 .pick-head input:focus { outline: none; border-color: var(--ink); }
@@ -18,7 +19,7 @@
 /* 알약: 고르면 테두리와 글자가 진해지고 더하기가 체크로 바뀐다. 폭은 그대로라 옆 알약이 밀리지 않는다. */
 .pill { display: inline-flex; align-items: center; gap: var(--s1); max-width: 100%; height: var(--h2); padding: 0 var(--s2) 0 var(--s1); border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: var(--f1); font-weight: var(--w2); }
 .pill > span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill .icon { width: var(--i1); height: var(--i1); }
+.pill .icon { width: var(--i1); height: var(--i1); transition: opacity var(--t1) var(--ease); }
 .pill[aria-pressed=false] .icon { opacity: .5; }
 .pill:hover { border-color: var(--wire); color: var(--ink); }
 .pill:hover .icon { opacity: 1; }

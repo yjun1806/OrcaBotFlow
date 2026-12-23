@@ -7,7 +7,9 @@ const PASSES = 3 // 지난 일은 짧게, 마지막에 넘긴 것만
 // 시각 자리, 카드 안에서 봇 얼굴과 작업 점이 놓이는 줄, 글이 시작하는 자리. 작업이 늘어도 변하지 않는다.
 // 줄은 글에서 14px 왼쪽이다. 20px 얼굴의 가운데가 줄에 놓이고 얼굴과 글 사이가 4px이 된다. panel.css의 --text, --gutter와 맞물린다.
 const AXIS = 40, RAIL = 54, TEXT = 68
-const CABLE = 28 // 「지금」 아래에서 봇 줄이 모이는 묶음의 가장 넓은 폭
+const CABLE = 28, PITCH = 4 // 「지금」 아래에서 봇 줄이 모이는 묶음의 가장 넓은 폭과 줄 사이. 좁게 붙여 한 다발로 보이게 한다.
+const FIRST = 9, CLEAR = 3 // 「지금」 선에서 첫 줄이 꺾이는 자리까지, 마지막 줄과 첫 카드 사이
+const MINUTE = 60_000
 // 대화는 시작 시각이 남지 않아 맨 뒤에 둔다.
 const byStart = (a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0
 
@@ -17,16 +19,13 @@ const eventsOf = (group) => {
   const starts = group.bots.flatMap((bot) => bot.work.filter((work) => moving(work) && work.at).map((work) => ({ type: 'start', id: work.id, bot: bot.id, at: work.at, pass: from(work.by) })))
   return [...starts, ...group.handoffs.filter(from).slice(-PASSES).map((item) => ({ type: 'pass', id: item.id, bot: item.to, at: item.at, pass: item }))].sort(byStart)
 }
+/** 같은 분에 같은 봇이 보낸 것은 한 줄에 모은다. 선 하나가 받는 봇마다 갈라져, 줄 수가 일의 수만큼 늘지 않는다. */
+const rowsOf = (events) => events.reduce((rows, event) => {
+  const key = `${event.type} ${Math.floor(event.at / MINUTE)} ${event.pass?.from ?? ''}`, found = rows.find((row) => row.key === key)
+  return found ? rows.map((row) => (row === found ? { ...row, events: [...row.events, event] } : row)) : [...rows, { key, id: event.id, type: event.type, at: event.at, events: [event] }]
+}, [])
 
 const widthOf = (word) => [...word].reduce((sum, char) => sum + (/[ᄀ-ᇿ⺀-힯豈-﫿＀-￯]/.test(char) ? 11.5 : 7), 0)
-/** 이름이 칸 안에 몇 줄로 들어가는지. 두 줄에도 안 들어가면 0이고, 그때는 얼굴만 보인다. */
-const linesOf = (name, room) => {
-  const lines = name.split(' ').reduce((out, word) => {
-    const joined = out.length ? `${out.at(-1)} ${word}` : word
-    return out.length && widthOf(joined) <= room ? [...out.slice(0, -1), joined] : [...out, word]
-  }, [])
-  return lines.length <= 2 && lines.every((line) => widthOf(line) <= room) ? lines.length : 0
-}
 
 /** 그룹 안에서 일이나 맥락을 주고받은 봇. 나머지는 혼자 일하는 봇이라 그래프에 줄을 두지 않는다. */
 const linkedIn = (group) => {
@@ -39,9 +38,11 @@ export const layoutOf = (group, width, nameOf) => {
   const linked = linkedIn(group), events = eventsOf(group).filter((event) => linked.has(event.bot)), jobs = new Map(group.bots.map((bot) => [bot.id, bot.work.filter(moving).sort(byStart)]))
   const seen = new Set(events.flatMap((event) => [event.bot, event.pass?.from]))
   const ids = group.bots.map((bot) => bot.id).filter((id) => linked.has(id) && (seen.has(id) || jobs.get(id).length))
-  const busy = ids.filter((id) => jobs.get(id).length), col = (width - AXIS) / Math.max(1, ids.length), pitch = Math.min(6, CABLE / Math.max(1, busy.length - 1))
-  const lanes = ids.map((id, i) => ({ id, x: AXIS + col * (i + 0.5), jobs: jobs.get(id), cable: 2 + busy.indexOf(id) * pitch, level: 10 + busy.indexOf(id) * pitch }))
+  const busy = ids.filter((id) => jobs.get(id).length), col = (width - AXIS) / Math.max(1, ids.length), pitch = Math.min(PITCH, CABLE / Math.max(1, busy.length - 1))
+  const lanes = ids.map((id, i) => ({ id, x: AXIS + col * (i + 0.5), jobs: jobs.get(id), cable: 2 + busy.indexOf(id) * pitch, level: FIRST + busy.indexOf(id) * pitch }))
+  const rows = rowsOf(events), rowOf = new Map(rows.flatMap((row) => row.events.map((event) => [event.id, row.id])))
   const alone = group.bots.filter((bot) => !linked.has(bot.id) && jobs.get(bot.id).length).map(({ id }) => ({ id, jobs: jobs.get(id) })), text = ids.length ? TEXT : TEXT - AXIS + 4
-  const lines = ids.map((id) => linesOf(nameOf(id), col - 6))
-  return { events, lanes, alone, col, text, rail: text - TEXT + RAIL, named: lines.every(Boolean) ? Math.max(0, ...lines) : 0, turn: busy.length ? 8 + (busy.length - 1) * pitch : 0, lane: (id) => lanes.find((lane) => lane.id === id) }
+  // 그래프의 머리에는 모든 이름이 한 줄에 들어갈 때만 이름을 적는다. 아니면 얼굴만 두고, 이름은 아래 카드에서 읽는다.
+  const named = ids.length && ids.every((id) => widthOf(nameOf(id)) <= col - 6) ? 1 : 0
+  return { events, rows, rowOf, lanes, alone, col, text, rail: text - TEXT + RAIL, named, turn: busy.length ? CLEAR + (busy.length - 1) * pitch : 0, lane: (id) => lanes.find((lane) => lane.id === id) }
 }
