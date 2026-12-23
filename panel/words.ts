@@ -1,0 +1,59 @@
+import type { AskedKind, DoingKind, Lang, LetterKind } from '../src/types.ts'
+
+type Pair = readonly [short: string, long: string]
+// 화면의 말. Orca의 언어가 한국어면 한국어로, 아니면 영어로 나온다.
+const KO = {
+  lang: 'ko' as Lang, link: '(링크)', someBot: '이름 모를 봇', here: '이 컴퓨터', local: { darwin: '로컬 Mac', win32: '로컬 Windows', linux: '로컬 Linux' } as Record<string, string>,
+  told: (bot: string) => `나 → ${bot}`, untitled: '제목 없음', homeChat: '홈 대화', list: (items: readonly string[]) => items.join(', '),
+  underMinute: '1분 미만', minutes: (m: number) => `${m}분`, hours: (h: number, m: number) => (m ? `${h}시간 ${m}분` : `${h}시간`), days: (d: number, h: number) => (h ? `${d}일 ${h}시간` : `${d}일`), seconds: (s: number) => `${s}초`, minSec: (m: number, s: number) => `${m}분 ${s}초`,
+  // 짧은 이름은 접힌 줄에, 긴 이름은 펼친 줄과 도움말에 쓴다.
+  doing: {
+    command: ['실행', '명령 실행 중'], edit: ['수정', '파일 고치는 중'], read: ['읽기', '파일 읽는 중'], delegate: ['하위 작업', '맡긴 하위 작업을 기다리는 중'], web: ['검색', '웹에서 찾는 중'], tool: ['도구', '도구 쓰는 중'],
+    think: ['생각', '생각하는 중'], background: ['결과 대기', '뒤에서 돌린 명령을 기다리는 중'], wait: ['대기', '다음 지시를 기다리는 중'], blocked: ['막힘', '막혀 있음'], unknown: ['상태 모름', '상태를 읽지 못함']
+  } satisfies Record<DoingKind | 'unknown', Pair>,
+  kinds: { question: '질문', handoff: '맥락', trouble: '문제', done: '완료', answer: '답', news: '소식' } satisfies Record<LetterKind, string>,
+  asked: { schedule: '예약', direct: '내가 시킴', report: '맡긴 작업의 보고', message: '메시지' } satisfies Record<AskedKind, string>, reported: '보고 받음',
+  given: '시킴', noBody: '본문이 없습니다.', note: '진행 메모', since: (time: string) => `${time}부터`, running: (time: string) => `시작한 지 ${time}`,
+  started: (bot: string) => `${bot} 작업 시작`, startedBy: (from: string, bot: string) => `${from} → ${bot}, 작업 시작`,
+  now: '지금', waiting: (n: number) => `기다리는 작업 ${n}건`, gave: (n: number) => `맡긴 일 ${n}건`, idle: '쉬는 봇',
+  lastSeen: (time: string) => `마지막 활동 ${time} 전`, nextPlan: (title: string) => `다음 예약: ${title}`, planAt: (time: string) => `${time} 예약`,
+  asks: (n: number) => `내 답을 기다리는 일 ${n}건`, more: (n: number) => `${n}건 더 보기`, less: '접기', ago: (time: string) => `${time} 전`, openChat: (bot: string) => `${bot}의 대화 열기`, openThis: '이 대화 열기',
+  notOpened: (bot: string) => `${bot}의 대화를 열지 못했습니다.`,
+  groupNow: (bots: number, run: number) => `봇 ${bots}개, 작업 ${run}건`, allIdle: '모두 쉬는 중', needs: (n: number) => `내 답 필요 ${n}건`,
+  choose: '볼 봇 고르기', chooseHint: '보고 싶은 봇을 누르세요. 그룹마다 타임라인이 하나씩 생깁니다.', failed: '봇 상태를 읽지 못했습니다', loading: '봇 상태를 읽는 중', working: (n: number) => `봇 ${n}개가 작업 중`, quiet: '작업 중인 봇이 없습니다',
+  pausedAt: (time: string) => `${time}에 멈춤`, staleAt: (time: string) => `${time} 뒤로 갱신 안 됨`,
+  listFailed: '봇 목록을 읽지 못했습니다', checkOrca: 'Orca가 켜져 있는지 확인하세요.',
+  offline: (names: string) => `${names}에 연결하지 못했습니다.`, partial: (names: string) => `${names}의 목록을 읽지 못했습니다.`, others: '나머지 봇만 표시합니다.', truncated: '실행 중인 세션이 많아 일부만 받았습니다.',
+  resume: '다시 시작', pause: '일시정지', done: '완료', retry: '다시 읽기',
+  group: (n: number) => `그룹 ${n}`, groupName: '그룹 이름', addGroup: '그룹 추가', removeGroup: '그룹 지우기', removeNamed: (name: string) => `${name} 지우기`, all: '모두 고르기', none: '모두 빼기', noneLeft: '모든 봇이 다른 그룹에 있습니다.', notify: '내 답이 필요하면 알림 받기', notifyHint: '이 화면을 닫아 두어도 알려 줍니다.', noBots: '아직 봇이 없습니다. Orca에서 봇을 만들면 여기에 나옵니다.'
+}
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+export type Words = typeof KO
+const EN: Words = {
+  lang: 'en', link: '(link)', someBot: 'Unknown bot', here: 'This computer', local: { darwin: 'Local Mac', win32: 'Local Windows', linux: 'Local Linux' } as Record<string, string>,
+  told: (bot: string) => `You → ${bot}`, untitled: 'Untitled', homeChat: 'Home chat', list: (items: readonly string[]) => items.join(', '),
+  underMinute: 'under 1m', minutes: (m: number) => `${m}m`, hours: (h: number, m: number) => (m ? `${h}h ${m}m` : `${h}h`), days: (d: number, h: number) => (h ? `${d}d ${h}h` : `${d}d`), seconds: (s: number) => `${s}s`, minSec: (m: number, s: number) => `${m}m ${s}s`,
+  doing: {
+    command: ['Running', 'Running a command'], edit: ['Editing', 'Editing files'], read: ['Reading', 'Reading files'], delegate: ['Subtask', 'Waiting on a delegated subtask'], web: ['Searching', 'Searching the web'], tool: ['Tool', 'Using a tool'],
+    think: ['Thinking', 'Thinking'], background: ['Awaiting result', 'Waiting on a background command'], wait: ['Waiting', 'Waiting for the next instruction'], blocked: ['Blocked', 'Blocked'], unknown: ['Unknown', 'Could not read its state']
+  } satisfies Record<DoingKind | 'unknown', Pair>,
+  kinds: { question: 'Question', handoff: 'Handoff', trouble: 'Problem', done: 'Done', answer: 'Answer', news: 'Update' } satisfies Record<LetterKind, string>,
+  asked: { schedule: 'Scheduled', direct: 'Asked by you', report: 'Report on delegated work', message: 'Message' } satisfies Record<AskedKind, string>, reported: 'Report received',
+  given: 'Asked', noBody: 'No message text.', note: 'Progress note', since: (time: string) => `since ${time}`, running: (time: string) => `started ${time} ago`,
+  started: (bot: string) => `${bot} started`, startedBy: (from: string, bot: string) => `${from} → ${bot}, started`,
+  now: 'Now', waiting: (n: number) => count(n, 'waiting job'), gave: (n: number) => `${n} delegated`, idle: 'Idle',
+  lastSeen: (time: string) => `last active ${time} ago`, nextPlan: (title: string) => `next: ${title}`, planAt: (time: string) => `scheduled ${time}`,
+  asks: (n: number) => `${n} waiting for your answer`, more: (n: number) => `Show ${n} more`, less: 'Show less', ago: (time: string) => `${time} ago`, openChat: (bot: string) => `Open ${bot}’s chat`, openThis: 'Open this chat',
+  notOpened: (bot: string) => `Could not open ${bot}’s chat.`,
+  groupNow: (bots: number, run: number) => `${count(bots, 'bot')}, ${count(run, 'job')}`, allIdle: 'All idle', needs: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+  choose: 'Choose bots', chooseHint: 'Pick the bots to watch. Each group gets its own timeline.', failed: 'Could not read your bots', loading: 'Reading your bots', working: (n: number) => `${count(n, 'bot')} working`, quiet: 'No bots working',
+  pausedAt: (time: string) => `Paused at ${time}`, staleAt: (time: string) => `Not updated since ${time}`,
+  listFailed: 'Could not read the bot list', checkOrca: 'Check that Orca is running.',
+  offline: (names: string) => `Could not reach ${names}.`, partial: (names: string) => `Could not read the lists of ${names}.`, others: 'Showing the other bots.', truncated: 'Many sessions are running, so only some are shown.',
+  resume: 'Resume', pause: 'Pause', done: 'Done', retry: 'Try again',
+  group: (n: number) => `Group ${n}`, groupName: 'Group name', addGroup: 'Add group', removeGroup: 'Delete group', removeNamed: (name: string) => `Delete ${name}`, all: 'Select all', none: 'Clear all', noneLeft: 'Every bot is in another group.', notify: 'Notify me when a bot needs my answer', notifyHint: 'Works while this panel is closed.', noBots: 'No bots yet. Bots you create in Orca appear here.'
+}
+
+export let t: Words = KO
+export const speak = (locale: string | undefined): void => { t = /^ko\b/i.test(locale ?? '') ? KO : EN }
+export const LANGUAGES: readonly [Words, Words] = [KO, EN]

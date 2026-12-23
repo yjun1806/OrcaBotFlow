@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bot Flow</title>
+  <link rel="stylesheet" href="./panel.css" />
+  <link rel="stylesheet" href="./settings.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1 id="headline"></h1><p id="subline" role="status"></p></div>
+      <button class="icon-button" id="gear"></button>
+      <button class="icon-button" id="pause"></button>
+      <button class="done-button" id="done" hidden></button>
+    </header>
+    <div id="notice" role="alert" hidden><span id="notice-icon"></span><p id="notice-text"></p><button class="text-button" id="retry"></button></div>
+    <div id="loading" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="settings" hidden></div>
+    <div id="flow"></div>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

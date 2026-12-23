@@ -1,0 +1,247 @@
+import type { Flow } from '../src/types.ts'
+import { assignTones, know, knowHosts, nameOf, setTones, type Tones } from './bots.ts'
+import { loadFaces } from './faces.ts'
+import { chosen, newGroup, openTo, remove, rename, restore, titleOf, toggle, toggleAll, type Team } from './groups.ts'
+import { headline, notice, subline } from './head.ts'
+import { layoutOf } from './layout.ts'
+import { arriving, follow, grow, heights, hush, watchAway } from './motion.ts'
+import { load, request, save, type Wanted } from './orca.ts'
+import { patch } from './patch.ts'
+import { settingsView } from './settings.ts'
+import { flip, START, type State } from './state.ts'
+import { duration, elapsed, icon, type Icon } from './text.ts'
+import { flowView, type Shown, summary } from './view.ts'
+import { drawWires, point, type Route, send } from './wires.ts'
+import { speak, t } from './words.ts'
+
+const BUSY_MS = 3_000, QUIET_MS = 8_000, TYPING_MS = 400, FLASH_MS = 6_000, MINUTE = 60_000 // 도는 일이 없으면 덜 자주 읽는다
+const $ = (id: string): HTMLElement => { const found = document.getElementById(id); if (!found) throw new Error(`#${id}가 없습니다`); return found }
+const flow = $('flow')
+const face = (id: string) => request('bots.face', { id }, 20_000)
+
+let state = START
+let routes: ReadonlyMap<string, Route & { group: string }> = new Map()
+let shown: readonly Shown[] = [] // 마지막에 그린 그룹과 자리
+let last = '' // 마지막에 받은 내용. 같으면 다시 그리지 않는다
+let live = false // 이번에 연 뒤로 한 번이라도 읽었는지. 그 전에 나온 문장은 새 소식이 아니다
+let news = false // 방금 읽어 온 내용으로 그리는 중인지. 그때 새로 나온 문장만 강조한다
+let fresh = false // 흐름이 방금 화면에 나왔는지. 그때는 카드가 하나씩 펼쳐지지 않고 바로 나온다
+let hovered = ''
+let minute = 0
+
+const boxes = () => [...document.querySelectorAll<HTMLElement>('.timeline')]
+const routeIn = (box: HTMLElement, id: string) => { const route = routes.get(id); return route && route.group === box.dataset.flow ? route : null }
+// 펼친 줄에 맥락이 여럿 모여 있으면 그 줄의 길을 모두 보여 준다.
+const unfolded = () => (state.open ? boxes().map((box) => box.querySelector(`.event > [data-open="${CSS.escape(state.open)}"]`)?.parentElement?.dataset.pass).find(Boolean) ?? state.open : '')
+const mark = () => { const id = hovered || unfolded(); for (const box of boxes()) point(box, routeIn(box, id)) }
+
+/** 그룹마다 제목과 자리를 정한다. 줄이 생긴 봇에게만 색을 준다. */
+const arrangeViews = ({ groups: found }: Flow, teams: readonly Team[]): Shown[] => {
+  const width = flow.clientWidth
+  const views = found.flatMap((group): Shown[] => {
+    const i = teams.findIndex((team) => team.id === group.id), team = teams[i]
+    return team?.bots.length ? [{ group, title: titleOf(team, i), layout: layoutOf(group, width, nameOf) }] : []
+  })
+  const assigned = Object.fromEntries(views.map(({ group, layout }) => [group.id, assignTones(state.tones[group.id] ?? {}, layout.lanes.map((lane) => lane.id))])), tones: State['tones'] = { ...state.tones, ...assigned }
+  if (JSON.stringify(tones) !== JSON.stringify(state.tones)) { state = { ...state, tones }; save('tones', tones) }
+  setTones(Object.assign({}, ...Object.values(assigned)) as Tones)
+  return views
+}
+/** 줄 높이를 다시 재서 선을 그린다. */
+const wire = () => {
+  routes = new Map(shown.flatMap(({ group, layout }) => {
+    const box = boxes().find((item) => item.dataset.flow === group.id)
+    return box ? [...drawWires(box, layout)].map(([id, route]) => [id, { ...route, group: group.id }] as const) : []
+  }))
+  mark()
+}
+const paint = () => {
+  const { data, error, paused, groups, editing } = state, { classList } = document.body
+  if (editing) return
+  if (!data || !groups) return void patch(flow, '') // 고른 봇이 바뀌면 옛 그림을 남기지 않는다
+  const still = fresh || !flow.firstElementChild // 처음 채울 때와 고르기 화면에서 돌아올 때는 전환 없이 바로 나온다
+  classList.toggle('still', still)
+  fresh = false
+  shown = arrangeViews(data, groups)
+  const before = still ? new Map<HTMLElement, number>() : heights(flow), known = new Set(news ? [] : arriving(flow)), changed = patch(flow, flowView(shown, state, paused || error ? data.at : Date.now()))
+  if (changed) grow(before)
+  if (changed && !news) hush(flow, known)
+  watchAway(boxes())
+  wire()
+  if (still) { void flow.offsetHeight; classList.remove('still') }
+  if (changed) follow(wire)
+}
+
+const button = (id: string, name: Icon, label: string) => { const node = $(id); patch(node, icon(name)); node.setAttribute('aria-label', label); node.title = label }
+// 같은 말을 다시 넣으면 화면 낭독기가 3초마다 되풀이해 읽는다.
+const say = (id: string, text: string) => { const node = $(id); if (node.textContent !== text) node.textContent = text }
+const render = () => {
+  const { data, error, paused, editing, bots, groups, flash, notify } = state, told = notice(state)
+  document.documentElement.lang = t.lang
+  document.body.classList.toggle('paused', paused || !!error)
+  document.body.classList.toggle('editing', editing) // 고르는 동안은 머리가 위에 붙어 완료 버튼이 늘 보인다
+  say('headline', headline(state))
+  say('subline', subline(state))
+  $('notice').hidden = !told
+  if (told) say('notice-text', told) // 사라지는 동안에는 적혀 있던 말을 그대로 둔다
+  patch($('notice-icon'), icon('alert'))
+  button('pause', paused ? 'play' : 'pause', paused ? t.resume : t.pause)
+  button('gear', 'sliders', t.choose)
+  say('done', t.done)
+  say('retry', t.retry)
+  $('retry').hidden = !!flash && !error
+  $('pause').hidden = editing || !data
+  $('gear').hidden = editing || !groups
+  $('done').hidden = !editing || !bots
+  $('done').toggleAttribute('disabled', !groups || !chosen(groups).length)
+  $('settings').hidden = !editing
+  if (flow.hidden !== editing) fresh = true
+  flow.hidden = editing
+  $('loading').hidden = !!error || (editing ? !!bots : !!data)
+  if (editing && bots && groups) patch($('settings'), settingsView(groups, bots, notify))
+  paint()
+}
+const set = (change: Partial<State>) => { state = { ...state, ...change }; render() }
+
+const passesOf = (data: Flow) => data.groups.flatMap((group) => [...group.handoffs, ...group.bots.flatMap((bot) => bot.work.flatMap((work) => work.by ?? []))]).map((item) => item.id)
+/** 고르지 않았지만 일을 시킨 봇도 이름과 얼굴이 나온다. */
+const senders = (data: Flow) => new Set(data.groups.flatMap((group) => group.bots.flatMap((bot) => bot.work.flatMap((work) => [...(work.by ? [work.by] : []), ...work.got].map((item) => item.from)))))
+const wanted = (): Wanted => ({ groups: chosen(state.groups ?? []).map(({ id, bots }) => ({ id, bots })), lang: t.lang })
+const same = (asked: Wanted) => !state.editing && JSON.stringify(asked) === JSON.stringify(wanted()) // 읽는 동안 고른 봇이 바뀌지 않았는지
+
+const show = (data: Flow, asked: Wanted) => {
+  const seen = live && state.data ? new Set(passesOf(state.data)) : null, text = JSON.stringify({ ...data, at: 0 })
+  know(data.people)
+  knowHosts(data.hosts)
+  // 받은 내용이 그대로면 다시 그리지 않는다. 읽은 시각만 새로 둔다.
+  if (state.data && !state.error && text === last) state = { ...state, data }
+  else { news = !!seen; set({ data, error: '' }); news = false }
+  last = text
+  const from = senders(data), picked = new Set(asked.groups.flatMap((group) => group.bots))
+  void loadFaces(data.people.filter((bot) => picked.has(bot.id) || from.has(bot.id)), face)
+  if (seen) for (const box of boxes()) send(box, passesOf(data).filter((id) => !seen.has(id)).flatMap((id) => routeIn(box, id) ?? []))
+  document.body.classList.add('ready')
+  if (!seen) hush(flow)
+}
+let reading = false
+const read = async () => {
+  if (reading || !state.groups || state.editing) return
+  const asked = wanted()
+  reading = true
+  try {
+    const data = await request('flow.read', asked, 40_000)
+    if (same(asked)) { show(data, asked); live = true }
+  } catch (error) {
+    console.error('봇 상태를 읽지 못했습니다:', error)
+    set({ error: 'read' })
+  } finally {
+    reading = false
+  }
+}
+/** 패널을 다시 열면 새로 읽는 동안 마지막으로 본 것을 먼저 보여 준다. */
+const recall = async () => {
+  const asked = wanted(), data = await request('flow.last', asked, 5_000).catch(() => null)
+  if (data && !live && same(asked)) show(data, asked)
+}
+let timer = 0
+/** 읽기가 끝난 뒤부터 센다. 늦게 끝난 읽기가 겹치지 않는다. */
+const plan = () => {
+  clearTimeout(timer)
+  timer = window.setTimeout(() => { void (document.hidden || state.paused ? Promise.resolve() : read()).then(plan) }, state.data && !summary(state.data.groups).run ? QUIET_MS : BUSY_MS)
+}
+const readNow = () => { void read().then(plan) }
+
+const edit = async () => {
+  set({ editing: true, error: '', groups: state.groups?.length ? state.groups : [newGroup()] })
+  try {
+    const { bots, hosts } = await request('bots.list', {}, 20_000)
+    know(bots)
+    knowHosts(hosts)
+    set({ bots })
+    void loadFaces(bots, face)
+  } catch (error) {
+    console.error('봇 목록을 읽지 못했습니다:', error)
+    set({ error: 'list' })
+  }
+}
+const finish = () => {
+  const groups = chosen(state.groups ?? []), known = state.data?.groups.filter((group) => groups.some((item) => item.id === group.id && item.bots.join() === group.bots.map((bot) => bot.id).join())), same = known?.length === groups.length
+  clearTimeout(typing)
+  save('groups', groups)
+  if (!same) { last = ''; live = false }
+  set({ editing: false, groups, paused: false, data: same ? state.data : null })
+  readNow()
+}
+/** 봇의 대화를 Orca 창에 연다. 다른 컴퓨터의 봇은 몇 초 걸려, 그동안 누른 자리를 흐리게 한다. */
+const talk = async (bot: string, chat: string | null) => {
+  if (state.opening) return
+  set({ opening: `${bot} ${chat ?? ''}` })
+  const { opened } = await request('chat.open', { bot, chat }, 30_000).catch((error: unknown) => { console.error('대화를 열지 못했습니다:', error); return { opened: false } })
+  set({ opening: '', flash: opened ? '' : t.notOpened(nameOf(bot)) })
+  if (!opened) setTimeout(() => set({ flash: '' }), FLASH_MS)
+}
+const arrange = (groups: Team[]) => { set({ groups }); save('groups', groups) }
+let typing = 0
+
+/** 누른 자리에 적힌 이름마다 할 일. 바깥 것까지 모두 찾으므로 한 번 눌러 두 가지가 될 수도 있다. */
+const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
+  open: (id) => set({ open: state.open === id ? '' : id }),
+  job: (id) => set({ job: state.job === id ? '' : id, open: '' }), // 접은 작업의 원문이 강조로 남지 않게 한다
+  waiting: (id) => set({ waiting: flip(state.waiting, id) }),
+  asks: (id) => set({ asks: flip(state.asks, id) }),
+  fold: (id) => { set({ folded: flip(state.folded, id) }); save('folded', state.folded) },
+  pick: (id, { of = '' }) => arrange(toggle(state.groups ?? [], of, id)),
+  all: (host, { of = '' }) => arrange(toggleAll(state.groups ?? [], of, openTo(state.groups ?? [], of, state.bots ?? []).filter((bot) => bot.host === host).map((bot) => bot.id))),
+  remove: (id) => arrange(remove(state.groups ?? [], id)),
+  add: () => { const group = newGroup(); arrange([...state.groups ?? [], group]); document.querySelector<HTMLElement>(`[data-name="${group.id}"]`)?.focus() },
+  notify: () => { set({ notify: !state.notify }); save('notify', state.notify) }
+}
+const closest = (target: EventTarget | null, name: string) => (target instanceof Element ? target.closest<HTMLElement>(`[data-${name}]`)?.dataset : undefined)
+document.addEventListener('click', ({ target }) => {
+  const to = closest(target, 'talk')
+  if (to?.talk) return void talk(to.talk, to.chat ?? null)
+  for (const [name, press] of Object.entries(PRESS)) { const data = closest(target, name); if (data) press(data[name] ?? '', data) }
+})
+$('settings').addEventListener('input', ({ target }) => {
+  if (!(target instanceof HTMLInputElement) || !target.dataset.name) return
+  set({ groups: rename(state.groups ?? [], target.dataset.name, target.value) })
+  clearTimeout(typing)
+  typing = window.setTimeout(() => save('groups', state.groups), TYPING_MS)
+})
+// 넘긴 맥락에 손을 대면 그 한 줄이 받는 봇까지 이어진 길을 보여 준다.
+const hover = (id: string) => { if (id !== hovered) { hovered = id; mark() } }
+flow.addEventListener('pointerover', ({ target }) => hover(closest(target, 'pass')?.pass ?? ''))
+flow.addEventListener('pointerleave', () => hover(''))
+$('pause').onclick = () => { set({ paused: !state.paused }); if (!state.paused) readNow() }
+$('gear').onclick = () => { void edit() }
+$('done').onclick = finish
+$('retry').onclick = () => { if (state.editing) void edit(); else readNow() }
+
+// 화면에 적힌 흐른 시간. 실행 시간은 초마다, 나머지는 분이 넘어갈 때 글자가 바뀐다.
+const PASSING: Record<string, (ms: number) => string> = { since: elapsed, ago: (ms) => t.ago(duration(ms)), for: (ms) => t.running(duration(ms)) }
+const tick = () => {
+  if (state.paused || state.error || document.hidden) return
+  const now = Date.now()
+  // 흐른 시간을 적은 글은 글자가 달라진 것만 고친다. 분 단위로 적힌 것은 대부분의 초에 그대로다.
+  for (const [name, words] of Object.entries(PASSING)) for (const node of document.querySelectorAll<HTMLElement>(`[data-${name}]`)) { const text = words(now - Number(node.dataset[name])); if (node.textContent !== text) node.textContent = text }
+  // 그 밖에 때에 따라 달라지는 것(하루 안의 예약, 풍선말의 시간)은 받은 내용이 그대로여도 1분마다 다시 적는다.
+  if (Math.floor(now / MINUTE) !== minute) { minute = Math.floor(now / MINUTE); paint() }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !state.paused) readNow() })
+setInterval(tick, 1_000)
+let width = 0
+new ResizeObserver(([entry]) => { const next = entry?.contentRect.width; if (next && next !== width) { width = next; requestAnimationFrame(paint) } }).observe(flow)
+
+const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [])
+const start = async () => {
+  speak(orca.locale)
+  render()
+  requestAnimationFrame(() => document.body.classList.add('settled')) // 첫 화면이 나온 뒤부터 화면을 오갈 때 전환을 쓴다
+  const [groups, folded, tones, notify, lang] = await Promise.all(['groups', 'folded', 'tones', 'notify', 'lang'].map(load))
+  if (lang !== t.lang) save('lang', t.lang) // 상태 표시줄과 알림도 화면과 같은 언어로 나온다
+  set({ groups: restore(groups), folded: listOf(folded), tones: tones && typeof tones === 'object' ? tones as State['tones'] : {}, notify: notify === true })
+  if (!chosen(state.groups ?? []).length) return edit() // 처음에는 아무 봇도 고르지 않은 상태라 고르는 화면부터 연다
+  readNow()
+  await recall()
+}
+void start()

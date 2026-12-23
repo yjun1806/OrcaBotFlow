@@ -4,8 +4,8 @@ import type { RawAsk } from '../src/orca/shapes.ts'
 import { asksOf } from '../src/work/asks.ts'
 import { liveChat, liveOf } from '../src/work/live.ts'
 import { mask } from '../src/util/text.ts'
-import { elapsed, esc } from '../panel/util.js'
-import { LANGUAGES, speak } from '../panel/words.js'
+import { elapsed, esc } from '../panel/text.ts'
+import { LANGUAGES, speak } from '../panel/words.ts'
 
 const item = (uid: string, more: Partial<RawAsk> = {}): RawAsk => ({ uid, title: `일 ${uid}`, status: 'needs_you', updatedAt: 10, chat: { id: `c${uid}` }, question: { gist: '요지', text: '긴 글', decisions: [] }, ...more })
 

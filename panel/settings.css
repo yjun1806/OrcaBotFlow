@@ -30,3 +30,13 @@
 .add:hover { background: var(--hover); color: var(--ink); }
 .add:active { background: var(--press); }
 .add .icon { width: var(--i1); height: var(--i1); }
+/* 알림: 켜면 손잡이가 오른쪽으로 가고 바탕이 진해진다. 줄 전체가 누르는 자리다. */
+.notify { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r3); background: var(--card); }
+.notify:hover { background: var(--press); }
+.notify > span { flex: 1; min-width: 0; }
+.notify b { display: block; font-weight: var(--w2); }
+.notify small { display: block; color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.switch { flex: none; width: var(--h3); height: var(--l2); padding: var(--s0); border-radius: var(--l2); background: var(--wire); transition: background-color var(--t1) var(--ease); }
+.switch::after { content: ''; display: block; width: var(--i2); height: var(--i2); border-radius: 50%; background: var(--bg); transition: transform var(--t2) var(--ease); }
+[aria-checked=true] > .switch { background: var(--ink); }
+[aria-checked=true] > .switch::after { transform: translateX(var(--s3)); }

@@ -1,0 +1,26 @@
+import type { Bot, Flow } from '../src/types.ts'
+import type { Tones } from './bots.ts'
+import type { Team } from './groups.ts'
+
+/** 화면의 상태. 바뀔 때마다 새로 만들고, 그것으로 화면을 다시 그린다. */
+export type State = {
+  readonly groups: Team[] | null
+  readonly folded: readonly string[]
+  readonly tones: Readonly<Record<string, Tones>>
+  readonly notify: boolean
+  readonly bots: Bot[] | null
+  readonly editing: boolean
+  readonly data: Flow | null
+  readonly error: '' | 'read' | 'list'
+  /** 펼친 메시지, 펼친 작업, 기다리는 작업을 펼친 그룹, 질문을 모두 펼친 그룹. */
+  readonly open: string
+  readonly job: string
+  readonly waiting: readonly string[]
+  readonly asks: readonly string[]
+  /** 여는 중인 대화와, 잠깐 보여 줄 말. */
+  readonly opening: string
+  readonly flash: string
+  readonly paused: boolean
+}
+export const START: State = { groups: null, folded: [], tones: {}, notify: false, bots: null, editing: false, data: null, error: '', open: '', job: '', waiting: [], asks: [], opening: '', flash: '', paused: false }
+export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])

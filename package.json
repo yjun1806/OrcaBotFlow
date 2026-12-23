@@ -4,10 +4,10 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "build": "bun build src/index.ts --target=node --format=esm --outfile=worker.mjs",
+    "build": "node scripts/build.ts",
     "check": "tsc",
     "bump": "node scripts/bump.ts",
-    "test": "node --test 'test/*.test.*'"
+    "test": "node --test 'test/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
