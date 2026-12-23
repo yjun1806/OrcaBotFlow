@@ -21,7 +21,7 @@ export const READS = {
   working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
   inbox: (limit: number) => read(SHAPES.inbox, 'orchestration.inbox', { limit }, 'orchestration', 'inbox', '--full', '--limit', String(limit)),
   output: (dispatch: string, limit: number) => read(SHAPES.output, 'orchestration.workerRead', { dispatch, limit }, 'orchestration', 'worker-read', '--dispatch', dispatch, '--limit', String(limit)),
-  chat: (id: string) => read(SHAPES.chat, 'agent.read', { id: `orca_session_id:${id}`, limit: 12 }, 'agent', 'read', `orca_session_id:${id}`, '--limit', '12'),
+  chat: (id: string, limit = 12) => read(SHAPES.chat, 'agent.read', { id: `orca_session_id:${id}`, limit }, 'agent', 'read', `orca_session_id:${id}`, '--limit', String(limit)), // 100까지
   plans: () => read(SHAPES.plans, 'automation.list', undefined, 'automations', 'list'),
   runs: () => read(SHAPES.runs, 'automation.runs', { limit: 100 }, 'automations', 'runs', '--limit', '100')
 }

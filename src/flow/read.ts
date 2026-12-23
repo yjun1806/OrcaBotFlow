@@ -3,13 +3,22 @@ import { readRoster } from '../bots/roster.ts'
 import { reach } from '../orca/reach.ts'
 import { get, READS } from '../orca/reads.ts'
 import type { Flow, Work } from '../types.ts'
-import { messageOf } from '../util/run.ts'
+import { messageOf, pool } from '../util/run.ts'
 import type { LiveTalk } from '../work/chats.ts'
+import { type Heard, linkedIn, toldFor } from '../work/heard.ts'
 import type { LiveJob } from '../work/jobs.ts'
 import { type HostFlow, readHost } from './host.ts'
+import { readHeard } from './told.ts'
 import { trace } from './trace.ts'
 
 const GROUPS = z.object({ groups: z.array(z.object({ id: z.string(), bots: z.array(z.string()).check(z.maxLength(1_000)) })).check(z.maxLength(30)), lang: z._default(z.enum(['ko', 'en']), 'ko') })
+
+const HEARD_MS = 500 // 사람이 한 말은 이만큼만 기다린다. 늦으면 다음에 읽을 때 나온다
+const heardBy = async (hosts: readonly HostFlow[], linked: ReadonlySet<string>): Promise<ReadonlyMap<string, readonly Heard[]>> => {
+  const from = hosts.flatMap(({ bots, planned, letters }) => bots.filter((bot) => linked.has(bot.id)).map((bot) => ({ bot, planned, letters })))
+  const reading = pool(from, 4, async (item) => [item.bot.id, await readHeard(item)] as const)
+  return new Map(await Promise.race([reading, new Promise<[]>((done) => { setTimeout(done, HEARD_MS, []).unref() })]))
+}
 
 /** 화면이 물은 봇. */
 export const pickedIn = (input: unknown): string[] => GROUPS.parse(input).groups.flatMap((group) => group.bots)
@@ -26,12 +35,17 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next]))
   const { between, byJob, toJob } = trace({ letters: ready.map((item) => item.letters), jobs: [...work.filter((item) => item.kind === 'job'), ...ready.flatMap((item) => item.past)], sessionBot: ready.flatMap((item) => item.sessionBot), all })
   const show = ({ run: _run, dispatch: _dispatch, bot: _bot, host: _host, ...item }: LiveJob | LiveTalk): Work => ({ ...item, by: byJob(item.id), got: toJob(item.id) })
+  const own = groups.map((group) => {
+    const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot }))
+    return { id: group.id, members, works, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))) }
+  })
+  const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now()
   return {
-    at: Date.now(), truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
+    at: now, truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
     offline: [...new Set([...offline, ...away])], people: all.map(({ id, name, look, host }) => ({ id, name, look, host })), hosts: machines,
-    groups: groups.map((group) => {
-      const own = group.bots.flatMap((id) => bots.get(id) ?? []), active = own.map((bot) => bot.id).filter((id) => work.some((item) => item.bot === id))
-      return { id: group.id, handoffs: between(own.map((bot) => bot.id), active), bots: own.map(({ id, seen, asks }) => ({ id, seen, asks, next: next.get(id) ?? null, work: work.filter((item) => item.bot === id).map(show) })) }
-    })
+    groups: own.map((group) => ({
+      id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs,
+      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks }) => ({ id, seen, asks, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, ...item }) => item) }))
+    }))
   }
 }

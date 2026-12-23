@@ -6,25 +6,29 @@ export type Plan = { id: string; bot: string; name: string; prompt: string; enab
 export type Run = { plan: string; chat: string; at: number }
 
 // 봇의 대화가 무엇 때문에 움직이는지 가른다. 예약, 사람이 직접 시킨 일, 맡긴 작업의 보고, 다른 곳에서 온 메시지.
-const MAIL = /^─+ From: .*?\((\w+)\) ─+\s*Subject: ([^\n]*)/s
+const MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm
+const BUNDLE = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/ // 메시지 여럿을 한 번에 받은 것
+const AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.)/ // 명령, Orca의 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
+const PICTURE = /\[image(?: #\d+)?\]/gi
 const OUTSIDE = /^\[Orca: [\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/
+const LONG = 250 // 사람이 채팅에 직접 쓰는 말은 대부분 이보다 짧다
 const HEAD = 60 // Orca가 앞부분만 주는 때가 있어 예약의 지시문은 앞머리로 맞춰 본다
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 const firstLine = (text: string) => mask(text.trim().split('\n')[0], 60)
-const said = (kind: AskedKind, text: string): Asked => ({ kind, title: firstLine(text), text: spoken(text), at: null })
+const said = (kind: AskedKind, text: string): Asked => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...(kind === 'direct' && text.length > LONG ? { long: true } : {}) })
 
 type Heard = { texts: readonly (string | null | undefined)[]; bot: string; chat: string; plans: readonly Plan[]; runs: readonly Run[] }
-/** texts는 봇이 받은 말로, 새것이 앞이다. 「/compact」 같은 명령은 건너뛴다. */
+/** texts는 봇이 받은 말로, 새것이 앞이다. 누가 시킨 일이 아닌 것은 건너뛴다. */
 export const askedOf = ({ texts, bot, chat, plans, runs }: Heard): Asked | null => {
-  const text = texts.find((item) => item?.trim() && !/^\/\w+(\s|$)/.test(item.trim()))
+  const text = texts.find((item) => item?.trim() && !AUTO.test(item.trim()))
   if (!text) return null
   const plan = plans.find((item) => item.bot === bot && flat(item.prompt).length > 0 && flat(text).startsWith(flat(item.prompt).slice(0, HEAD)))
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
-  const mail = text.match(MAIL)
+  const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
   if (mail) return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title: subject(mail[2]), text: subject(mail[2]), at: null }
   const outside = text.match(OUTSIDE)
-  return outside ? said(text.includes('(your owner)') ? 'direct' : 'message', outside[1] ?? '') : said('direct', text)
+  return outside ? said(text.includes('(your owner)') ? 'direct' : 'message', outside[1] ?? '') : said('direct', text.replace(PICTURE, ' ').trim() || text)
 }
 
 /** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰므로 알리지 않는다. */

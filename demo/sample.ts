@@ -1,4 +1,4 @@
-import type { Ask, Bot, BotFlow, Doing, Face, Flow, Lang, Machine, Pass, Work } from '../src/types.ts'
+import type { Ask, Bot, BotFlow, Doing, Face, Flow, Lang, Machine, Pass, Told, Work } from '../src/types.ts'
 
 // 소개 그림과 화면 확인에 쓰는 지어낸 팀. 실제 봇이나 작업이 아니다.
 const MIN = 60_000
@@ -36,6 +36,10 @@ export const sample = (lang: Lang, now: number) => {
     wren: pass('g2', 'maple', 'wren', 52, 'handoff', ['New checkout page', '새 결제 화면'], ['One page, no steps. The design is approved.', '단계 없이 한 화면으로 만듭니다. 디자인은 확정됐습니다.']),
     moss: pass('g3', 'river', 'moss', 21, 'handoff', ['Test carts with two devices', '두 기기로 장바구니 시험'], ['The first version is up on the test server.', '첫 판을 시험 서버에 올렸습니다.'])
   }
+  const told: Told[] = [
+    { id: 't1', bot: 'maple', text: say(['Carts should follow people from phone to laptop. Ship it this week.', '휴대폰에서 담은 장바구니가 노트북에서도 보이게 해 줘. 이번 주에 내보내자.']), at: ago(76), exact: true },
+    { id: 't2', bot: 'maple', text: say(['The checkout design is approved. Start building it.', '결제 화면 디자인 확정됐어. 만들기 시작해 줘.']), at: ago(53), exact: true }
+  ]
   const news = pass('n1', 'river', 'wren', 9, 'news', ['Cart totals now include shipping', '장바구니 합계에 배송비가 들어감'])
   const work: Partial<Record<BotId, Work[]>> = {
     river: [
@@ -58,7 +62,7 @@ export const sample = (lang: Lang, now: number) => {
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
       at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: HOSTS,
-      groups: groups.map((group) => ({ id: group.id, handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf) }))
+      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf) }))
     })
   }
 }

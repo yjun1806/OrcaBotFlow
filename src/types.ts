@@ -13,7 +13,8 @@ export type Letter = { id: string; from: string; to: string; run: string | null;
 export type Pass = Letter & { job: string | null }
 
 export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
-export type Asked = { kind: AskedKind; title: string; text: string; at: number | null }
+/** long은 직접 한 말치고 길다는 뜻이다. 봇이 스스로 걸어 둔 한 번짜리 예약일 수 있다. */
+export type Asked = { kind: AskedKind; title: string; text: string; at: number | null; long?: boolean }
 
 /** 사람의 답을 기다리는 일. */
 export type Ask = { id: string; title: string; text: string; at: number | null; chat: string | null }
@@ -41,8 +42,11 @@ export type Bot = { id: string; name: string; about: string; host: string; look:
 export type Machine = { id: string; name?: string; os?: string }
 export type Face = { image: string | null; emoji: string | null }
 
+/** 사람이 봇에게 직접 한 말. Orca에는 말한 때가 남지 않아, 지켜보던 중에 들은 것만 exact다. 나머지의 at은 앞뒤로 받은 메시지에서 짐작한 자리다. */
+export type Told = { id: string; bot: string; text: string; at: number; exact: boolean }
+
 export type BotFlow = { id: string; seen: number | null; asks: Ask[]; next: Next | null; work: Work[] }
-export type GroupFlow = { id: string; handoffs: Pass[]; bots: BotFlow[] }
+export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[] }
 export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
 export type Roster = { bots: Bot[]; offline: string[]; hosts: Machine[] }
 export type Opened = { opened: boolean }
