@@ -1,5 +1,5 @@
 import type { Ask, Bot, Flow, Lang } from '../types.ts'
-import { LINK } from '../util/text.ts'
+import { LINK } from '../util/secrets.ts'
 import { wordsFor } from './words.ts'
 
 /** 어느 봇이 묻는 일인지 붙인 것. */

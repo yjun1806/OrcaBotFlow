@@ -8,27 +8,30 @@ export type Run = { plan: string; chat: string; at: number }
 // 봇의 대화가 무엇 때문에 움직이는지 가른다. 예약, 사람이 직접 시킨 일, 맡긴 작업의 보고, 다른 곳에서 온 메시지.
 const MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm
 const BUNDLE = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/ // 메시지 여럿을 한 번에 받은 것
-const AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.)/ // 명령, Orca의 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
+const AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/ // 명령, Orca와 에이전트의 자동 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
 const PICTURE = /\[image(?: #\d+)?\]/gi
-const OUTSIDE = /^\[Orca: [\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/
+const OUTSIDE = /^(\[Orca: [^\n]*)[\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/ // 누가 썼는지는 첫 줄에만 있다. <<< 안은 남이 쓴 글이라 믿지 않는다
 const LONG = 250 // 사람이 채팅에 직접 쓰는 말은 대부분 이보다 짧다
+const SIGN = 180 // Orca가 목록에 적어 주는 마지막 말은 줄바꿈 없이 앞 200자뿐이다
 const HEAD = 60 // Orca가 앞부분만 주는 때가 있어 예약의 지시문은 앞머리로 맞춰 본다
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 const firstLine = (text: string) => mask(text.trim().split('\n')[0], 60)
-const said = (kind: AskedKind, text: string): Asked => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...(kind === 'direct' && text.length > LONG ? { long: true } : {}) })
+const said = (kind: AskedKind, text: string): Omit<Asked, 'sign'> => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...(kind === 'direct' && text.length > LONG ? { long: true } : {}) })
 
 type Heard = { texts: readonly (string | null | undefined)[]; bot: string; chat: string; plans: readonly Plan[]; runs: readonly Run[] }
 /** texts는 봇이 받은 말로, 새것이 앞이다. 누가 시킨 일이 아닌 것은 건너뛴다. */
-export const askedOf = ({ texts, bot, chat, plans, runs }: Heard): Asked | null => {
+export const askedOf = ({ texts, ...where }: Heard): Asked | null => {
   const text = texts.find((item) => item?.trim() && !AUTO.test(item.trim()))
-  if (!text) return null
+  return text ? { ...sortOut(text, where), sign: flat(text).slice(0, SIGN) } : null
+}
+const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>): Omit<Asked, 'sign'> => {
   const plan = plans.find((item) => item.bot === bot && flat(item.prompt).length > 0 && flat(text).startsWith(flat(item.prompt).slice(0, HEAD)))
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
   if (mail) return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title: subject(mail[2]), text: subject(mail[2]), at: null }
   const outside = text.match(OUTSIDE)
-  return outside ? said(text.includes('(your owner)') ? 'direct' : 'message', outside[1] ?? '') : said('direct', text.replace(PICTURE, ' ').trim() || text)
+  return outside ? said(outside[1]?.includes('(your owner)') ? 'direct' : 'message', outside[2] ?? '') : said('direct', text.replace(PICTURE, ' ').trim() || text)
 }
 
 /** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰므로 알리지 않는다. */
@@ -36,15 +39,15 @@ export const nextOf = (plans: readonly Omit<Plan, 'id' | 'prompt'>[], bot: strin
   .map((plan) => ({ at: plan.next, title: mask(plan.name, 60) })).sort((a, b) => a.at - b.at)[0] ?? null
 
 const WATCH_MS = 15_000
-/** 같은 말을 첫 문단만으로도, 앞 200자만으로도 받는다. 한쪽이 다른 쪽의 앞머리면 같은 말이다. */
-const sameText = (a: string, b: string) => { const [x, y] = [a, b].map((text) => text.replace(/…$/, '')) as [string, string]; return x.startsWith(y) || y.startsWith(x) }
 /** 직접 시킨 일은 시작한 때가 기록에 없다. 계속 지켜보던 봇이 새로 움직인 때만 시각을 안다. */
 export const watcher = () => {
-  let bots: ReadonlyMap<string, number> = new Map(), asks: ReadonlyMap<string, { text: string; at: number | null }> = new Map()
+  let bots: ReadonlyMap<string, number> = new Map(), asks: ReadonlyMap<string, { asked: Asked; at: number | null }> = new Map()
   return {
-    startOf: ({ bot, chat, text }: { bot: string; chat: string; text: string }, now: number): number | null => {
-      const old = asks.get(chat), at = old && sameText(old.text, text) ? old.at : now - (bots.get(bot) ?? 0) < WATCH_MS ? now : null
-      asks = put(asks, chat, { text, at })
+    /** 앞부분만 받은 말을, 앞서 온전히 받은 적이 있으면 그것으로 바꾼다. */
+    recall: (chat: string, asked: Asked | null): Asked | null => { const old = asks.get(chat)?.asked; return old && asked && old.sign === asked.sign ? old : asked },
+    startOf: ({ bot, chat, asked }: { bot: string; chat: string; asked: Asked }, now: number): number | null => {
+      const old = asks.get(chat), at = old && old.asked.sign === asked.sign ? old.at : now - (bots.get(bot) ?? 0) < WATCH_MS ? now : null
+      asks = put(asks, chat, { asked, at })
       return at
     },
     done: (seen: readonly string[], working: ReadonlySet<string>, now: number): void => {

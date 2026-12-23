@@ -29,6 +29,8 @@ test('컴퓨터가 꺼졌거나 명령으로도 안 되는 것은 실패로 두�
   await assert.rejects(get(want('gone'), 'mini', { direct: async () => { throw away }, command }), { message: '꺼짐' })
   assert.equal(calls, 0)
   await assert.rejects(get(want('missing'), '', { direct: async () => { throw new Error('없음') }, command }), { message: '없는 작업' })
+  await assert.rejects(get(want('missing'), '', { direct: async () => { throw new Error('없음') }, command }), { message: '없음' })
+  assert.equal(calls, 1, '명령도 안 되는 것은 한동안 명령을 띄우지 않는다')
   assert.deepEqual(await get(want('missing'), '', { direct: async () => ({ n: 3 }), command }), { n: 3 })
 })
 test('Orca에 없는 요청은 명령으로도 한 번만 물어보고, 한동안 다시 묻지 않는다', async () => {
@@ -41,7 +43,8 @@ test('Orca에 없는 요청은 명령으로도 한 번만 물어보고, 한동�
 })
 test('목록에서 모양이 다른 항목만 버리고, 모두 다르면 실패로 둔다', () => {
   const job = { id: '1', state: 'working' }
-  assert.deepEqual(SHAPES.jobs.parse({ items: [job, { id: '2', state: null }] }).items.map((item) => item.id), ['1'])
+  assert.deepEqual(SHAPES.jobs.parse({ items: [job, { id: 2, state: 'working' }] }).items.map((item) => item.id), ['1'])
+  assert.equal(SHAPES.jobs.parse({ items: [{ id: '2', state: null }] }).items.length, 1)
   assert.deepEqual(SHAPES.jobs.parse({ items: [] }).items, [])
   assert.equal(SHAPES.jobs.safeParse({ items: [{ 다른: '모양' }] }).success, false)
 })

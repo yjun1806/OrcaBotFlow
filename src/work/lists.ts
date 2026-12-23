@@ -31,10 +31,10 @@ export const readBot = async ({ id, name, host }: Pick<Bot, 'id' | 'name' | 'hos
     id, host, partial: !chats || !work || !asks, asksRead: !!asks, chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
     asks: asks ?? old?.bot.asks ?? [], // 잠깐 못 읽은 것을 「묻는 것이 없음」으로 보이지 않는다
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
-    jobs: (work?.items ?? []).map((job) => ({
+    jobs: (work?.items ?? []).flatMap((job) => (job.state ? [{ // 상태가 없는 것은 아직 시작하지 않은 자리다
       id: job.id, bot: id, host, title: mask(job.title), note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null,
       agent: job.agent ?? '', where: mask(job.workspace), state: job.state, at: job.startedAt ?? null, dispatch: job.dispatchId ?? null
-    }))
+    }] : []))
   }
   lists = put(lists, id, { at, bot, moved: false })
   return bot

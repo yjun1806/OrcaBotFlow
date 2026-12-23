@@ -3,6 +3,7 @@ import { watchAsks } from './alert/watch.ts'
 import { faceOf } from './bots/faces.ts'
 import { OPEN, openChat } from './bots/open.ts'
 import { readRoster } from './bots/roster.ts'
+import { keepTeams } from './flow/keep.ts'
 import { pickedIn, readFlow } from './flow/read.ts'
 import type { Orca } from './plugin.ts'
 import type { Bot, Face, Flow, Opened } from './types.ts'
@@ -14,6 +15,7 @@ const botOf = async (id: string): Promise<Bot | undefined> => (await roster()).b
 
 export default (orca: Orca): void => {
   const watch = watchAsks(orca)
+  keepTeams(orca)
   let last: { key: string; flow: Flow } | null = null
 
   orca.panels.handle('bots.list', roster)

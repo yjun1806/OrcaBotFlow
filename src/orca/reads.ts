@@ -28,31 +28,30 @@ export const READS = {
   runs: () => read(SHAPES.runs, 'automation.runs', { limit: 100 }, 'automations', 'runs', '--limit', '100')
 }
 
-const RETRY_MS = 300_000 // 막힌 길을 다시 시도하기까지
+const RETRY_MS = 300_000, AGAIN_MS = 60_000 // 막힌 길을 다시 시도하기까지
 const MISSING = 'method_not_found'
-let blocked: ReadonlyMap<string, { until: number; missing: boolean }> = new Map()
+/** command: 명령으로만 읽는다. direct: 명령도 안 되니 띄우지 않는다. missing: 그 Orca에 없는 기능이라 묻지 않는다. */
+let blocked: ReadonlyMap<string, { until: number; way: 'command' | 'direct' | 'missing' }> = new Map()
 /** 그 컴퓨터의 Orca에 아직 없는 기능인지. */
 export const isMissing = (error: unknown): boolean => codeOf(error) === MISSING
 
 type Ways = { direct?: typeof call; command?: typeof ask; now?: number }
 /** 하나를 읽는다. 바로 묻는 길이 실패했는데 명령은 되면, 그 요청은 한동안 명령으로 읽는다. 둘 다 모르는 요청이면 한동안 묻지 않는다. */
 export const get = async <T>({ method, params, args, shape }: Read<T>, host = '', { direct = call, command = ask, now = Date.now() }: Ways = {}): Promise<T> => {
-  const key = `${host} ${method}`, way = blocked.get(key), missing = (cause?: unknown) => Object.assign(new Error(`이 Orca에는 ${method}가 없습니다`, { cause }), { code: MISSING })
-  if (way && way.until > now) {
-    if (way.missing) throw missing()
-    return command(args, shape, host)
-  }
+  const key = `${host} ${method}`, old = blocked.get(key), way = old && old.until > now ? old.way : null, missing = (cause?: unknown) => Object.assign(new Error(`이 Orca에는 ${method}가 없습니다`, { cause }), { code: MISSING })
+  if (way === 'missing') throw missing()
+  if (way === 'command') return command(args, shape, host)
   try {
     return shape.parse(await direct(method, params, host))
   } catch (error) {
-    if (isAway(error)) throw error // 명령으로 물어도 같다
+    if (isAway(error) || way === 'direct') throw error // 명령으로 물어도 같다
     const found = await command(args, shape, host).catch((other: unknown) => {
-      if (!isMissing(error)) throw other
-      blocked = put(blocked, key, { until: now + RETRY_MS, missing: true })
-      throw missing(other)
+      const gone = isMissing(error)
+      blocked = put(blocked, key, gone ? { until: now + RETRY_MS, way: 'missing' } : { until: now + AGAIN_MS, way: 'direct' })
+      throw gone ? missing(other) : other
     })
     console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error))
-    blocked = put(blocked, key, { until: now + RETRY_MS, missing: false })
+    blocked = put(blocked, key, { until: now + RETRY_MS, way: 'command' })
     return found
   }
 }
