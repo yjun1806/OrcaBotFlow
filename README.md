@@ -38,7 +38,10 @@ bun install
 bun run build   # src/를 묶어 worker.mjs를 만듭니다
 bun run test
 orca plugin validate .
+bun run bump    # 버전 끝자리를 1 올립니다
 ```
+
+버전은 0.0.1에서 시작해 0.0.2, 0.0.3처럼 끝자리만 1씩 올립니다. 바꾼 것을 `main`에 넣을 때마다 한 번 올립니다.
 
 ## 라이선스
 

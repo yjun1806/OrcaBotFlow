@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {
     "build": "bun build src/index.js --target=node --format=esm --outfile=worker.mjs",
+    "bump": "node scripts/bump.js",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {
