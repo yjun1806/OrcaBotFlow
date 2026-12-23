@@ -1665,47 +1665,8 @@ var jsonOf = (text) => {
 };
 var ask = async (args, shape, host = "") => {
   const { stdout } = await exec(CLI, [...args, "--environment", host || "local", "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true }).catch(failed);
-  const { result } = object({ ok: literal(true), result: unknown() }).parse(JSON.parse(stdout));
+  const { result } = object({ ok: literal(true), result: unknown() }).parse(jsonOf(stdout));
   return shape.parse(result);
-};
-
-// src/orca/shapes.ts
-var s = string2();
-var n = nullish2(number2());
-var text = nullish2(s);
-var list = (shape) => pipe(array(_catch(nullable(object(shape)), null)).check(refine((items) => !items.length || items.some((item) => item !== null), "목록의 모양이 달라졌습니다")), transform((items) => items.filter((item) => item !== null)));
-var maybe = (shape) => nullish2(object(shape));
-var SHAPES = {
-  bots: object({
-    bots: list({ id: s, name: s, agent: text, specialty: text, server: maybe({ name: s, on: s }) }),
-    unreachable: nullish2(list({ name: s }))
-  }),
-  chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
-  jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: s, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
-  asks: object({ items: list({
-    uid: s,
-    title: text,
-    status: s,
-    snoozedUntil: n,
-    updatedAt: n,
-    chat: maybe({ id: text }),
-    question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) })
-  }) }),
-  spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
-  sessions: object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
-  plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
-  runs: object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
-  inbox: object({ messages: array(_catch(nullable(object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
-  output: object({
-    projection: object({ runId: text, stage: object({ activity: text }) }),
-    transcript: maybe({ messages: list({
-      role: s,
-      timestamp: n,
-      completedAt: n,
-      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null) })
-    }) })
-  }),
-  chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
 };
 
 // src/util/maps.ts
@@ -1739,19 +1700,6 @@ var codeOf = (error) => typeof error === "object" && error !== null && ("code" i
 var failing = (label) => (error) => {
   console.error(label, messageOf(error));
   throw new Error(label);
-};
-
-// src/bots/open.ts
-var OPEN = object({ bot: string2(), chat: nullish2(string2()) });
-var openChat = async (host, { name, host: where }, chat) => {
-  const { worktrees } = await ask(["worktree", "ps"], SHAPES.spaces, where);
-  const home = worktrees.find((space) => space.botHome && space.bot === name);
-  if (!home)
-    throw new Error("봇의 공간이 없습니다");
-  if (chat)
-    await ask(["bot", "chats", "open", chat, "--bot", name, ...where ? [] : ["--focus"]], unknown(), where).catch((error) => console.error("대화 탭을 고르지 못했습니다:", messageOf(error)));
-  await host.call("workspace.open", { workspaceId: home.worktreeId });
-  return { opened: true };
 };
 
 // src/orca/link.ts
@@ -1972,13 +1920,53 @@ var reach = async (host, run, knock) => {
   }
 };
 
+// src/orca/shapes.ts
+var s = string2();
+var n = nullish2(number2());
+var text = nullish2(s);
+var list = (shape) => pipe(array(_catch(nullable(object(shape)), null)).check(refine((items) => !items.length || items.some((item) => item !== null), "목록의 모양이 달라졌습니다")), transform((items) => items.filter((item) => item !== null)));
+var maybe = (shape) => nullish2(object(shape));
+var SHAPES = {
+  bots: object({
+    bots: list({ id: s, name: s, agent: text, specialty: text, server: maybe({ name: s, on: s }) }),
+    unreachable: nullish2(list({ name: s }))
+  }),
+  chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
+  jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: s, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
+  asks: object({ items: list({
+    uid: s,
+    title: text,
+    status: s,
+    snoozedUntil: n,
+    updatedAt: n,
+    chat: maybe({ id: text }),
+    question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) })
+  }) }),
+  spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
+  sessions: object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
+  plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
+  runs: object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
+  inbox: object({ messages: array(_catch(nullable(object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
+  output: object({
+    projection: object({ runId: text, stage: object({ activity: text }) }),
+    transcript: maybe({ messages: list({
+      role: s,
+      timestamp: n,
+      completedAt: n,
+      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null) })
+    }) })
+  }),
+  chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
+};
+
 // src/orca/reads.ts
+var botArg = (name) => `--bot=${name}`;
 var read = (shape, method, params, ...args) => ({ method, params, args, shape });
 var READS = {
   bots: () => read(SHAPES.bots, "bots.roster", { allComputers: true }, "bot", "list"),
-  chats: ({ id, name }) => read(SHAPES.chats, "bots.chats", { excludeWorkers: true, botId: id }, "bot", "chats", "--bot", name),
-  jobs: ({ id, name }) => read(SHAPES.jobs, "bots.work.list", { botId: id }, "bot", "work", "list", "--bot", name),
-  asks: ({ id, name }) => read(SHAPES.asks, "bots.items.list", { botId: id, statuses: ["needs_you"], limit: 20 }, "bot", "item", "list", "--bot", name, "--status", "needs_you", "--limit", "20"),
+  chats: ({ id, name }) => read(SHAPES.chats, "bots.chats", { excludeWorkers: true, botId: id }, "bot", "chats", botArg(name)),
+  jobs: ({ id, name }) => read(SHAPES.jobs, "bots.work.list", { botId: id }, "bot", "work", "list", botArg(name)),
+  asks: ({ id, name }) => read(SHAPES.asks, "bots.items.list", { botId: id, statuses: ["needs_you"], limit: 20 }, "bot", "item", "list", botArg(name), "--status", "needs_you", "--limit", "20"),
   sessions: () => read(SHAPES.sessions, "agent.list", {}, "agent", "list"),
   working: () => read(SHAPES.sessions, "agent.list", { state: "working" }, "agent", "list", "--state", "working"),
   inbox: (limit) => read(SHAPES.inbox, "orchestration.inbox", { limit }, "orchestration", "inbox", "--full", "--limit", String(limit)),
@@ -2013,6 +2001,19 @@ var get = async ({ method, params, args, shape }, host = "", { direct = call, co
     blocked = put(blocked, key, { until: now + RETRY_MS, missing: false });
     return found;
   }
+};
+
+// src/bots/open.ts
+var OPEN = object({ bot: string2(), chat: nullish2(string2()) });
+var openChat = async (host, { name, host: where }, chat) => {
+  const { worktrees } = await ask(["worktree", "ps"], SHAPES.spaces, where);
+  const home = worktrees.find((space) => space.botHome && space.bot === name);
+  if (!home)
+    throw new Error("봇의 공간이 없습니다");
+  if (chat)
+    await ask(["bot", "chats", "open", chat, botArg(name), ...where ? [] : ["--focus"]], unknown(), where).catch((error) => console.error("대화 탭을 고르지 못했습니다:", messageOf(error)));
+  await host.call("workspace.open", { workspaceId: home.worktreeId });
+  return { opened: true };
 };
 
 // src/util/text.ts
@@ -2374,8 +2375,7 @@ var itemOf = (asks, lang) => {
   if (!asks.length)
     return { id: ITEM, visible: false };
   const t = wordsFor(lang), left = asks.length - NAMED;
-  return { id: ITEM, visible: true, icon: "bell", tone: "warning", text: t.count(asks.length), tooltip: cut2([...asks.slice(0, NAMED).map((ask) => `${ask.name}: ${ask.title}`), ...left > 0 ? [t.more(left)] : []].join(`
-`), TIP, lang) };
+  return { id: ITEM, visible: true, icon: "bell", tone: "warning", text: t.count(asks.length), tooltip: cut2([...asks.slice(0, NAMED).map((ask) => `${ask.name}: ${ask.title}`), ...left > 0 ? [t.more(left)] : []].join(" · "), TIP, lang) };
 };
 var noticeOf = (asks, known, lang) => {
   const [first, ...rest] = asks.filter((ask) => known.get(ask.bot)?.has(keyOf(ask)) === false), t = wordsFor(lang);
@@ -2388,6 +2388,7 @@ var FRESH_MS = 25000;
 var SOON_MS = 1500;
 var HEARD_MS = 600000;
 var GROUPS = _catch(array(_catch(object({ bots: array(string2()) }), { bots: [] })), []);
+var HIDDEN2 = itemOf([], "en");
 var WATCHED = new Set(["groups", "notify", "lang"]);
 var readAsks = async ({ id, name, host }) => {
   const old = recent(id, FRESH_MS);
@@ -2400,7 +2401,7 @@ var readAsks = async ({ id, name, host }) => {
   });
 };
 var watchAsks = (orca) => {
-  let heardAt = 0, known = new Map, waiting = [], shown = "", timer;
+  let heardAt = 0, known = new Map, waiting = [], shown = JSON.stringify(HIDDEN2), timer;
   const tell = async (look) => {
     const { asks } = look;
     const [notify, saved] = await Promise.all([orca.storage.get("notify"), orca.storage.get("lang")]), lang = langOf(saved), notice = notify === true ? noticeOf(asks, known, lang) : null, item = itemOf(asks, lang);
@@ -2443,6 +2444,9 @@ var watchAsks = (orca) => {
   orca.storage.onDidChange(({ key }) => {
     if (WATCHED.has(key))
       plan(SOON_MS);
+  });
+  safely(async () => {
+    await orca.host.call("statusBar.update", HIDDEN2);
   });
   plan(SOON_MS);
   return { seen: (flow, picked) => {

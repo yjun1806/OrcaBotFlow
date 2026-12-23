@@ -34,7 +34,7 @@ export const knownAfter = (known: Known, { asks, read }: Look): Known => new Map
 export const itemOf = (asks: readonly BotAsk[], lang: Lang): Item => {
   if (!asks.length) return { id: ITEM, visible: false }
   const t = wordsFor(lang), left = asks.length - NAMED
-  return { id: ITEM, visible: true, icon: 'bell', tone: 'warning', text: t.count(asks.length), tooltip: cut([...asks.slice(0, NAMED).map((ask) => `${ask.name}: ${ask.title}`), ...(left > 0 ? [t.more(left)] : [])].join('\n'), TIP, lang) }
+  return { id: ITEM, visible: true, icon: 'bell', tone: 'warning', text: t.count(asks.length), tooltip: cut([...asks.slice(0, NAMED).map((ask) => `${ask.name}: ${ask.title}`), ...(left > 0 ? [t.more(left)] : [])].join(' · '), TIP, lang) }
 }
 /** 새로 생긴 것만 알린다. 한꺼번에 여럿이면 하나로 묶는다. known에 없는 봇은 처음 읽은 것이라 알리지 않는다. */
 export const noticeOf = (asks: readonly BotAsk[], known: Known, lang: Lang): Notice | null => {

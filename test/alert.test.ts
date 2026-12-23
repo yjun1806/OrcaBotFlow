@@ -10,7 +10,7 @@ const two = [ask('1', 'a', 1), ask('2', 'b', 2)]
 test('기다리는 것이 있을 때만 아래쪽 막대에 건수와 제목이 나온다', () => {
   assert.deepEqual(itemOf([], 'ko'), { id: 'asks', visible: false })
   const item = itemOf(two, 'ko')
-  assert.deepEqual([item.visible, item.text, item.tooltip], [true, '내 답 필요 2건', '봇 a: 일 1\n봇 b: 일 2'])
+  assert.deepEqual([item.visible, item.text, item.tooltip], [true, '내 답 필요 2건', '봇 a: 일 1 · 봇 b: 일 2'])
   assert.deepEqual([itemOf(two, 'en').text, itemOf(two.slice(1), 'en').text], ['2 need you', '1 needs you'])
   const long = itemOf(Array.from({ length: 9 }, (_, i) => ({ ...ask(String(i), 'a', i), title: '가'.repeat(90) })), 'ko')
   assert.ok((long.tooltip?.length ?? 0) <= 256 && (long.text?.length ?? 0) <= 64)

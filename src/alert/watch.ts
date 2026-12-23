@@ -16,6 +16,7 @@ import { langOf } from './words.ts'
 const EVERY_MS = 60_000, FRESH_MS = 25_000, SOON_MS = 1_500
 const HEARD_MS = 600_000 // 사람이 한 말은 이보다 드물게 읽으면 바쁜 봇의 대화에서 밀려난다
 const GROUPS = z.catch(z.array(z.catch(z.object({ bots: z.array(z.string()) }), { bots: [] })), [])
+const HIDDEN = itemOf([], 'en')
 const WATCHED = new Set(['groups', 'notify', 'lang'])
 
 /** 화면이 방금 읽어 둔 것이 있으면 그것을 쓴다. 할 일 목록이 없는 Orca에는 묻는 일도 없다. */
@@ -27,7 +28,7 @@ const readAsks = async ({ id, name, host }: Bot): Promise<Ask[]> => {
 
 export type Watch = { seen(flow: Flow, picked: readonly string[]): void }
 export const watchAsks = (orca: Orca): Watch => {
-  let heardAt = 0, known: Known = new Map(), waiting: readonly BotAsk[] = [], shown = '', timer: NodeJS.Timeout | undefined
+  let heardAt = 0, known: Known = new Map(), waiting: readonly BotAsk[] = [], shown = JSON.stringify(HIDDEN), timer: NodeJS.Timeout | undefined
 
   const tell = async (look: Look) => {
     const { asks } = look
@@ -59,6 +60,7 @@ export const watchAsks = (orca: Orca): Watch => {
     }
   })
   orca.storage.onDidChange(({ key }) => { if (WATCHED.has(key)) plan(SOON_MS) })
+  void safely(async () => { await orca.host.call('statusBar.update', HIDDEN) }) // 명단을 읽지 못해도 빈 자리가 보이지 않게 먼저 감춘다
   plan(SOON_MS)
   // 화면이 열려 있으면 화면이 읽은 것으로 바로 맞추고, 따로 읽는 것은 미룬다.
   return { seen: (flow, picked) => { void safely(() => tell(fromFlow(flow, picked, waiting))); plan(EVERY_MS) } }

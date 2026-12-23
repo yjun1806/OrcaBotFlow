@@ -10,13 +10,15 @@ import { SHAPES } from './shapes.ts'
 export type Read<T> = { method: string; params: unknown; args: readonly string[]; shape: Shape<T> }
 export type Reader = <T>(read: Read<T>, host?: string) => Promise<T>
 type Who = { id: string; name: string }
+/** 「--」로 시작하는 이름도 옵션으로 읽히지 않게 붙여 쓴다. */
+export const botArg = (name: string): string => `--bot=${name}`
 
 const read = <S extends z.ZodMiniType>(shape: S, method: string, params: unknown, ...args: string[]): Read<z.infer<S>> => ({ method, params, args, shape: shape as unknown as Shape<z.infer<S>> })
 export const READS = {
   bots: () => read(SHAPES.bots, 'bots.roster', { allComputers: true }, 'bot', 'list'),
-  chats: ({ id, name }: Who) => read(SHAPES.chats, 'bots.chats', { excludeWorkers: true, botId: id }, 'bot', 'chats', '--bot', name),
-  jobs: ({ id, name }: Who) => read(SHAPES.jobs, 'bots.work.list', { botId: id }, 'bot', 'work', 'list', '--bot', name),
-  asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 20 }, 'bot', 'item', 'list', '--bot', name, '--status', 'needs_you', '--limit', '20'),
+  chats: ({ id, name }: Who) => read(SHAPES.chats, 'bots.chats', { excludeWorkers: true, botId: id }, 'bot', 'chats', botArg(name)),
+  jobs: ({ id, name }: Who) => read(SHAPES.jobs, 'bots.work.list', { botId: id }, 'bot', 'work', 'list', botArg(name)),
+  asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 20 }, 'bot', 'item', 'list', botArg(name), '--status', 'needs_you', '--limit', '20'),
   sessions: () => read(SHAPES.sessions, 'agent.list', {}, 'agent', 'list'),
   working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
   inbox: (limit: number) => read(SHAPES.inbox, 'orchestration.inbox', { limit }, 'orchestration', 'inbox', '--full', '--limit', String(limit)),
