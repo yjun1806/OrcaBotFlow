@@ -1,17 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { askedOf, nextOf, watcher } from '../src/asked.js'
-import { aliasesOf, handoffs, letterOf } from '../src/handoffs.js'
-import { originsOf } from '../src/origin.js'
-import { liveOf } from '../src/live.js'
-import { korean, mask, spoken } from '../src/text.js'
+import { askedOf, nextOf, watcher } from '../src/work/asked.ts'
+import { aliasesOf, handoffs, letterOf } from '../src/mail/handoffs.ts'
+import { originsOf } from '../src/mail/origin.ts'
+import { liveOf } from '../src/work/live.ts'
+import type { RawLetter, RawOutput } from '../src/orca/shapes.ts'
+import type { LetterKind } from '../src/types.ts'
+import { korean, mask, spoken } from '../src/util/text.ts'
 
-const at = (minute) => `2026-12-23T09:${String(minute).padStart(2, '0')}:00Z`, now = Date.parse(at(30))
-const mail = (id, from, to, minute, title, extra = {}) => letterOf({ id, type: 'status', from_handle: from, to_handle: to, run_id: null, subject: title, body: `${title} 본문`, created_at: at(minute), ...extra })
-const jobs = [{ id: 'j1', bot: 'Backend', dispatch: 'ctx_b', run: 'run_b' }, { id: 'j2', bot: 'QA', dispatch: 'ctx_q', run: null }]
+const at = (minute: number) => `2026-12-23T09:${String(minute).padStart(2, '0')}:00Z`, now = Date.parse(at(30))
+const mail = (id: string, from: string, to: string, minute: number, title: string, extra: Partial<RawLetter> = {}) => letterOf({ id, type: 'status', from_handle: from, to_handle: to, run_id: null, subject: title, body: `${title} 본문`, created_at: at(minute), ...extra })
+const first = { id: 'j1', bot: 'Backend', title: '', dispatch: 'ctx_b', run: 'run_b' }, jobs = [first, { id: 'j2', bot: 'QA', title: '', dispatch: 'ctx_q', run: null }]
 const sessionBot = new Map([['s-lead', 'Lead'], ['s-back', 'Backend'], ['s-qa', 'QA']])
 const aliases = aliasesOf([{ id: 'Lead', name: 'Lead' }, { id: 'Backend', name: 'Lab Backend' }, { id: 'QA', name: 'Lab QA' }]), team = ['Lead', 'Backend', 'QA']
-const run = (messages, { group = team, active = ['Backend', 'QA'] } = {}) => { const found = handoffs({ messages, jobs, sessionBot, aliases, now }); return { ...found, between: found.between(group, active) } }
+const run = (messages: ReturnType<typeof mail>[], { group = team, active = ['Backend', 'QA'] } = {}) => { const found = handoffs({ messages, jobs, sessionBot, aliases, now }); return { ...found, between: found.between(group, active) } }
 
 test('다른 봇의 실행 묶음과 작업으로 보낸 메시지를 봇 사이 전달로 본다', () => {
   const { between } = run([mail('a', 'orca_session_id:s-lead', 'run:run_b', 1, '기준'), mail('b', 'orca_session_id:s-back', 'dispatch:ctx_q', 2, '재시험', { run_id: 'run_q' }), mail('c', 'structworker_1', 'run:run_b', 3, '보고', { run_id: 'run_q' })])
@@ -31,13 +33,14 @@ test('주고받은 같은 제목은 마지막 하나만, 봇마다 최근 두 �
   assert.deepEqual(between.map((item) => item.id), ['c', 'd'])
 })
 test('명령은 이름만 알리고 명령 글과 결과는 내보내지 않는다', () => {
-  const live = liveOf({ projection: { runId: 'r', stage: { activity: 'working' } }, transcript: { messages: [
-    { role: 'reasoning', timestamp: 1, blocks: [{ type: 'text', text: '시험을 돌리겠습니다.' }] }, { role: 'assistant', timestamp: 2, blocks: [{ type: 'tool-call', name: 'Bash', state: 'running', input: { command: 'cat secret.env' } }] }] } })
-  assert.deepEqual([live.doing.kind, live.doing.since, live.now.text], ['command', 2, '시험을 돌리겠습니다.'])
+  const output = { projection: { runId: 'r', stage: { activity: 'working' } }, transcript: { messages: [
+    { role: 'reasoning', timestamp: 1, blocks: [{ type: 'text', text: '시험을 돌리겠습니다.' }] }, { role: 'assistant', timestamp: 2, blocks: [{ type: 'tool-call', name: 'Bash', state: 'running', input: { command: 'cat secret.env' } }] }] } }
+  const live = liveOf(output as RawOutput)
+  assert.deepEqual([live.doing?.kind, live.doing?.since, live.now?.text], ['command', 2, '시험을 돌리겠습니다.'])
   assert.ok(!JSON.stringify(live).includes('secret'))
 })
 test('일을 마친 작업은 기다리는 중으로 본다', () => {
-  assert.equal(liveOf({ projection: { stage: { activity: 'done' } }, transcript: { messages: [{ role: 'assistant', timestamp: 5, blocks: [{ type: 'text', text: '모두 끝냈습니다.' }] }] } }).doing.kind, 'wait')
+  assert.equal(liveOf({ projection: { stage: { activity: 'done' } }, transcript: { messages: [{ role: 'assistant', timestamp: 5, blocks: [{ type: 'text', text: '모두 끝냈습니다.' }] }] } }).doing?.kind, 'wait')
 })
 test('비밀값, 링크, 연락처를 지운다', () => {
   const out = mask('password: hunter2 토큰=abc https://a.b/c me@site.com 010-1234-5678 ' + 'k'.repeat(40), 500)
@@ -48,15 +51,15 @@ test('첫 문단만 표시 문법 없이 남기고, 영어 말은 거른다', ()
   assert.equal(korean("I'm checking 문서 next in the repository"), false)
 })
 test('앞 작업에서 한 말은 새 작업의 지금으로 보지 않는다', () => {
-  const said = (at, text) => ({ role: 'assistant', timestamp: at, blocks: [{ type: 'text', text }] })
+  const said = (at: number, text: string) => ({ role: 'assistant', timestamp: at, blocks: [{ type: 'text', text }] })
   const output = { projection: { stage: { activity: 'working' } }, transcript: { messages: [said(10, '앞 작업을 끝냈습니다.')] } }
   assert.equal(liveOf(output, 20).now, null)
-  assert.equal(liveOf({ ...output, transcript: { messages: [...output.transcript.messages, said(30, '새 작업을 시작합니다.')] } }, 20).now.text, '새 작업을 시작합니다.')
+  assert.equal(liveOf({ ...output, transcript: { messages: [...output.transcript.messages, said(30, '새 작업을 시작합니다.')] } }, 20).now?.text, '새 작업을 시작합니다.')
 })
 
-const HOUR = 3_600_000, sent = (id, from, to, before, title, kind = 'handoff') => ({ id, from, to, kind, title, body: '', at: now - HOUR - before * 60_000 })
-const work = (id, bot, title, at = now - HOUR) => ({ id, bot, title, at })
-const origin = (jobs, messages) => Object.fromEntries([...originsOf(jobs, messages)].map(([id, item]) => [id, item.id]))
+const HOUR = 3_600_000, sent = (id: string, from: string, to: string, before: number, title: string, kind: LetterKind = 'handoff') => ({ id, from, to, kind, title, body: '', at: now - HOUR - before * 60_000 })
+const work = (id: string, bot: string, title: string, at: number | null = now - HOUR) => ({ id, bot, title, at })
+const origin = (jobs: ReturnType<typeof work>[], messages: ReturnType<typeof sent>[]) => Object.fromEntries([...originsOf(jobs, messages)].map(([id, item]) => [id, item.id]))
 test('작업을 시작하기 직전에 받은 것 중 제목이 맞는 메시지를 시킨 것으로 본다', () => {
   assert.deepEqual(origin([work('j', 'Frontend', '주문 화면을 새 디자인으로 옮기기')], [
     sent('old', 'Lead', 'Frontend', 200, '주문 화면을 새 디자인으로 옮기기'), sent('other', 'QA', 'Frontend', 2, '사진 올리기 재시험'), sent('right', 'Lead', 'Frontend', 3, '디자인 승인: 주문 화면 옮기기'),
@@ -72,8 +75,8 @@ test('제목이 봇 이름으로 시작하면 그 봇이 보낸 것만 본다', 
   assert.deepEqual(origin([work('j', 'Frontend', 'Lead 결정: 백업 형식 확정')], [sent('a', 'Backend', 'Frontend', 5, '백업 형식 확정'), sent('b', 'Lead', 'Frontend', 1, '작업자 나누기', 'answer')]), { j: 'b' })
 })
 test('작업을 시킨 메시지는 봇 사이 전달에 다시 넣지 않는다', () => {
-  const result = handoffs({ messages: [mail('a', 'orca_session_id:s-lead', 'run:run_b', 1, '저장 구조 바꾸기', { type: 'handoff' })], jobs: [{ ...jobs[0], title: '저장 구조 바꾸기', at: Date.parse(at(2)) }], sessionBot, aliases, now })
-  assert.deepEqual([result.between(team, ['Backend']).length, result.byJob('j1').from], [0, 'Lead'])
+  const result = handoffs({ messages: [mail('a', 'orca_session_id:s-lead', 'run:run_b', 1, '저장 구조 바꾸기', { type: 'handoff' })], jobs: [{ ...first, title: '저장 구조 바꾸기', at: Date.parse(at(2)) }], sessionBot, aliases, now })
+  assert.deepEqual([result.between(team, ['Backend']).length, result.byJob('j1')?.from], [0, 'Lead'])
 })
 test('다른 그룹의 봇이 보낸 것은 이 그룹의 전달에 넣지 않는다', () => {
   const messages = [mail('a', 'orca_session_id:s-lead', 'run:run_b', 1, '기준'), mail('b', 'orca_session_id:s-qa', 'run:run_b', 2, '재시험')]
@@ -81,22 +84,22 @@ test('다른 그룹의 봇이 보낸 것은 이 그룹의 전달에 넣지 않�
   assert.deepEqual(run(messages, { group: ['Lead'], active: [] }).between, [])
 })
 test('여러 봇이 함께 쓰는 앞 낱말만 떼고 부른다', () => {
-  const names = aliasesOf([{ id: 1, name: 'Lab QA' }, { id: 2, name: 'Lab Reviewer 1' }, { id: 3, name: 'My Bot' }, { id: 4, name: '도우미' }])
+  const names = aliasesOf([{ id: '1', name: 'Lab QA' }, { id: '2', name: 'Lab Reviewer 1' }, { id: '3', name: 'My Bot' }, { id: '4', name: '도우미' }])
   assert.deepEqual([...names.values()], [['Lab QA', 'QA'], ['Lab Reviewer 1', 'Reviewer 1'], ['My Bot'], ['도우미']])
   const found = originsOf([work('j', 'QA', 'Backend 요청: 백업 형식')], [sent('a', 'Lead', 'QA', 5, '백업 형식'), sent('b', 'Backend', 'QA', 1, '작업자 나누기', 'answer')], aliases)
-  assert.equal(found.get('j').id, 'b')
+  assert.equal(found.get('j')?.id, 'b')
 })
 
 test('예약, 직접 시킨 일, 보고, 다른 곳에서 온 메시지를 가른다', () => {
   const plans = [{ id: 'p', bot: 'b', name: '저녁 브리핑', prompt: '오늘의 3개를\n고른다. 그리고 보낸다.', enabled: true, checks: false, next: 50 }], runs = [{ plan: 'p', chat: 'c', at: 10 }, { plan: 'p', chat: 'c', at: 30 }, { plan: 'p', chat: 'x', at: 40 }]
-  const of = (...texts) => askedOf({ texts, bot: 'b', chat: 'c', plans, runs })
+  const of = (...texts: (string | undefined)[]) => askedOf({ texts, bot: 'b', chat: 'c', plans, runs })
   assert.deepEqual(of('오늘의 3개를 고른다. 그리고 보낸다.'), { kind: 'schedule', title: '저녁 브리핑', text: '오늘의 3개를 고른다. 그리고 보낸다.', at: 30 })
-  assert.equal(of('/compact', '이 링크 뭐야').kind, 'direct')
-  assert.deepEqual([of('[Orca: Telegram · direct message · from A (your owner)]\n[Orca: their message]\n<<<\n같이 배포하자\n>>>')].map((item) => [item.kind, item.title])[0], ['direct', '같이 배포하자'])
-  assert.equal(of('[Orca: Discord · channel · from B]\n<<<\n안 돼요\n>>>').kind, 'message')
-  assert.deepEqual([of('──── From: STRUCTWORKER_1 (structworker_1) (worker_done) ────\nSubject: 배포 완료\n본문')].map((item) => [item.kind, item.title])[0], ['report', '배포 완료'])
+  assert.equal(of('/compact', '이 링크 뭐야')?.kind, 'direct')
+  assert.deepEqual([of('[Orca: Telegram · direct message · from A (your owner)]\n[Orca: their message]\n<<<\n같이 배포하자\n>>>')].map((item) => [item?.kind, item?.title])[0], ['direct', '같이 배포하자'])
+  assert.equal(of('[Orca: Discord · channel · from B]\n<<<\n안 돼요\n>>>')?.kind, 'message')
+  assert.deepEqual([of('──── From: STRUCTWORKER_1 (structworker_1) (worker_done) ────\nSubject: 배포 완료\n본문')].map((item) => [item?.kind, item?.title])[0], ['report', '배포 완료'])
   assert.equal(of(undefined, ''), null)
-  assert.equal(askedOf({ texts: ['오늘의 3개를 고른다. 그리고 보낸다.'], bot: '다른 봇', chat: 'c', plans, runs }).kind, 'direct')
+  assert.equal(askedOf({ texts: ['오늘의 3개를 고른다. 그리고 보낸다.'], bot: '다른 봇', chat: 'c', plans, runs })?.kind, 'direct')
 })
 test('다음 예약은 켜져 있고 조건이 없는 것 가운데 가장 이른 것이다', () => {
   const plan = { bot: 'b', enabled: true, checks: false }, plans = [{ ...plan, name: '늦음', next: 90 }, { ...plan, name: '이름', next: 60 }, { ...plan, name: '꺼짐', next: 55, enabled: false }, { ...plan, name: '조건', next: 52, checks: true }, { ...plan, name: '지남', next: 40 }]

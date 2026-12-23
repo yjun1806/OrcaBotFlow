@@ -1,0 +1,59 @@
+import type { RawLetter } from '../orca/shapes.ts'
+import type { Bot, Letter, LetterKind, Pass } from '../types.ts'
+import { bodyOf, subject } from '../util/text.ts'
+import { type Aliases, type Origin, originsOf } from './origin.ts'
+
+/** 메시지의 주소를 봇으로 바꾸는 데 쓰는 작업. */
+export type Traced = Origin & { dispatch?: string | null; run?: string | null }
+
+const HOUR = 3_600_000
+const KINDS: Readonly<Record<string, LetterKind>> = { question: 'question', handoff: 'handoff', escalation: 'trouble', worker_done: 'done' }
+const kindOf = (message: RawLetter): LetterKind => (/^\s*Re:/i.test(message.subject ?? '') ? 'answer' : KINDS[message.type] ?? 'news')
+
+/** 메시지 하나에서 달라지지 않는 것은 받을 때 한 번만 뽑아 둔다. */
+export const letterOf = (message: RawLetter): Letter => ({ id: message.id, from: message.from_handle, to: message.to_handle, run: message.run_id ?? null, kind: kindOf(message), title: subject(message.subject), body: message.body ?? null, at: Date.parse(message.created_at) })
+
+type Sessions = ReadonlyMap<string, string>
+/** 보낸 쪽과 받은 쪽 주소를 봇과 작업으로 바꾼다. */
+const resolver = (messages: readonly Letter[], jobs: readonly Traced[], sessionBot: Sessions) => {
+  const byDispatch = new Map(jobs.flatMap((job) => (job.dispatch ? [[job.dispatch, job] as const] : [])))
+  const runs = new Map(jobs.flatMap((job) => (job.run ? [[job.run, job.bot] as const] : [])))
+  for (const message of messages) {
+    const job = message.run ? byDispatch.get(message.to.replace(/^dispatch:/, '')) : undefined
+    if (message.run && job) runs.set(message.run, job.bot)
+  }
+  return (handle: string, run: string | null): { bot: string | null; job: string | null } => {
+    const [kind, id = ''] = handle.split(':'), job = kind === 'dispatch' ? byDispatch.get(id) : undefined
+    if (kind === 'orca_session_id') return { bot: sessionBot.get(id) ?? null, job: null }
+    if (job) return { bot: job.bot, job: job.id }
+    return { bot: runs.get(kind === 'run' ? id : run ?? '') ?? null, job: null }
+  }
+}
+
+const newestPer = <T>(items: readonly T[], keyOf: (item: T) => string): T[] => [...new Map(items.map((item) => [keyOf(item), item])).values()]
+
+/** 봇을 부르는 이름들. 여러 봇이 「팀 이름 + 역할」로 지어졌으면 역할만으로도 부른다. */
+export const aliasesOf = (bots: readonly Pick<Bot, 'id' | 'name'>[]): Map<string, string[]> => {
+  const heads = bots.map((bot) => bot.name.split(' ')[0] ?? '')
+  return new Map(bots.map(({ id, name }, i) => [id, name.includes(' ') && heads.filter((head) => head === heads[i]).length > 1 ? [name, name.slice((heads[i] ?? '').length + 1)] : [name]]))
+}
+
+type Known = { messages: readonly Letter[]; jobs: readonly Traced[]; sessionBot: Sessions; aliases: Aliases; now: number }
+export type Handoffs = { between(group: readonly string[], active: readonly string[]): Pass[]; byJob(id: string): Pass | null; toJob(id: string): Pass[] }
+/** 메시지에서 봇끼리 넘긴 맥락과, 작업마다 그 일을 시킨 메시지를 찾는다. */
+export const handoffs = ({ messages, jobs, sessionBot, aliases, now }: Known): Handoffs => {
+  const resolve = resolver(messages, jobs, sessionBot)
+  const all = messages.flatMap((message): Pass[] => {
+    const from = resolve(message.from, message.run), to = resolve(message.to, message.run)
+    return from.bot && to.bot && message.title ? [{ ...message, from: from.bot, to: to.bot, job: to.job }] : []
+  }).sort((a, b) => a.at - b.at)
+  const show = (item: Pass): Pass => ({ ...item, body: bodyOf(item.body) })
+  const origins = originsOf(jobs, all, aliases), started = new Set([...origins.values()].map((item) => item.id))
+  const between = newestPer(all.filter((item) => !started.has(item.id) && item.from !== item.to && now - item.at < HOUR), (item) => `${[item.from, item.to].sort().join()} ${item.title}`)
+  return {
+    /** 한 그룹 안에서 지금 일하는 봇이 마지막으로 넘겨받은 것만 시간 순으로 고른다. */
+    between: (group, active) => active.flatMap((bot) => between.filter((item) => item.to === bot && group.includes(item.from)).sort((a, b) => a.at - b.at).slice(-2)).sort((a, b) => a.at - b.at).slice(-6).map(show),
+    byJob: (id) => { const found = origins.get(id); return found ? show(found) : null },
+    toJob: (id) => newestPer(all.filter((item) => item.job === id && !started.has(item.id)), (item) => item.title).sort((a, b) => a.at - b.at).slice(-2).map(show)
+  }
+}

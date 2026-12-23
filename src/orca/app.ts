@@ -1,0 +1,30 @@
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+// 설치된 Orca를 찾는다. 작업자는 Orca 안에 든 프로그램으로 실행되므로, 그 자리에서 위로 올라가면 운영체제와 설치 위치에 상관없이 찾을 수 있다.
+const OUT = join('app.asar.unpacked', 'out')
+const MARK = join(OUT, 'cli', 'index.js')
+const COMMANDS: Partial<Record<NodeJS.Platform, readonly string[]>> = { win32: ['orca.exe'], linux: ['orca-ide', 'orca'] }
+const MAC = '/Applications/Orca.app/Contents/Resources'
+
+type Exists = (path: string) => boolean
+const above = (path: string): string[] => { const up = dirname(path); return up === path ? [path] : [path, ...above(up)] }
+
+/** 자원 폴더. start에서 위로 올라가며, 폴더 자신과 그 안의 resources를 본다. */
+export const resourcesFrom = (starts: readonly (string | undefined)[], exists: Exists = existsSync): string | null =>
+  starts.filter((start) => start !== undefined).flatMap(above).flatMap((folder) => [folder, join(folder, 'resources'), join(folder, 'Resources')]).find((folder) => exists(join(folder, MARK))) ?? null
+
+/** orca 명령. 설치본 안에 없으면 PATH에 있는 것을 쓴다. */
+export const commandIn = (resources: string | null, platform: NodeJS.Platform = process.platform, exists: Exists = existsSync): string => {
+  const names = COMMANDS[platform] ?? ['orca']
+  return (resources && names.map((name) => join(resources, 'bin', name)).find(exists)) || names[0] || 'orca'
+}
+
+const electron = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+const RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC])
+export const CLI = commandIn(RESOURCES)
+/** 설치된 Orca의 프로그램 폴더. */
+export const app = (): string => {
+  if (!RESOURCES) throw new Error('설치된 Orca를 찾지 못했습니다')
+  return join(RESOURCES, OUT)
+}

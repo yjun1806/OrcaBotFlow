@@ -1,0 +1,46 @@
+import type { z } from 'zod/mini'
+import { put } from '../util/maps.ts'
+import { codeOf, messageOf } from '../util/run.ts'
+import { ask, type Shape } from './cli.ts'
+import { call } from './link.ts'
+import { SHAPES } from './shapes.ts'
+
+/** 읽기 하나. 바로 묻는 요청과, 그 길이 막혔을 때 쓸 orca 명령을 함께 담는다. 둘은 같은 것을 돌려준다. */
+export type Read<T> = { method: string; params: unknown; args: readonly string[]; shape: Shape<T> }
+export type Reader = <T>(read: Read<T>, host?: string) => Promise<T>
+type Who = { id: string; name: string }
+
+const read = <S extends z.ZodMiniType>(shape: S, method: string, params: unknown, ...args: string[]): Read<z.infer<S>> => ({ method, params, args, shape: shape as unknown as Shape<z.infer<S>> })
+export const READS = {
+  bots: () => read(SHAPES.bots, 'bots.roster', { allComputers: true }, 'bot', 'list'),
+  chats: ({ id, name }: Who) => read(SHAPES.chats, 'bots.chats', { excludeWorkers: true, botId: id }, 'bot', 'chats', '--bot', name),
+  jobs: ({ id, name }: Who) => read(SHAPES.jobs, 'bots.work.list', { botId: id }, 'bot', 'work', 'list', '--bot', name),
+  asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 20 }, 'bot', 'item', 'list', '--bot', name, '--status', 'needs_you', '--limit', '20'),
+  sessions: () => read(SHAPES.sessions, 'agent.list', {}, 'agent', 'list'),
+  working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
+  inbox: (limit: number) => read(SHAPES.inbox, 'orchestration.inbox', { limit }, 'orchestration', 'inbox', '--full', '--limit', String(limit)),
+  output: (dispatch: string, limit: number) => read(SHAPES.output, 'orchestration.workerRead', { dispatch, limit }, 'orchestration', 'worker-read', '--dispatch', dispatch, '--limit', String(limit)),
+  chat: (id: string) => read(SHAPES.chat, 'agent.read', { id: `orca_session_id:${id}`, limit: 12 }, 'agent', 'read', `orca_session_id:${id}`, '--limit', '12'),
+  plans: () => read(SHAPES.plans, 'automation.list', undefined, 'automations', 'list'),
+  runs: () => read(SHAPES.runs, 'automation.runs', { limit: 100 }, 'automations', 'runs', '--limit', '100')
+}
+
+const RETRY_MS = 300_000 // 막힌 길을 다시 시도하기까지
+const AWAY = new Set<unknown>(['remote_runtime_unavailable', 'remote_runtime_busy', 'runtime_unavailable', 'runtime_timeout']) // 컴퓨터가 꺼졌거나 바쁜 것이라 명령으로 물어도 같다
+let blocked: ReadonlyMap<string, number> = new Map()
+
+type Ways = { direct?: typeof call; command?: typeof ask; now?: number }
+/** 하나를 읽는다. 바로 묻는 길이 실패했는데 명령은 되면, 그 요청은 한동안 명령으로 읽는다. */
+export const get = async <T>({ method, params, args, shape }: Read<T>, host = '', { direct = call, command = ask, now = Date.now() }: Ways = {}): Promise<T> => {
+  const key = `${host} ${method}`
+  if ((blocked.get(key) ?? 0) > now) return command(args, shape, host)
+  try {
+    return shape.parse(await direct(method, params, host))
+  } catch (error) {
+    if (AWAY.has(codeOf(error))) throw error
+    const found = await command(args, shape, host)
+    console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error))
+    blocked = put(blocked, key, now + RETRY_MS)
+    return found
+  }
+}

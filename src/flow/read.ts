@@ -1,0 +1,34 @@
+import * as z from 'zod/mini'
+import { readRoster } from '../bots/roster.ts'
+import { reach } from '../orca/reach.ts'
+import { get, READS } from '../orca/reads.ts'
+import type { Flow, Work } from '../types.ts'
+import { messageOf } from '../util/run.ts'
+import type { LiveTalk } from '../work/chats.ts'
+import type { LiveJob } from '../work/jobs.ts'
+import { type HostFlow, readHost } from './host.ts'
+import { trace } from './trace.ts'
+
+const GROUPS = z.object({ groups: z.array(z.object({ id: z.string(), bots: z.array(z.string()).check(z.maxLength(200)) })).check(z.maxLength(30)), lang: z._default(z.enum(['ko', 'en']), 'ko') })
+
+/** 고른 봇들이 지금 하는 일을 그룹마다 모은다. */
+export const readFlow = async (input: unknown): Promise<Flow> => {
+  const { groups, lang } = GROUPS.parse(input), { bots: all, offline, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots))
+  const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))]
+  const readOne = (host: string): Promise<HostFlow | string> => reach(host, () => readHost(host, picked.filter((bot) => bot.host === host), all, lang), () => get(READS.working(), host))
+    .catch((error: unknown) => { console.error('컴퓨터 하나를 읽지 못했습니다:', messageOf(error)); return host })
+  const found = await Promise.all(hosts.map(readOne)), ready = found.filter((item) => typeof item !== 'string'), away = found.filter((item) => typeof item === 'string')
+  if (hosts.length && !ready.length) throw new Error('읽은 컴퓨터가 없습니다')
+
+  const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next]))
+  const { between, byJob, toJob } = trace({ letters: ready.map((item) => item.letters), jobs: [...work.filter((item) => item.kind === 'job'), ...ready.flatMap((item) => item.past)], sessionBot: ready.flatMap((item) => item.sessionBot), all })
+  const show = ({ run: _run, dispatch: _dispatch, bot: _bot, host: _host, ...item }: LiveJob | LiveTalk): Work => ({ ...item, by: byJob(item.id), got: toJob(item.id) })
+  return {
+    at: Date.now(), truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
+    offline: [...new Set([...offline, ...away])], people: all.map(({ id, name, look, host }) => ({ id, name, look, host })), hosts: machines,
+    groups: groups.map((group) => {
+      const own = group.bots.flatMap((id) => bots.get(id) ?? []), active = own.map((bot) => bot.id).filter((id) => work.some((item) => item.bot === id))
+      return { id: group.id, handoffs: between(own.map((bot) => bot.id), active), bots: own.map(({ id, seen, asks }) => ({ id, seen, asks, next: next.get(id) ?? null, work: work.filter((item) => item.bot === id).map(show) })) }
+    })
+  }
+}

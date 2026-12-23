@@ -1,0 +1,30 @@
+import { get, READS } from '../orca/reads.ts'
+import type { RawChat, RawSession } from '../orca/shapes.ts'
+import type { Lang, Live, Work } from '../types.ts'
+import { put } from '../util/maps.ts'
+import { mask } from '../util/text.ts'
+import { askedOf, type Plan, type Run, watcher } from './asked.ts'
+import type { BotLists } from './lists.ts'
+import { askedIn, liveChat } from './live.ts'
+
+let watches: ReadonlyMap<string, ReturnType<typeof watcher>> = new Map() // 컴퓨터마다 따로 지켜본다
+export const watchOf = (host: string): ReturnType<typeof watcher> => {
+  const old = watches.get(host)
+  if (old) return old
+  const made = watcher()
+  watches = put(watches, host, made)
+  return made
+}
+
+export type LiveTalk = Omit<Work, 'by' | 'got'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null }
+type Talk = { bot: Pick<BotLists, 'id' | 'host'>; chat: RawChat; session: RawSession }
+/** 봇이 사람이나 예약에게 직접 받은 일. */
+export const readChat = async ({ bot, chat, session }: Talk, known: { plans: readonly Plan[]; runs: readonly Run[] }, lang: Lang): Promise<LiveTalk> => {
+  const read = await get(READS.chat(chat.id), bot.host).catch(() => null)
+  const asked = askedOf({ ...known, texts: [...(read ? askedIn(read) : []), chat.lastAsked], bot: bot.id, chat: chat.id })
+  // 메시지는 자주 와서 그때마다 새 시작으로 보지 않는다.
+  const at = asked && ['schedule', 'direct'].includes(asked.kind) ? asked.at ?? watchOf(bot.host).startOf({ bot: bot.id, chat: chat.id, text: asked.text }, Date.now()) : null
+  const title = asked && (chat.home || asked.kind === 'schedule') ? asked.title : chat.home ? '' : mask(chat.title)
+  const live: Live = read ? liveChat(read, session.updatedAt, lang) : { run: null, doing: null, now: null, before: null }
+  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, asked: asked && { kind: asked.kind, text: asked.text } }
+}

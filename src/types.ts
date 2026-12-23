@@ -1,0 +1,48 @@
+// 작업자가 화면에 보내는 것의 모양. 화면도 이 파일을 함께 쓴다.
+export type Lang = 'ko' | 'en'
+
+export type Said = { text: string; at: number | null }
+export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'blocked' | 'background' | 'think'
+export type Doing = { kind: DoingKind; since: number | null; note?: string }
+export type Live = { run: string | null; doing: Doing | null; now: Said | null; before: Said | null }
+
+export type LetterKind = 'question' | 'handoff' | 'trouble' | 'done' | 'answer' | 'news'
+/** 메시지 하나. from과 to는 Orca의 주소다. */
+export type Letter = { id: string; from: string; to: string; run: string | null; kind: LetterKind; title: string; body: string | null; at: number }
+/** 봇끼리 넘긴 메시지. from과 to는 봇이고, job은 그것을 받은 작업이다. */
+export type Pass = Letter & { job: string | null }
+
+export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
+export type Asked = { kind: AskedKind; title: string; text: string; at: number | null }
+
+/** 사람의 답을 기다리는 일. */
+export type Ask = { id: string; title: string; text: string; at: number | null; chat: string | null }
+/** 다음 예약. */
+export type Next = { at: number; title: string }
+
+/** 봇이 지금 하는 일 하나. 맡은 작업이거나 사람과의 대화다. */
+export type Work = Omit<Live, 'run'> & {
+  id: string
+  kind: 'job' | 'chat'
+  title: string
+  note?: Said | null
+  agent: string
+  where: string
+  state: string
+  at: number | null
+  home?: boolean
+  asked?: Pick<Asked, 'kind' | 'text'> | null
+  by: Pass | null
+  got: Pass[]
+}
+
+export type Bot = { id: string; name: string; about: string; host: string; look: string }
+/** 연결된 컴퓨터는 Orca에 등록된 이름을, 이 컴퓨터는 운영체제의 종류만 담는다. */
+export type Machine = { id: string; name?: string; os?: string }
+export type Face = { image: string | null; emoji: string | null }
+
+export type BotFlow = { id: string; seen: number | null; asks: Ask[]; next: Next | null; work: Work[] }
+export type GroupFlow = { id: string; handoffs: Pass[]; bots: BotFlow[] }
+export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
+export type Roster = { bots: Bot[]; offline: string[]; hosts: Machine[] }
+export type Opened = { opened: boolean }
