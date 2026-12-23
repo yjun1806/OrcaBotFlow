@@ -1,3 +1,5 @@
+import { millis } from './text.ts'
+
 // 화면이 바뀔 때의 움직임. 시간과 곡선은 panel.css에 적힌 것을 쓴다.
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const isTransition = (motion: Animation): motion is CSSTransition => motion instanceof CSSTransition
@@ -16,7 +18,7 @@ type Heights = ReadonlyMap<HTMLElement, number>
 export const heights = (flow: Element): Heights => (calm.matches ? new Map() : new Map([...flow.querySelectorAll<HTMLElement>(':is(.job, .rest, .told) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)])))
 /** 늘 때는 높이를 키우며 넘치는 글을 자르고, 줄 때는 아래 여백을 줄인다. 버튼은 남는 높이의 가운데에 글을 놓아, 높이를 줄이면 글이 내려갔다 올라온다. */
 export const grow = (before: Heights): void => {
-  const style = getComputedStyle(document.documentElement), timing = { duration: parseFloat(style.getPropertyValue('--t2')), easing: style.getPropertyValue('--ease').trim(), id: 'grow' }
+  const style = getComputedStyle(document.documentElement), timing = { duration: millis(style.getPropertyValue('--t2')), easing: style.getPropertyValue('--ease').trim(), id: 'grow' }
   for (const [node, from] of before) {
     // 도중에 다시 누르면 하던 것을 그만두고, 보이던 높이에서 새로 잇는다.
     for (const motion of node.getAnimations()) if (motion.id === 'grow') motion.cancel()

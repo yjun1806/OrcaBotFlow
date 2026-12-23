@@ -9,6 +9,7 @@ import type { Orca } from './plugin.ts'
 import type { Bot, Face, Flow, Opened } from './types.ts'
 import { failing, once } from './util/run.ts'
 
+const RECENT_MS = 120_000 // 이보다 오래된 것은 그사이 달라졌을 만하므로 먼저 보여 주지 않는다
 const FACE = z.object({ id: z.string() })
 const roster = () => once('bots', readRoster).catch(failing('봇 목록 조회 실패'))
 const botOf = async (id: string): Promise<Bot | undefined> => (await roster()).bots.find((bot) => bot.id === id)
@@ -36,6 +37,6 @@ export default (orca: Orca): void => {
       return flow
     }).catch(failing('Orca 상태 조회 실패'))
   })
-  // 패널을 다시 열면 새로 읽는 동안 마지막으로 본 것을 먼저 보여 준다.
-  orca.panels.handle('flow.last', (input) => (last && last.key === JSON.stringify(input) ? last.flow : null))
+  // 패널을 다시 열면 새로 읽는 동안 조금 전에 본 것을 먼저 보여 준다.
+  orca.panels.handle('flow.last', (input) => (last && last.key === JSON.stringify(input) && Date.now() - last.flow.at < RECENT_MS ? last.flow : null))
 }

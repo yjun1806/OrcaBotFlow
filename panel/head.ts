@@ -11,11 +11,12 @@ export const headline = ({ data, error, editing }: State): string => {
   return bots ? t.working(bots) : t.quiet
 }
 /** 그룹이 하나면 내 답을 기다리는 일이 바로 아래에 나온다. 여러 그룹이면 화면 밖에 있을 수 있어 여기서 모두 합쳐 알린다. */
-export const subline = ({ data, error, paused, editing }: State): string => {
+export const subline = ({ data, error, recalled, paused, editing }: State): string => {
   if (editing) return t.chooseHint
   if (!data) return ''
   if (paused) return t.pausedAt(clock(data.at))
   if (error) return t.staleAt(clock(data.at)) // 갱신이 멈춘 동안의 건수는 지금 것이 아니라서 적지 않는다
+  if (recalled) return t.recalledAt(clock(data.at))
   const { needs } = summary(data.groups)
   return data.groups.length > 1 && needs ? t.needs(needs) : ''
 }

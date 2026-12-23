@@ -58,10 +58,10 @@ const heard = (bot: string, text: string, more: Partial<Heard> = {}): Heard => (
 test('지금 하는 일이 시작되기 전에 마지막으로 한 말을, 그 일을 시킨 봇의 자리에 둔다', () => {
   const group = { members: ['a', 'b'], handoffs: [], works: [work('b', { by: pass('a', 'b', 30) })] }
   const said = new Map([['a', [heard('a', '옛말', { after: at(90), before: at(80) }), heard('a', '시킨 말', { after: at(50), before: at(20) }), heard('a', '그 뒤의 말', { after: at(20) })]]])
-  assert.deepEqual(toldFor(group, said, NOW), [{ id: '시킨 말', bot: 'a', text: '시킨 말', at: at(30) - 1, exact: false }])
+  assert.deepEqual(toldFor(group, said, NOW), [{ id: '시킨 말', bot: 'a', chat: 'home', text: '시킨 말', at: at(30) - 1, exact: false }])
   assert.deepEqual(toldFor(group, new Map([['a', [heard('a', '들은 말', { at: at(33) })]]]), NOW).map((item) => [item.at, item.exact]), [[at(33), true]])
   const late = new Map([['a', [heard('a', '어제 말', { after: at(300) }), heard('a', '방금 한 말', { after: at(31), at: at(29.5), before: at(29.5) })]]])
-  assert.deepEqual(toldFor(group, late, NOW), [{ id: '방금 한 말', bot: 'a', text: '방금 한 말', at: at(30) - 1, exact: true }])
+  assert.deepEqual(toldFor(group, late, NOW), [{ id: '방금 한 말', bot: 'a', chat: 'home', text: '방금 한 말', at: at(30) - 1, exact: true }])
   assert.deepEqual(toldFor(group, new Map([['a', [heard('a', '사흘 전 말', { after: at(3 * 1_440) })]]]), NOW), [])
 })
 test('일을 시킨 봇도 다른 봇에게 받았으면 그 봇이 들은 말을 찾고, 때를 전혀 모르면 보이지 않는다', () => {

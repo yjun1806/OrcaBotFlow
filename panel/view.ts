@@ -38,12 +38,12 @@ const stillPart = (group: GroupFlow, state: State, now: number) => {
 /** 그룹 하나의 타임라인. 위는 내가 무엇을 시켰고 언제 누구에게서 갈라졌는지, 「지금」 아래는 실행 중인 봇과 지금 하는 일이다. */
 const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) => {
   const { lanes, alone, rows, rowOf, turn } = layout, busy = lanes.filter((lane) => lane.jobs.length).reverse() // 줄이 서로 엇갈리지 않도록 오른쪽 줄의 봇부터 놓는다
-  const inBubble = (bot: string, { asked }: Work) => asked?.kind === 'direct' && rows.some(({ events: [first] }) => first.type === 'told' && first.bot === bot && first.text === asked.text)
+  const inBubble = ({ id, asked }: Work) => asked?.kind === 'direct' && rows.some(({ events: [first] }) => first.type === 'told' && first.chat === id && first.text === asked.text)
   return `${heads(layout)}
     <svg class="under" aria-hidden="true" data-key="under" data-keep></svg><div class="flows" aria-hidden="true" data-key="flows" data-keep></div><svg class="wires" aria-hidden="true" data-key="wires" data-keep></svg>
     ${pastRows(layout, state)}
     ${lanes.length ? `<p class="now-line" data-key="now-line" style="margin-bottom:${turn}px"><b>${t.now}</b></p>` : ''}
-    ${busy.map((lane) => botCard(lane, tone(lane.id), state, now, (work) => inBubble(lane.id, work) || (!work.asked && rowOf.has(work.id)))).join('')}
+    ${busy.map((lane) => botCard(lane, tone(lane.id), state, now, (work) => inBubble(work) || (!work.asked && rowOf.has(work.id)))).join('')}
     ${alone.map((lane) => botCard(lane, 'var(--pass)', state, now, () => false)).join('')}
     ${stillPart(group, state, now)}`
 }

@@ -6,7 +6,7 @@ import { askedOf, type Plan, type Run } from './asked.ts'
 /** 봇이 받은 말 하나. 그 말은 since와 by 사이에 들어왔고, mark는 그것이 메시지일 때 보낸 시각이다. */
 export type Line = { sign: string; asked: Asked | null; since: number | null; by: number | null; mark: number | null }
 /** 사람이 한 말 하나. at은 거의 정확히 알 때만 있고, 아니면 after와 before 사이다. sign은 같은 말인지 맞춰 보는 앞머리다. */
-export type Heard = Pick<Told, 'id' | 'bot' | 'text'> & { chat: string; sign: string; at: number | null; after: number | null; before: number | null }
+export type Heard = Pick<Told, 'id' | 'bot' | 'chat' | 'text'> & { sign: string; at: number | null; after: number | null; before: number | null }
 
 const CLOSE = 45_000 // 들어온 때를 이 안으로 좁혔으면 안다고 본다
 const KEEP = 300
@@ -56,7 +56,7 @@ export const linkedIn = ({ works, handoffs, members }: Group): string[] => {
 
 const MOST = 3
 const FAR = 12 * 3_600_000 // 이보다 오래된 말은 지금 하는 일과 이어졌다고 보기 어렵다
-const show = ({ id, bot, text, at, after, before }: Heard, until: number): Told => ({ id, bot, text, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) })
+const show = ({ id, bot, chat, text, at, after, before }: Heard, until: number): Told => ({ id, bot, chat, text, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) })
 /** 지금 하는 일마다, 그 일을 시작하게 한 봇이 그 전에 마지막으로 들은 말을 고른다. 그 봇이 들은 말이 없으면 그 봇에게 일을 넘긴 봇에게서 찾는다. */
 export const toldFor = (group: Group, heard: ReadonlyMap<string, readonly Heard[]>, now: number): Told[] => {
   const linked = new Set(linkedIn(group)), of = (bot: string) => (linked.has(bot) ? heard.get(bot) ?? [] : [])

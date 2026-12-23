@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assignTones, know } from '../panel/bots.ts'
+import { readFileSync } from 'node:fs'
+import { assignTones, know, restoreTones } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
 import { layoutOf } from '../panel/layout.ts'
+import { subline } from '../panel/head.ts'
 import { START } from '../panel/state.ts'
+import { millis } from '../panel/text.ts'
 import { flowView } from '../panel/view.ts'
 import type { BotFlow, GroupFlow, Pass, Told, Work } from '../src/types.ts'
 
@@ -39,6 +42,19 @@ test('줄이 있는 봇의 색은 바뀌지 않고, 모자라면 쉬는 봇의 �
   assert.deepEqual(assignTones(held, ['2', '6']), { 2: 2, 3: 3, 4: 4, 5: 5, 6: 1 })
   assert.equal(assignTones(held, ['1', '2', '3', '4', '5', '6'])[6], undefined)
 })
+test('저장된 색이 깨졌으면 실제로 있는 색만 살린다', () => {
+  assert.deepEqual(restoreTones({ g: { 1: 2, 2: 99, 3: '"><img src=x>', 4: 1.5, 5: 0 }, h: 'x', i: null }), { g: { 1: 2 } })
+  assert.deepEqual([restoreTones('zz'), restoreTones(null), restoreTones([1])], [{}, {}, {}])
+})
+test('빌드가 줄여 적은 시간도 같은 길이로 읽는다', () => {
+  assert.deepEqual(['200ms', '.2s', ' 0.2s ', '1s'].map(millis), [200, 200, 200, 1_000])
+  const built = /--t2:([^;}]+)/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'))?.[1] ?? ''
+  assert.equal(millis(built), 200)
+})
+test('지난번에 본 것이 남아 있으면 언제 것인지 적는다', () => {
+  const data = { at: new Date(2026, 0, 2, 9, 30).getTime(), truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [] }
+  assert.deepEqual([subline({ ...START, data, recalled: true }), subline({ ...START, data })], ['09:30 상태, 새로 읽는 중', ''])
+})
 test('그룹 안에서 주고받은 적이 없는 봇은 그래프에 줄이 없고 카드만 나온다', () => {
   const alone = layout(group([bot('1', work('x')), bot('2')]))
   assert.deepEqual([alone.lanes, alone.events, alone.alone.map((lane) => lane.id), alone.text], [[], [], ['1'], 32])
@@ -56,7 +72,7 @@ test('같은 분에 같은 봇이 시킨 일은 지난 일 한 줄에 모이고,
   assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => rowOf.get(id)), ['a', 'a', 'c', 'd'])
 })
 
-const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', text, at: AT - 60_000, exact: true, ...more })
+const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
 const page = (item: GroupFlow) => flowView([{ group: item, title: '팀', layout: layout(item) }], START, AT + 60_000)
 const chat = (text: string) => work('c', { kind: 'chat', at: AT, title: text, asked: { kind: 'direct', text } })
 const team = (told: Told[], ...own: Work[]) => group([bot('1', ...own), bot('2', work('j', { at: AT, by: pass('1', '2', { at: AT }) }))], { told })
@@ -74,6 +90,7 @@ test('언제 했는지 모르는 말에는 시각을 적지 않고, 그다음 �
 test('말풍선으로 나온 말은 카드에 「내가 시킴」을 되풀이하지 않고, 혼자 일하는 봇의 카드에는 적는다', () => {
   assert.doesNotMatch(page(team([said('t1', '이걸 하자')], chat('이걸 하자'))), /내가 시킴/)
   assert.match(page(team([said('t1', '이걸 하자')], chat('다른 것을 하자'))), /09:30 내가 시킴/)
+  assert.match(page(team([said('t1', '이걸 하자', { chat: '다른 대화' })], chat('이걸 하자'))), /09:30 내가 시킴/) // 같은 말이라도 다른 대화에서 한 것이다
   assert.match(page(group([bot('1', chat('이걸 하자'))])), /class="by-me">.*09:30 내가 시킴/)
 })
 test('내가 한 말에 든 꺾쇠와 따옴표가 화면을 깨지 않는다', () => {

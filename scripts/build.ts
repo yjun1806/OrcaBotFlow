@@ -14,6 +14,10 @@ const inline = (html: string, tag: RegExp, content: (path: string) => string) =>
 const styled = inline(page, /<link rel="stylesheet" href="\.\/([\w.-]+)"\s*\/?>/, (path) => `<style>${bun(`panel/${path}`, '--minify').trim()}</style>`)
 const whole = inline(styled, /<script type="module" src="\.\/([\w.-]+)"><\/script>/, (path) => `<script type="module">${bun(`panel/${path}`, '--target=browser', '--format=esm', '--minify').trim().replaceAll('</script', '<\\/script')}</script>`)
 
+// 위에서 찾지 못한 모양의 태그가 남으면 그 파일이 빠진 채로 나간다.
+const left = /<link\b[^>]*rel="stylesheet"[^>]*>|<script\b[^>]*\bsrc=[^>]*>/.exec(whole.replaceAll(/<(style|script type="module")>[^]*?<\/(style|script)>/g, ''))
+if (left) throw new Error(`panel/index.html의 ${left[0]}를 담지 못했습니다`)
+
 bun('src/index.ts', '--target=node', '--format=esm', '--outfile=worker.mjs')
 writeFileSync(at('index.html'), whole)
 console.log(`worker.mjs ${(readFileSync(at('worker.mjs')).length / 1024).toFixed(0)}KB, index.html ${(whole.length / 1024).toFixed(0)}KB`)

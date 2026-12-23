@@ -22,6 +22,9 @@ export const elapsed = (ms: number): string => {
   return seconds < 3_600 ? t.minSec(Math.floor(seconds / 60), seconds % 60) : duration(ms)
 }
 
+/** CSS에 적힌 시간을 밀리초로 읽는다. 빌드가 `200ms`를 `.2s`로 줄여 적는다. */
+export const millis = (css: string): number => parseFloat(css) * (css.trim().endsWith('ms') ? 1 : 1_000)
+
 const ICONS = {
   pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>',
   play: '<path d="M5 3.2v9.6L12.6 8Z"/>',

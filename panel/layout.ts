@@ -14,7 +14,7 @@ const FIRST = 9, CLEAR = 3 // 「지금」 선에서 첫 줄이 꺾이는 자리
 const MINUTE = 60_000
 
 /** 「지금」 선 위의 지난 일 하나. told는 내가 한 말, start는 작업이 갈라져 나온 때, pass는 봇끼리 넘긴 맥락이다. */
-type Told = { type: 'told'; id: string; bot: string; at: number; pass: null; exact: boolean; text: string }
+type Told = { type: 'told'; id: string; bot: string; chat: string; at: number; pass: null; exact: boolean; text: string }
 type Start = { type: 'start'; id: string; bot: string; at: number; pass: Pass | null }
 type Passed = { type: 'pass'; id: string; bot: string; at: number; pass: Pass }
 export type Past = Told | Start | Passed
@@ -33,7 +33,7 @@ const byStart = (a: { at: number | null }, b: { at: number | null }) => (a.at ??
 const eventsOf = (group: GroupFlow): Past[] => {
   const known = new Set(group.bots.map((bot) => bot.id)), from = (item: Pass | null) => (item && known.has(item.from) ? item : null)
   const starts = group.bots.flatMap((bot) => bot.work.flatMap((work): Start[] => (moving(work) && work.at ? [{ type: 'start', id: work.id, bot: bot.id, at: work.at, pass: from(work.by) }] : [])))
-  const told = group.told.map((item): Told => ({ type: 'told', id: item.id, bot: item.bot, at: item.at, pass: null, exact: item.exact, text: item.text }))
+  const told = group.told.map((item): Told => ({ type: 'told', id: item.id, bot: item.bot, chat: item.chat, at: item.at, pass: null, exact: item.exact, text: item.text }))
   return [...told, ...starts, ...group.handoffs.filter(from).slice(-PASSES).map((item): Passed => ({ type: 'pass', id: item.id, bot: item.to, at: item.at, pass: item }))].sort(byStart)
 }
 /** 같은 분에 같은 봇이 보낸 것은 한 줄에 모은다. 내가 한 말은 하나에 한 줄이다. 선 하나가 받는 봇마다 갈라져, 줄 수가 일의 수만큼 늘지 않는다. */

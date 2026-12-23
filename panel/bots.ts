@@ -31,4 +31,9 @@ export const assignTones = (held: Tones, ids: readonly string[]): Tones => ids.r
   const away = Object.keys(out).find((other) => !ids.includes(other))
   return away ? { ...Object.fromEntries(Object.entries(out).filter(([other]) => other !== away)), [id]: out[away] ?? 1 } : out
 }, held)
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+/** 저장된 색 가운데 실제로 있는 색만 살린다. */
+export const restoreTones = (saved: unknown): Record<string, Tones> => Object.fromEntries(Object.entries(isRecord(saved) ? saved : {}).flatMap(([group, held]) => (isRecord(held)
+  ? [[group, Object.fromEntries(Object.entries(held).filter((entry): entry is [string, number] => Number.isInteger(entry[1]) && Number(entry[1]) >= 1 && Number(entry[1]) <= SLOTS))]]
+  : [])))
 export const setTones = (next: Tones): void => { tones = next }

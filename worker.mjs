@@ -2391,7 +2391,7 @@ var linkedIn = ({ works, handoffs, members }) => {
 };
 var MOST2 = 3;
 var FAR = 12 * 3600000;
-var show = ({ id, bot, text, at, after, before }, until) => ({ id, bot, text, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) });
+var show = ({ id, bot, chat, text, at, after, before }, until) => ({ id, bot, chat, text, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) });
 var toldFor = (group, heard, now) => {
   const linked = new Set(linkedIn(group)), of = (bot) => linked.has(bot) ? heard.get(bot) ?? [] : [];
   const before = (bot, until) => of(bot).filter((item) => {
@@ -2845,6 +2845,7 @@ var readFlow = async (input) => {
 };
 
 // src/index.ts
+var RECENT_MS2 = 120000;
 var FACE = object({ id: string2() });
 var roster = () => once("bots", readRoster).catch(failing("봇 목록 조회 실패"));
 var botOf = async (id) => (await roster()).bots.find((bot) => bot.id === id);
@@ -2870,7 +2871,7 @@ var src_default = (orca) => {
       return flow;
     }).catch(failing("Orca 상태 조회 실패"));
   });
-  orca.panels.handle("flow.last", (input) => last && last.key === JSON.stringify(input) ? last.flow : null);
+  orca.panels.handle("flow.last", (input) => last && last.key === JSON.stringify(input) && Date.now() - last.flow.at < RECENT_MS2 ? last.flow : null);
 };
 export {
   src_default as default

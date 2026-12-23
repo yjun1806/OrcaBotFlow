@@ -43,7 +43,7 @@ export type Machine = { id: string; name?: string; os?: string }
 export type Face = { image: string | null; emoji: string | null }
 
 /** 사람이 봇에게 직접 한 말. Orca에는 말한 때가 남지 않아, 지켜보던 중에 들은 것만 exact다. 나머지의 at은 앞뒤로 받은 메시지에서 짐작한 자리다. */
-export type Told = { id: string; bot: string; text: string; at: number; exact: boolean }
+export type Told = { id: string; bot: string; chat: string; text: string; at: number; exact: boolean }
 
 export type BotFlow = { id: string; seen: number | null; asks: Ask[]; next: Next | null; work: Work[] }
 export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[] }

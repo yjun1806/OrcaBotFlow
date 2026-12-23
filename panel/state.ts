@@ -12,6 +12,8 @@ export type State = {
   readonly editing: boolean
   readonly data: Flow | null
   readonly error: '' | 'read' | 'list'
+  /** 새로 읽는 데 오래 걸려, 지난번에 본 것이 아직 화면에 있는지. */
+  readonly recalled: boolean
   /** 펼친 메시지, 펼친 작업, 기다리는 작업을 펼친 그룹, 질문을 모두 펼친 그룹. */
   readonly open: string
   readonly job: string
@@ -22,5 +24,5 @@ export type State = {
   readonly flash: string
   readonly paused: boolean
 }
-export const START: State = { groups: null, folded: [], tones: {}, notify: false, bots: null, editing: false, data: null, error: '', open: '', job: '', waiting: [], asks: [], opening: '', flash: '', paused: false }
+export const START: State = { groups: null, folded: [], tones: {}, notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', waiting: [], asks: [], opening: '', flash: '', paused: false }
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
