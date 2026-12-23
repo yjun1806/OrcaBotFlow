@@ -122,6 +122,8 @@ h2 .chev, .fold .chev { margin-left: auto; align-self: center; }
 .group-now b { margin-left: var(--s2); color: var(--turn-ink); }
 /* 그래프의 머리: 얼굴만 놓이거나, 모든 이름이 한 줄에 들어가면 얼굴 아래에 이름이 놓인다. 높이는 위 여백, 얼굴, 이름 줄, 아래 여백의 합이다. */
 .heads { --names: 0px; position: sticky; top: 0; z-index: 2; height: calc(var(--s1) + var(--a2) + var(--names) + var(--s1)); margin: 0 calc(var(--s3) * -1); background: linear-gradient(var(--bg) 82%, transparent); }
+/* 봇이 많아 칸이 얼굴보다 좁으면 얼굴을 줄여 서로 겹치지 않게 한다. */
+.heads .avatar.tiny { --size: min(var(--a1), var(--col) - var(--s0)); }
 .heads.named { --names: calc(var(--s0) + var(--l0)); }
 .heads span[title] { position: absolute; top: var(--s1); display: grid; justify-items: center; align-content: start; gap: var(--s0); margin-left: var(--s3); transform: translateX(-50%); }
 .heads span[title] > b { font-size: var(--f1); line-height: var(--l0); font-weight: var(--w2); color: var(--muted); text-align: center; text-wrap: balance; overflow-wrap: normal; }

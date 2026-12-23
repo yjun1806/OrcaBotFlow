@@ -16,7 +16,7 @@ export const summary = (groups: readonly GroupFlow[]): { bots: number; run: numb
 }
 
 /** 그래프의 머리. 얼굴만 놓이거나, 모든 이름이 한 줄에 들어가면 이름도 놓인다. */
-const heads = ({ lanes, named, col }: Layout) => (lanes.length ? `<div class="heads ${named ? 'named' : ''}" data-key="heads">${lanes.map(({ id, x }) => `<span data-key="head-${esc(id)}" style="left:${x}px;width:${col}px" title="${esc(nameOf(id))}"${named ? '' : ` role="img" aria-label="${esc(nameOf(id))}"`}>${avatar(id, { size: col < 22 ? 'tiny' : '' })}${named ? `<b>${esc(nameOf(id))}</b>` : ''}</span>`).join('')}</div>` : '')
+const heads = ({ lanes, named, col }: Layout) => (lanes.length ? `<div class="heads ${named ? 'named' : ''}" data-key="heads" style="--col:${col}px">${lanes.map(({ id, x }) => `<span data-key="head-${esc(id)}" style="left:${x}px;width:${col}px" title="${esc(nameOf(id))}"${named ? '' : ` role="img" aria-label="${esc(nameOf(id))}"`}>${avatar(id, { size: col < 22 ? 'tiny' : '' })}${named ? `<b>${esc(nameOf(id))}</b>` : ''}</span>`).join('')}</div>` : '')
 
 const DAY = 86_400_000
 /** 쉬는 봇. 맡긴 일이 도는 봇을 앞에 두고, 그 수나 하루 안의 예약을 얼굴 옆에 적는다. */
