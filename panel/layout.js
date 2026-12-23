@@ -13,15 +13,16 @@ const MINUTE = 60_000
 // 대화는 시작 시각이 남지 않아 맨 뒤에 둔다.
 const byStart = (a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0
 
-/** 「지금」 선 위에 놓일 지난 일. 작업이 갈라져 나온 때와 봇끼리 맥락을 넘긴 때다. 그룹 밖에서 온 일은 화살표 없이 시작점만 둔다. */
+/** 「지금」 선 위에 놓일 지난 일. 내가 봇에게 말한 때, 작업이 갈라져 나온 때, 봇끼리 맥락을 넘긴 때다. 그룹 밖에서 온 일은 화살표 없이 시작점만 둔다. */
 const eventsOf = (group) => {
   const known = new Set(group.bots.map((bot) => bot.id)), from = (item) => (item && known.has(item.from) ? item : null)
   const starts = group.bots.flatMap((bot) => bot.work.filter((work) => moving(work) && work.at).map((work) => ({ type: 'start', id: work.id, bot: bot.id, at: work.at, pass: from(work.by) })))
-  return [...starts, ...group.handoffs.filter(from).slice(-PASSES).map((item) => ({ type: 'pass', id: item.id, bot: item.to, at: item.at, pass: item }))].sort(byStart)
+  const told = group.told.map((item) => ({ type: 'told', id: item.id, bot: item.bot, at: item.at, pass: null, exact: item.exact, text: item.text }))
+  return [...told, ...starts, ...group.handoffs.filter(from).slice(-PASSES).map((item) => ({ type: 'pass', id: item.id, bot: item.to, at: item.at, pass: item }))].sort(byStart)
 }
-/** 같은 분에 같은 봇이 보낸 것은 한 줄에 모은다. 선 하나가 받는 봇마다 갈라져, 줄 수가 일의 수만큼 늘지 않는다. */
+/** 같은 분에 같은 봇이 보낸 것은 한 줄에 모은다. 내가 한 말은 하나에 한 줄이다. 선 하나가 받는 봇마다 갈라져, 줄 수가 일의 수만큼 늘지 않는다. */
 const rowsOf = (events) => events.reduce((rows, event) => {
-  const key = `${event.type} ${Math.floor(event.at / MINUTE)} ${event.pass?.from ?? ''}`, found = rows.find((row) => row.key === key)
+  const key = event.type === 'told' ? event.id : `${event.type} ${Math.floor(event.at / MINUTE)} ${event.pass?.from ?? ''}`, found = rows.find((row) => row.key === key)
   return found ? rows.map((row) => (row === found ? { ...row, events: [...row.events, event] } : row)) : [...rows, { key, id: event.id, type: event.type, at: event.at, events: [event] }]
 }, [])
 

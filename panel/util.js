@@ -33,6 +33,7 @@ const ICONS = {
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   check: '<path d="M3.5 8.4 6.6 11.5 12.5 4.8"/>',
   trash: '<path d="M3 4.5h10M6.5 4.5v-1h3v1M4.5 4.5l.5 8h6l.5-8"/>',
+  person: '<circle cx="8" cy="5.6" r="2.6"/><path d="M3.2 13.4c.5-2.7 2.4-4.1 4.8-4.1s4.3 1.4 4.8 4.1"/>',
   chevron: '<path d="M4 6l4 4 4-4"/>',
   alert: '<circle cx="8" cy="8" r="5.75"/><path d="M8 5.2v3.3M8 10.8h.01"/>'
 }

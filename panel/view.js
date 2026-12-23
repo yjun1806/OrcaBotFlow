@@ -1,6 +1,6 @@
 import { agentIcon } from './agents.js'
 import { blocked, moving } from './layout.js'
-import { avatar, hostIcon, hostName, nameOf, whereOf } from './bots.js'
+import { avatar, hostIcon, hostName, nameOf, tone, whereOf } from './bots.js'
 import { clock, duration, elapsed, esc, icon } from './util.js'
 import { t } from './words.js'
 
@@ -42,27 +42,34 @@ const status = (work, now) => `<b class="state" title="${wordsOf(work.doing)[1]}
 const heading = (work, bot, now) => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${status(work, now)}</span>`
 
 const passed = (pass) => `<p class="route">${who(pass.from)}<i>→</i>${who(pass.to)}<i>${kindOf(pass)}</i></p><p><b>${esc(pass.title)}</b></p><p class="text">${esc(pass.body)}</p>`
+/** 내가 봇에게 한 말. 말풍선의 꼬리가 그 말을 받은 봇의 줄을 가리킨다. 누르면 전문이 나온다. */
+const toldRow = ({ id, bot, text }, time, layout, state) => `<article class="told fade" data-key="told-${esc(id)}" style="--to:${layout.lane(bot).x}px"><time>${time}</time><button data-open="${esc(id)}" aria-expanded="${state.open === id}" title="${esc(`${t.told(nameOf(bot))}: ${text}`)}">${icon('person')}<span class="subject">${esc(text)}</span></button></article>`
+/** 앞줄과 같은 시각은 비운다. 언제 한 말인지 모르면 시각 없이 순서만 지킨다. */
+const timesOf = (rows) => rows.reduce(({ times, last }, { at, type, events }) => {
+  const time = type === 'told' && !events[0].exact ? '' : clock(at)
+  return { times: [...times, time === last ? '' : time], last: time || last }
+}, { times: [], last: '' }).times
 /** 지난 일 한 줄. 언제 누구에게서 갈라졌는지만 그림으로 보이고, 내용은 누르거나 손을 대면 나온다. 같은 분에 같은 봇이 보낸 것은 한 줄에 모인다. */
-const eventRow = ({ type, id, at, events }, before, state) => {
+const eventRow = ({ type, id, at, events }, time, state) => {
   const start = type === 'start', open = events.some((event) => (start ? state.job : state.open) === event.id), passes = events.flatMap((event) => (event.pass ? [event.pass] : []))
   const label = events.map(({ bot, pass }) => (start ? (pass ? t.startedBy(nameOf(pass.from), nameOf(bot)) : t.started(nameOf(bot))) : `${nameOf(pass.from)} → ${nameOf(bot)}: ${pass.title}`)).join(', ')
   const dots = start ? new Set(events.map((event) => event.bot)).size : 0, gives = new Set(events.filter((event) => event.pass).map((event) => event.bot)).size
-  return `<article class="event fade" data-key="${type}-${esc(id)}" data-row="${esc(id)}" data-dots="${dots}" data-gives="${gives}" ${passes.length ? `data-pass="${esc(passes.map((pass) => pass.id).join(' '))}"` : ''}><button ${start ? 'data-job' : 'data-open'}="${esc(id)}" aria-expanded="${open}" aria-label="${esc(`${clock(at)} ${label}`)}" title="${esc(label)}"><time>${before && clock(before.at) === clock(at) ? '' : clock(at)}</time></button>
+  return `<article class="event fade" data-key="${type}-${esc(id)}" data-row="${esc(id)}" data-dots="${dots}" data-gives="${gives}" ${passes.length ? `data-pass="${esc(passes.map((pass) => pass.id).join(' '))}"` : ''}><button ${start ? 'data-job' : 'data-open'}="${esc(id)}" aria-expanded="${open}" aria-label="${esc(`${clock(at)} ${label}`)}" title="${esc(label)}"><time>${time}</time></button>
     ${!start && open ? `<div class="passed fade" data-key="passed">${passes.map(passed).join('')}</div>` : ''}</article>`
 }
 
 /** 제목이 이미 받은 말이거나 예약의 지시문이면 접힌 줄에 되풀이하지 않는다. */
 const newAsk = ({ asked, title }) => asked && asked.kind !== 'schedule' && !asked.text.startsWith(title.replace(/…$/, ''))
 /** 지금 하는 일. 봇마다 카드 하나에 모인다. 위에서 갈라진 줄이 이 제목 앞까지 이어진다. */
-/** 그래프에 시작점이 있는 작업은 시작한 때를 되풀이하지 않는다. 대화는 예약인지 직접 시킨 일인지가 여기에만 나온다. */
+/** 그래프에 시작점이나 내 말이 나온 작업은 언제 누가 시켰는지를 되풀이하지 않는다. */
 const jobNow = (work, bot, state, now, drawn) => {
-  const open = state.job === work.id, last = work.got.at(-1), when = work.asked || !drawn ? origin(work) : ''
+  const open = state.job === work.id, last = work.got.at(-1), when = drawn ? '' : origin(work), mine = work.asked?.kind === 'direct'
   const words = saying(work), said = words ? { key: words.text, text: words.text } : last ? { key: last.id, text: `${kindOf(last)}: ${last.title}` } : newAsk(work) ? { key: work.asked.text, text: work.asked.text } : null
   return `<article class="job fade ${open ? 'open' : ''}" data-key="job-${esc(work.id)}" data-tip="${esc(work.id)}" ${work.by ? `data-pass="${esc(work.by.id)}"` : ''}><i class="dot" aria-hidden="true"><i></i></i>
-    <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, '', now)}${open ? doingNow(work, now) : when || said ? `<span class="act" data-key="act">${when ? `<time>${when}</time>` : ''}${said ? `<span class="said" data-key="said-${esc(said.key)}">${esc(said.text)}</span>` : ''}</span>` : ''}</button>
+    <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, '', now)}${open ? doingNow(work, now) : when || said ? `<span class="act" data-key="act">${when ? `<time ${mine ? 'class="by-me"' : ''}>${mine ? icon('person') : ''}${when}</time>` : ''}${said ? `<span class="said" data-key="said-${esc(said.key)}">${esc(said.text)}</span>` : ''}</span>` : ''}</button>
     ${open ? story(work, bot, state) : ''}</article>`
 }
-const botNow = (lane, state, now, drawn) => `<section class="bot fade" data-key="bot-${esc(lane.id)}" data-lane="${esc(lane.id)}"><h3>${avatar(lane.id)}<span>${esc(nameOf(lane.id))}</span>${whereOf(lane.id) == null ? '' : hostIcon(whereOf(lane.id))}<button class="icon-button talk" ${talkTo(state, lane.id)} aria-label="${esc(t.openChat(nameOf(lane.id)))}" title="${esc(t.openChat(nameOf(lane.id)))}">${icon('chat')}</button></h3>${lane.jobs.map((work) => jobNow(work, lane.id, state, now, drawn(work))).join('')}</section>`
+const botNow = (lane, state, now, drawn, color) => `<section class="bot fade" data-key="bot-${esc(lane.id)}" data-lane="${esc(lane.id)}" style="--tone:${color}"><h3>${avatar(lane.id)}<span>${esc(nameOf(lane.id))}</span>${whereOf(lane.id) == null ? '' : hostIcon(whereOf(lane.id))}<button class="icon-button talk" ${talkTo(state, lane.id)} aria-label="${esc(t.openChat(nameOf(lane.id)))}" title="${esc(t.openChat(nameOf(lane.id)))}">${icon('chat')}</button></h3>${lane.jobs.map((work) => jobNow(work, lane.id, state, now, drawn(work))).join('')}</section>`
 
 const stillRow = ({ bot, work }, state, now) => {
   const open = state.job === work.id
@@ -84,6 +91,7 @@ const DAY = 86_400_000
 const timeline = (group, layout, state, now) => {
   // 줄이 서로 엇갈리지 않도록 오른쪽 줄의 봇부터 놓는다.
   const { rows, lanes, alone, named } = layout, busy = lanes.filter((lane) => lane.jobs.length).reverse(), free = group.bots.filter((bot) => !bot.work.length)
+  const times = timesOf(rows), heard = (bot, { asked }) => asked?.kind === 'direct' && rows.some(({ type, events }) => type === 'told' && events[0].bot === bot && events[0].text === asked.text)
   // 자기 일은 없어도 맡긴 일이 진행 중인 봇은 쉬는 봇과 나눠 보여 준다.
   const given = (id) => group.bots.flatMap((bot) => bot.work).filter((work) => moving(work) && work.by?.from === id).length
   const soon = (bot) => bot.next && bot.next.at > now && bot.next.at - now < DAY
@@ -93,9 +101,10 @@ const timeline = (group, layout, state, now) => {
   const faces = [...new Set(waiting.map(({ bot }) => bot))], open = state.waiting.includes(group.id), last = (bot) => `${nameOf(bot.id)}${whereOf(bot.id) == null ? '' : `, ${hostName(whereOf(bot.id))}`}${bot.seen ? `, ${t.lastSeen(duration(now - bot.seen))}` : ''}${bot.next ? `, ${t.nextPlan(bot.next.title)}` : ''}`
   return `${lanes.length ? `<div class="heads named-${named}" data-key="heads">${lanes.map((lane) => `<span data-key="head-${esc(lane.id)}" style="left:${lane.x}px;width:${layout.col}px" title="${esc(nameOf(lane.id))}"${named ? '' : ` role="img" aria-label="${esc(nameOf(lane.id))}"`}>${avatar(lane.id, { size: layout.col < 22 ? 'tiny' : '' })}${named ? `<b>${esc(nameOf(lane.id))}</b>` : ''}</span>`).join('')}</div>` : ''}
     <svg class="under" aria-hidden="true" data-key="under" data-keep></svg><div class="flows" aria-hidden="true" data-key="flows" data-keep></div><svg class="wires" aria-hidden="true" data-key="wires" data-keep></svg>
-    ${rows.map((row, i) => eventRow(row, rows[i - 1], state)).join('')}
+    ${rows.map((row, i) => (row.type === 'told' ? toldRow(row.events[0], times[i], layout, state) : eventRow(row, times[i], state))).join('')}
     ${lanes.length ? `<p class="now-line" data-key="now-line" style="margin-bottom:${layout.turn}px"><b>${t.now}</b></p>` : ''}
-    ${[...busy, ...alone].map((lane) => botNow(lane, state, now, (work) => layout.rowOf.has(work.id))).join('')}
+    ${busy.map((lane) => botNow(lane, state, now, (work) => heard(lane.id, work) || (!work.asked && layout.rowOf.has(work.id)), tone(lane.id))).join('')}
+    ${alone.map((lane) => botNow(lane, state, now, () => false, 'var(--pass)')).join('')}
     ${stuck.length || waiting.length || free.length ? `<footer data-key="still">${stuck.map((item) => stillRow(item, state, now)).join('')}
     ${waiting.length ? `<button class="fold" data-key="fold" data-waiting="${esc(group.id)}" aria-expanded="${open}"><span class="label">${t.waiting(waiting.length)}</span><span class="faces">${faces.map((id) => avatar(id, { size: 'tiny', named: true })).join('')}${icon('chevron', 'chev')}</span></button>${open ? `<div class="rows fade" data-key="waiting">${waiting.map((item) => stillRow(item, state, now)).join('')}</div>` : ''}` : ''}
     ${idle.length ? `<p class="idle" data-key="idle"><span class="label">${t.idle}</span><span class="faces">${idle.map((bot) => `<button class="face" data-key="idle-${esc(bot.id)}" ${talkTo(state, bot.id)} aria-label="${esc(t.openChat(nameOf(bot.id)))}" title="${esc(last(bot))}">${avatar(bot.id, { size: 'tiny' })}${note(bot) ? `<span>${esc(nameOf(bot.id))}, ${note(bot)}</span>` : ''}</button>`).join('')}</span></p>` : ''}</footer>` : ''}`

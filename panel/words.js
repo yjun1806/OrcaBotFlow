@@ -1,7 +1,7 @@
 // 화면의 말. Orca의 언어가 한국어면 한국어로, 아니면 영어로 나온다.
 const KO = {
   lang: 'ko', link: '(링크)', someBot: '이름 모를 봇', here: '이 컴퓨터', local: { darwin: '로컬 Mac', win32: '로컬 Windows', linux: '로컬 Linux' },
-  untitled: '제목 없음', homeChat: '홈 대화', list: (items) => items.join(', '),
+  told: (bot) => `나 → ${bot}`, untitled: '제목 없음', homeChat: '홈 대화', list: (items) => items.join(', '),
   underMinute: '1분 미만', minutes: (m) => `${m}분`, hours: (h, m) => (m ? `${h}시간 ${m}분` : `${h}시간`), days: (d, h) => (h ? `${d}일 ${h}시간` : `${d}일`), seconds: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초`,
   // 짧은 이름은 접힌 줄에, 긴 이름은 펼친 줄과 도움말에 쓴다.
   doing: {
@@ -9,7 +9,7 @@ const KO = {
     think: ['생각', '생각하는 중'], background: ['결과 대기', '뒤에서 돌린 명령을 기다리는 중'], wait: ['대기', '다음 지시를 기다리는 중'], blocked: ['막힘', '막혀 있음'], unknown: ['상태 모름', '상태를 읽지 못함']
   },
   kinds: { question: '질문', handoff: '맥락', trouble: '문제', done: '완료', answer: '답', news: '소식' },
-  asked: { schedule: '예약', direct: '직접 시킴', report: '맡긴 작업의 보고', message: '메시지' }, reported: '보고 받음',
+  asked: { schedule: '예약', direct: '내가 시킴', report: '맡긴 작업의 보고', message: '메시지' }, reported: '보고 받음',
   given: '시킴', noBody: '본문이 없습니다.', note: '진행 메모', since: (time) => `${time}부터`, running: (time) => `시작한 지 ${time}`,
   started: (bot) => `${bot} 작업 시작`, startedBy: (from, bot) => `${from} → ${bot}, 작업 시작`,
   now: '지금', waiting: (n) => `기다리는 작업 ${n}건`, gave: (n) => `맡긴 일 ${n}건`, idle: '쉬는 봇',
@@ -18,7 +18,7 @@ const KO = {
   notOpened: (bot) => `${bot}의 대화를 열지 못했습니다.`,
   groupNow: (bots, run) => `봇 ${bots}개, 작업 ${run}건`, allIdle: '모두 쉬는 중', needs: (n) => `내 답 필요 ${n}건`,
   choose: '볼 봇 고르기', chooseHint: '보고 싶은 봇을 누르세요. 그룹마다 타임라인이 하나씩 생깁니다.', failed: '봇 상태를 읽지 못했습니다', loading: '봇 상태를 읽는 중', working: (n) => `봇 ${n}개가 작업 중`, quiet: '작업 중인 봇이 없습니다',
-  runCount: (n) => `${n}건 실행 중`, stillCount: (n) => `${n}건 기다리는 중`, pausedAt: (time) => `${time}에 멈춤`, staleAt: (time) => `${time} 뒤로 갱신 안 됨`, live: '실시간',
+  pausedAt: (time) => `${time}에 멈춤`, staleAt: (time) => `${time} 뒤로 갱신 안 됨`,
   listFailed: '봇 목록을 읽지 못했습니다', checkOrca: 'Orca가 켜져 있는지 확인하세요.',
   offline: (names) => `${names}에 연결하지 못했습니다.`, partial: (names) => `${names}의 목록을 읽지 못했습니다.`, others: '나머지 봇만 표시합니다.', truncated: '실행 중인 세션이 많아 일부만 받았습니다.',
   resume: '다시 시작', pause: '일시정지', done: '완료', retry: '다시 읽기',
@@ -27,7 +27,7 @@ const KO = {
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const EN = {
   lang: 'en', link: '(link)', someBot: 'Unknown bot', here: 'This computer', local: { darwin: 'Local Mac', win32: 'Local Windows', linux: 'Local Linux' },
-  untitled: 'Untitled', homeChat: 'Home chat', list: (items) => items.join(', '),
+  told: (bot) => `You → ${bot}`, untitled: 'Untitled', homeChat: 'Home chat', list: (items) => items.join(', '),
   underMinute: 'under 1m', minutes: (m) => `${m}m`, hours: (h, m) => (m ? `${h}h ${m}m` : `${h}h`), days: (d, h) => (h ? `${d}d ${h}h` : `${d}d`), seconds: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s`,
   doing: {
     command: ['Running', 'Running a command'], edit: ['Editing', 'Editing files'], read: ['Reading', 'Reading files'], delegate: ['Subtask', 'Waiting on a delegated subtask'], web: ['Searching', 'Searching the web'], tool: ['Tool', 'Using a tool'],
@@ -43,7 +43,7 @@ const EN = {
   notOpened: (bot) => `Could not open ${bot}’s chat.`,
   groupNow: (bots, run) => `${count(bots, 'bot')}, ${count(run, 'job')}`, allIdle: 'All idle', needs: (n) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
   choose: 'Choose bots', chooseHint: 'Pick the bots to watch. Each group gets its own timeline.', failed: 'Could not read your bots', loading: 'Reading your bots', working: (n) => `${count(n, 'bot')} working`, quiet: 'No bots working',
-  runCount: (n) => `${n} running`, stillCount: (n) => `${n} waiting`, pausedAt: (time) => `Paused at ${time}`, staleAt: (time) => `Not updated since ${time}`, live: 'Live',
+  pausedAt: (time) => `Paused at ${time}`, staleAt: (time) => `Not updated since ${time}`,
   listFailed: 'Could not read the bot list', checkOrca: 'Check that Orca is running.',
   offline: (names) => `Could not reach ${names}.`, partial: (names) => `Could not read the lists of ${names}.`, others: 'Showing the other bots.', truncated: 'Many sessions are running, so only some are shown.',
   resume: 'Resume', pause: 'Pause', done: 'Done', retry: 'Try again',

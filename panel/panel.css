@@ -1,14 +1,14 @@
-/* 바탕과 글자색은 Orca 테마를 쓴다. 이 파일이 정하는 색은 실행 중(주황)과 봇마다 하나씩인 선 색이다.
-   봇 색은 색각 이상과 두 테마에서 모든 쌍이 구분되는지 계산해 골랐다. 주황은 실행 중과 내 답 필요에만 쓴다. */
+/* 바탕과 글자색은 Orca 테마를 쓴다. 색의 뜻은 하나씩이다. 검정은 나, 주황은 내 차례(내 답 필요, 막힘), 봇 색은 지금 이어지는 일, 회색은 봇끼리 넘긴 것.
+   봇 색은 색각 이상과 두 테마에서 모든 쌍이 구분되는지 계산해 골랐다. */
 :root {
   color-scheme: light;
   --bg: var(--orca-background, #fff); --ink: var(--orca-foreground, #0a0a0a); --muted: var(--orca-muted-foreground, #696969);
   --line: var(--orca-border, #e5e5e5); --fill: var(--orca-muted, #f5f5f5);
-  --card: color-mix(in srgb, var(--ink) 3.5%, var(--bg)); --band: color-mix(in srgb, var(--ink) 9%, var(--bg));
+  --card: color-mix(in srgb, var(--ink) 3.5%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 7%, var(--bg)); --pass: color-mix(in srgb, var(--ink) 58%, var(--bg));
   --hover: color-mix(in srgb, var(--ink) 6%, transparent); --press: color-mix(in srgb, var(--ink) 11%, transparent);
   --wire: color-mix(in srgb, var(--ink) 22%, var(--bg)); --focus: color-mix(in srgb, var(--ink) 60%, var(--bg));
-  --run: #ee7d1a; --run-ink: #a34700; --ask: color-mix(in srgb, var(--run) 9%, var(--bg));
-  --tone-1: #0049b3; --tone-2: #089ac3; --tone-3: #900b69; --tone-4: #416407; --tone-5: #9a4cf6; --tone-other: #7d7d7d;
+  --turn: #ee7d1a; --turn-ink: #a34700; --ask: color-mix(in srgb, var(--turn) 9%, var(--bg)); --mine: var(--ink);
+  --tone-1: #336aad; --tone-2: #1da786; --tone-3: #9b4872; --tone-4: #55751d; --tone-5: #977fd0; --tone-other: #7d7d7d;
 
   /* 규격. 크기 값은 여기 있는 것만 쓴다. */
   --f1: 12px; --f2: 13px; --f3: 15px; --f4: 18px; /* 글자: 곁말(시각·상태·하는 말), 본문(작업 제목), 이름(봇·그룹), 머리글 */
@@ -28,9 +28,9 @@
   --fade: height var(--t2) var(--ease), opacity var(--t2) var(--ease), margin-block var(--t2) var(--ease), padding-block var(--t2) var(--ease);
   interpolate-size: allow-keywords;               /* 높이가 0에서 내용만큼으로 이어서 변하게 한다 */
 }
-:root.dark { color-scheme: dark; --card: color-mix(in srgb, var(--ink) 7%, var(--bg)); --run: #ff9640; --run-ink: #ffae6b;
+:root.dark { color-scheme: dark; --card: color-mix(in srgb, var(--ink) 7%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 10%, var(--bg)); --turn: #ff9640; --turn-ink: #ffae6b; --mine: color-mix(in srgb, var(--ink) 88%, var(--bg));
   --hover: color-mix(in srgb, var(--ink) 8%, transparent); --press: color-mix(in srgb, var(--ink) 14%, transparent);
-  --tone-1: #0c7dc3; --tone-2: #1eb39e; --tone-3: #d6199d; --tone-4: #448502; --tone-5: #a580fd; --tone-other: #8f8f8f; }
+  --tone-1: #2879b6; --tone-2: #1ab097; --tone-3: #a8537c; --tone-4: #608129; --tone-5: #998ade; --tone-other: #8f8f8f; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -53,17 +53,18 @@ button { padding: 0; border: 0; background: none; font: inherit; color: inherit;
 /* 여는 중: 누른 자리만 흐려져 숨 쉬듯 깜빡인다. 움직임을 줄인 화면에서는 흐린 채로 있다. */
 button[aria-busy=true] { opacity: .5; cursor: progress; animation: busy .7s ease-in-out infinite alternate; }
 
-/* 머리 */
-header { display: flex; align-items: flex-start; margin-right: calc(var(--s2) * -1); }
-header > div { flex: 1; min-width: 0; margin-right: var(--s2); }
-.editing header { position: sticky; top: 0; z-index: 3; margin-top: calc(var(--s3) * -1); padding: var(--s3) 0 var(--s2); background: var(--bg); }
-h1 { font-size: var(--f4); line-height: var(--l3); font-weight: var(--w3); letter-spacing: -.01em; }
-.sub { min-height: var(--l1); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
-/* 실시간 점. 늘 움직이는 것은 꾸밈 요소(::before, ::after)가 아니라 진짜 요소에 건다. 꾸밈 요소의 움직임은 1초에 10번쯤 스타일을 다시 계산하게 한다. */
-#live { display: inline-block; width: var(--s2); height: var(--s2); margin-right: var(--s1); border-radius: 50%; background: var(--muted); animation: breathe 1.6s ease-in-out infinite; }
-#live.busy { background: var(--run); }
+/* 머리는 지금 상태를 적은 조용한 한 줄이다. 화면에서 가장 큰 글자는 그룹 이름이다. 봇을 고르는 동안에만 제목과 설명이 두 줄로 나온다. */
+header { display: flex; align-items: center; margin-right: calc(var(--s2) * -1); }
+header > div { flex: 1; display: flex; align-items: baseline; gap: var(--s2); min-width: 0; margin-right: var(--s2); line-height: var(--l2); }
+h1 { font-weight: var(--w2); color: var(--muted); }
+#subline { color: var(--turn-ink); font-weight: var(--w3); }
+.paused #subline { color: var(--muted); font-weight: var(--w1); }
+.editing header { position: sticky; top: 0; z-index: 3; align-items: flex-start; margin-top: calc(var(--s3) * -1); padding: var(--s3) 0 var(--s2); background: var(--bg); }
+.editing header > div { display: block; }
+.editing h1 { font-size: var(--f4); line-height: var(--l3); font-weight: var(--w3); letter-spacing: -.01em; color: inherit; }
+.editing #subline { color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); }
 .icon-button { display: grid; place-items: center; flex: none; width: var(--h3); height: var(--h3); color: var(--muted); }
-header .icon-button { margin-top: calc(var(--s1) * -1); }
+header .icon-button { margin-block: calc(var(--s1) * -1); }
 .icon-button:hover { background: var(--hover); color: var(--ink); }
 .icon-button:active { background: var(--press); }
 /* 알림: 높이가 이어서 열리고 닫힌다. 닫히는 동안에는 적혀 있던 말이 그대로 있다. */
@@ -85,7 +86,7 @@ header .icon-button { margin-top: calc(var(--s1) * -1); }
 /* 사람의 답을 기다리는 일: 그룹의 맨 위에 하나뿐인 주황 상자. 한 줄이 버튼 하나다. */
 .asks { margin: var(--s1) 0 var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r3); background: var(--ask); }
 /* 줄 사이는 줄마다 위쪽 여백으로 둔다. 앞뒤 줄이 사라지는 동안에도 남은 줄의 자리가 튀지 않는다. */
-.asks > h3 { margin-bottom: calc(var(--s1) * -1); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w3); color: var(--run-ink); }
+.asks > h3 { margin-bottom: calc(var(--s1) * -1); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w3); color: var(--turn-ink); }
 .ask { display: block; width: 100%; margin-top: var(--s2); }
 .ask .name { min-height: var(--l2); }
 .ask .act { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 0 calc(var(--i2) + var(--s2)) 0 calc(var(--a1) + var(--s1)); }
@@ -100,7 +101,7 @@ header .icon-button { margin-top: calc(var(--s1) * -1); }
 .more[aria-expanded=true] .chev { transform: rotate(180deg); }
 
 /* 흐름: 시간은 위에서 아래로 간다. 왼쪽부터 시각, 봇마다 한 구역, 글 */
-#flow { margin-top: var(--s2); }
+#flow { margin-top: var(--s1); }
 /* 봇 고르기와 타임라인을 오갈 때 새 화면이 떠오른다. 첫 화면은 바로 나온다. */
 .settled :is(#flow, #settings) { transition: opacity var(--t2) var(--ease); }
 @starting-style { .settled :is(#flow, #settings) { opacity: 0; } }
@@ -108,17 +109,17 @@ header .icon-button { margin-top: calc(var(--s1) * -1); }
 /* 선은 세 겹이다. 아래부터 옅은 바탕 줄, 흐르는 줄무늬, 화살표와 시작점. */
 .timeline > :is(.under, .flows, .wires) { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; pointer-events: none; }
 .timeline > svg { overflow: visible; }
-/* 그룹은 화면 끝까지 닿는 제목 띠로 나눈다. 그룹 안에서는 선 없이 간격으로만 나눈다. */
-.group + .group { margin-top: var(--s2); }
-h2 { margin: 0 calc(var(--s3) * -1) var(--s1); background: var(--band); }
-h2 > button { display: flex; align-items: baseline; gap: var(--s2); width: 100%; padding: calc((var(--h3) - var(--l2)) / 2) var(--s3); border-radius: 0; }
-h2 > button:hover { background: var(--hover); }
-h2 > button:active { background: var(--press); }
-h2 > button:focus-visible { outline-offset: calc(var(--s0) * -1); }
+/* 그룹은 화면 끝까지 닿는 빈 띠로 끊고 이름을 크게 쓴다. 그룹 안에서는 선 없이 간격으로만 나눈다. */
+.group + .group { margin-top: var(--s4); }
+.group + .group::before { content: ''; display: block; height: var(--s2); margin: 0 calc(var(--s3) * -1) var(--s2); background: var(--gap); }
+h2 { margin-bottom: var(--s1); }
+h2 > button { display: flex; align-items: baseline; gap: var(--s2); width: 100%; padding: calc((var(--h3) - var(--l3)) / 2) 0; border-radius: var(--r1); }
+h2 > button:hover { background: var(--hover); box-shadow: calc(var(--s1) * -1) 0 0 var(--hover), var(--s1) 0 0 var(--hover); }
+h2 > button:active { background: var(--press); box-shadow: calc(var(--s1) * -1) 0 0 var(--press), var(--s1) 0 0 var(--press); }
 h2 .chev, .fold .chev { margin-left: auto; align-self: center; }
-.group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f3); line-height: var(--l2); font-weight: var(--w3); }
-.group-now { flex: none; color: color-mix(in srgb, var(--ink) 72%, var(--band)); font-size: var(--f1); line-height: var(--l1); }
-.group-now b { margin-left: var(--s2); color: var(--run-ink); }
+.group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f4); line-height: var(--l3); font-weight: var(--w3); letter-spacing: -.01em; }
+.group-now { flex: none; color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.group-now b { margin-left: var(--s2); color: var(--turn-ink); }
 /* 그래프의 머리: 얼굴만 놓이거나, 모든 이름이 한 줄에 들어가면 얼굴 아래에 이름이 놓인다. 높이는 위 여백, 얼굴, 이름 줄, 아래 여백의 합이다. */
 .heads { --names: 0px; position: sticky; top: 0; z-index: 2; height: calc(var(--s1) + var(--a2) + var(--names) + var(--s1)); margin: 0 calc(var(--s3) * -1); background: linear-gradient(var(--bg) 82%, transparent); }
 .heads.named-1 { --names: calc(var(--s0) + var(--l0)); }
@@ -139,7 +140,7 @@ h2 .chev, .fold .chev { margin-left: auto; align-self: center; }
 .wires .give path { stroke-width: 1.5; }
 .wires .give .gap { stroke: var(--bg); stroke-width: 6; stroke-linecap: butt; }
 .wires .give :is(.tip, circle) { fill: var(--tone); stroke: none; }
-.wires .give.pass { opacity: .45; }
+.wires .give.pass { opacity: .55; }
 .wires .starts circle { fill: var(--bg); stroke: var(--tone); stroke-width: 2; }
 .wires .route { stroke-width: 3; }
 :is(.under .base, .under .stubs, .flows, .wires .gives, .wires .starts) { transition: opacity var(--t1) var(--ease); }
@@ -162,6 +163,18 @@ time { color: var(--muted); font-size: var(--f1); }
 .passed .text { white-space: pre-wrap; margin-top: var(--s1); }
 .route { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); margin-bottom: var(--s1); }
 .route i { color: var(--muted); }
+
+/* 내가 봇에게 한 말: 검은 말풍선. 꼬리가 그 말을 받은 봇의 줄(--to)에 닿고, 폭은 글만큼이되 꼬리가 들어갈 만큼은 된다. */
+.told { position: relative; display: flex; padding-bottom: var(--s1); }
+.told > time { flex: none; width: var(--axis); line-height: var(--h1); }
+.told > button { position: relative; display: flex; align-items: flex-start; gap: var(--s1); min-width: min(100% - var(--axis), var(--to) - var(--axis) + var(--s4)); padding: calc((var(--h1) - var(--l1)) / 2) var(--s2); background: var(--mine); color: var(--bg); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w2); }
+.told > button:hover { background: color-mix(in srgb, var(--mine) 86%, var(--bg)); }
+.told > button::after { content: ''; position: absolute; bottom: calc(var(--s1) * -1); left: calc(var(--to) - var(--axis) - var(--s1)); width: var(--s2); height: var(--s2); border-radius: 0 0 var(--s0) 0; background: inherit; transform: rotate(45deg); }
+.told .icon { width: var(--i1); height: var(--l1); }
+.told .subject { flex: 1; }
+/* 그래프에 줄이 없는 봇은 카드에 「내가 시킴」이라고 적는다. */
+.act > .by-me { display: inline-flex; align-items: center; color: var(--ink); font-weight: var(--w2); }
+.by-me .icon { width: var(--i1); height: var(--i1); margin-right: var(--s0); }
 
 /* 지금 선 아래: 실행 중인 봇마다 카드 하나. 얼굴과 작업 점은 글 왼쪽의 한 줄에 놓인다.
    카드 위 여백과 머리·제목 줄의 높이는 wires.js의 HEAD_Y, JOB_Y와 맞물린다. */
@@ -191,8 +204,8 @@ time { color: var(--muted); font-size: var(--f1); }
 .state { font-size: var(--f1); font-weight: var(--w2); white-space: nowrap; }
 .ready .job .act .said { animation: arrive 1.4s ease-out; }
 /* 실행 중 점: 제목 줄의 가운데, 봇 얼굴과 같은 세로줄에 놓인다. 퍼지는 고리는 크기와 투명도만 바꿔 합성만으로 움직인다. */
-.dot { position: absolute; left: calc((var(--a2) / 2 + var(--s1)) * -1); top: calc(var(--l2) / 2); width: var(--d1); height: var(--d1); margin: calc(var(--d1) / -2) 0 0 calc(var(--d1) / -2); border-radius: 50%; background: var(--run); box-shadow: 0 0 0 var(--s0) var(--card); }
-.dot > i { position: absolute; inset: -1px; border-radius: 50%; background: var(--run); animation: halo 2.4s ease-out infinite; }
+.dot { position: absolute; left: calc((var(--a2) / 2 + var(--s1)) * -1); top: calc(var(--l2) / 2); width: var(--d1); height: var(--d1); margin: calc(var(--d1) / -2) 0 0 calc(var(--d1) / -2); border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 var(--s0) var(--card); }
+.dot > i { position: absolute; inset: -1px; border-radius: 50%; background: var(--tone); animation: halo 2.4s ease-out infinite; }
 
 /* 펼친 작업: 지금 하는 말, 그 아래 지나온 일. 선 없이 간격으로 나눈다. 시각 칸은 글꼴이 바뀌어도 맞도록 글자 폭으로 잡는다. */
 .act.full { display: block; color: inherit; }
@@ -210,8 +223,8 @@ ol .who { vertical-align: bottom; color: var(--ink); }
 .chip:hover { background: var(--press); }
 .chip .icon { width: var(--i1); height: var(--i1); }
 
-.now-line { display: flex; align-items: center; gap: var(--s2); height: var(--l2); margin: 0; color: var(--run-ink); font-size: var(--f1); }
-.now-line::after { content: ''; flex: 1; height: 1px; background: var(--run); }
+.now-line { display: flex; align-items: center; gap: var(--s2); height: var(--l2); margin: 0; font-size: var(--f1); }
+.now-line::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--ink) 30%, var(--bg)); }
 
 /* 움직이지 않는 것: 왼쪽 칸은 무엇인지, 오른쪽 칸은 누구인지. 줄마다 칸이 맞는다. */
 footer { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--s3); margin-top: var(--s1); }
@@ -227,7 +240,7 @@ footer > * { grid-column: 1 / -1; }
 .rest > button { display: flex; align-items: center; gap: var(--s2); width: 100%; }
 .rest .name { flex: 1; min-width: 0; min-height: var(--h1); font-size: var(--f1); font-weight: var(--w1); color: var(--muted); }
 .rest .state { color: var(--muted); font-weight: var(--w1); }
-.rest.blocked :is(.name, .state) { color: var(--run-ink); font-weight: var(--w2); }
+.rest.blocked :is(.name, .state) { color: var(--turn-ink); font-weight: var(--w2); }
 
 #loading { display: grid; gap: var(--s4); padding: var(--s6) 0; }
 #loading i { height: var(--h3); border-radius: var(--r2); background: var(--fill); animation: breathe 1.4s ease-in-out infinite; }
@@ -237,7 +250,7 @@ footer > * { grid-column: 1 / -1; }
 @keyframes breathe { 50% { opacity: .35; } }
 @keyframes busy { from { opacity: .8; } to { opacity: .35; } }
 @keyframes halo { from { transform: scale(1); opacity: .55; } to { transform: scale(2.6); opacity: 0; } }
-@keyframes arrive { from { color: var(--run-ink); background: color-mix(in srgb, var(--run) 16%, transparent); } }
+@keyframes arrive { from { color: var(--ink); background: var(--press); } }
 @keyframes clip { from, to { overflow-y: clip; } }
 
 /* 나타나고 사라지는 것(.fade): 높이와 투명도가 이어서 변하고, 그동안에만 넘치는 글을 자른다.

@@ -33,11 +33,9 @@ const headline = ({ data, error, editing }) => {
 const subline = ({ data, error, paused, editing }) => {
   if (editing) return t.chooseHint
   if (!data) return ''
-  const { run, still, needs } = summary(data.groups)
+  const { needs } = summary(data.groups)
   // 그룹이 하나면 내 답을 기다리는 일이 바로 아래에 나온다. 여러 그룹이면 화면 밖에 있을 수 있어 여기서 모두 합쳐 알린다.
-  const counts = t.list([data.groups.length > 1 && needs && t.needs(needs), run && t.runCount(run), still && t.stillCount(still)].filter(Boolean))
-  const fresh = paused ? t.pausedAt(clock(data.at)) : error ? t.staleAt(clock(data.at)) : t.live
-  return counts ? `${fresh} · ${counts}` : fresh // 갱신 상태와 건수는 다른 종류라 가운뎃점으로 나눈다
+  return paused ? t.pausedAt(clock(data.at)) : error ? t.staleAt(clock(data.at)) : data.groups.length > 1 && needs ? t.needs(needs) : '' // 갱신이 멈춘 동안의 건수는 지금 것이 아니라서 적지 않는다
 }
 /** 읽지 못한 까닭. 아직 아무것도 못 읽었으면 머리글이 이미 말했으므로 할 일만 적는다. */
 const trouble = ({ data, error, editing }) => (!error ? '' : !data && !editing ? t.checkOrca : `${error === 'list' ? t.listFailed : t.failed}. ${t.checkOrca}`)
@@ -87,7 +85,7 @@ const follow = () => {
 // 작업을 펼치면 제목과 상태 글의 줄 수가 한 번에 바뀐다. 그 글줄의 높이를 앞뒤로 재서 이어 준다. 시간과 곡선은 panel.css의 것을 쓴다.
 // 늘 때는 높이를 키우며 넘치는 글을 자르고, 줄 때는 아래 여백을 줄인다. 버튼은 남는 높이의 가운데에 글을 놓아, 높이를 줄이면 글이 내려갔다 올라온다.
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-const heights = () => new Map([...$('flow').querySelectorAll(':is(.job, .rest) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)]))
+const heights = () => new Map([...$('flow').querySelectorAll(':is(.job, .rest, .told) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)]))
 const grow = (before) => {
   const style = getComputedStyle(document.documentElement), timing = { duration: parseFloat(style.getPropertyValue('--t2')), easing: style.getPropertyValue('--ease').trim(), id: 'grow' }
   for (const [node, from] of before) {
@@ -145,8 +143,6 @@ const render = () => {
   document.body.classList.toggle('editing', editing) // 고르는 동안은 머리가 위에 붙어 완료 버튼이 늘 보인다
   say('headline', headline(state))
   say('subline', subline(state))
-  $('live').hidden = !data || paused || !!error || editing
-  $('live').classList.toggle('busy', !!data && summary(data.groups).run > 0) // 주황 점은 실행 중인 일이 있을 때만
   $('notice').hidden = !notice(state)
   if (notice(state)) say('notice-text', notice(state)) // 사라지는 동안에는 적혀 있던 말을 그대로 둔다
   patch($('notice-icon'), icon('alert'))
