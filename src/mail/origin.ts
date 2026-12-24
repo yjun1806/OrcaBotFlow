@@ -20,10 +20,10 @@ const scoreOf = (job: Started, stems: readonly string[], named: string | undefin
 
 /** 작업마다 그 일을 시킨 메시지를 고른다. Orca에 기록이 없어 시작 직전에 받은 것 중 가장 잘 맞는 것으로 정하고, 뚜렷하지 않으면 비운다. */
 export const originsOf = <T extends Sent>(jobs: readonly Origin[], messages: readonly T[], aliases: Aliases = new Map()): Map<string, T> => {
-  const senders = [...new Set(messages.map((item) => item.from))]
+  const senders = [...new Set(messages.map((item) => item.from))], byTo = Map.groupBy(messages, (item) => item.to)
   const pairs = jobs.flatMap((job) => (job.at ? [{ ...job, at: job.at }] : [])).flatMap((job) => {
     const stems = wordsOf(job.title).map(stem), named = senders.find((bot) => bot !== job.bot && (aliases.get(bot) ?? [bot]).some((name) => job.title.startsWith(name)))
-    return messages.filter((item) => item.to === job.bot && item.from !== job.bot && item.at <= job.at + LATE && item.at > job.at - WINDOW).map((item) => ({ job, item, score: scoreOf(job, stems, named, item) }))
+    return (byTo.get(job.bot) ?? []).filter((item) => item.from !== job.bot && item.at <= job.at + LATE && item.at > job.at - WINDOW).map((item) => ({ job, item, score: scoreOf(job, stems, named, item) }))
   }).filter(({ score }) => score >= ENOUGH).sort((a, b) => b.score - a.score)
   // 메시지 하나는 가장 잘 맞는 작업 하나의 출발점만 된다.
   const used = new Set<string>()

@@ -19,6 +19,13 @@ const SIGN = 180 // Orca가 목록에 적어 주는 마지막 말은 줄바꿈 �
 const HEAD = 60 // Orca가 앞부분만 주는 때가 있어 예약의 지시문은 앞머리로 맞춰 본다
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
 
+const heads = new WeakMap<Plan, string>()
+/** 예약의 지시문은 길어서, 앞머리는 예약마다 한 번만 뽑는다. */
+const headOf = (plan: Plan): string => {
+  const head = heads.get(plan) ?? flat(plan.prompt).slice(0, HEAD)
+  heads.set(plan, head)
+  return head
+}
 /** 첫 문단에 다 담기지 않은 말의 전문. 다 담겼으면 없다. */
 export const moreOf = ({ text, body }: Pick<Asked, 'text' | 'body'>): string | null => (body && body.replace(/\s+/g, ' ') !== text ? body : null)
 const firstLine = (text: string) => mask(text.trim().split('\n')[0], 60)
@@ -34,7 +41,7 @@ export const askedOf = ({ texts, ...where }: Heard): Asked | null => {
   return text ? { ...sortOut(text, where), sign: flat(text).slice(0, SIGN) } : null
 }
 const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>): Omit<Asked, 'sign'> => {
-  const plan = plans.find((item) => item.bot === bot && flat(item.prompt).length > 0 && flat(text).startsWith(flat(item.prompt).slice(0, HEAD)))
+  const words = flat(text), plan = plans.find((item) => { const head = item.bot === bot ? headOf(item) : ''; return head && words.startsWith(head) })
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
   if (mail) { const title = subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null } }

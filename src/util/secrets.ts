@@ -30,4 +30,14 @@ const RULES: readonly Rule[] = [
   [/\b[3-6]\d{3}([- ]?)\d{4}\1\d{4}\1\d{4}\b|\b3[47]\d{2}[- ]\d{6}[- ]\d{5}\b/g, '…'], // 카드 번호
   [/(?<![\d.])(?:\+\d{1,3}[- .]?\(?\d{1,4}\)?|\(?0\d{1,2}\)?|\(\d{3}\))[- .]?\d{3,4}[- .]?\d{4}\b|\b\d{3}-\d{3,4}-\d{4}\b/g, '…'] // 전화번호
 ]
-export const hide = (text: string): string => RULES.reduce((out, [find, put]) => (typeof put === 'string' ? out.replace(find, put) : out.replace(find, put)), text)
+const clean = (text: string): string => RULES.reduce((out, [find, put]) => (typeof put === 'string' ? out.replace(find, put) : out.replace(find, put)), text)
+const SHORT = 2_000, KEEP = 3_000 // 목록을 읽을 때마다 같은 제목이 다시 온다
+const plain = new Set<string>() // 가릴 것이 없던 글. 가린 글의 원문은 기억하지 않는다. 커서 매번 사본을 만들지 않고 그 자리에서 고친다
+export const hide = (text: string): string => {
+  if (plain.has(text)) return text
+  const out = clean(text)
+  if (out !== text || text.length > SHORT) return out
+  if (plain.size >= KEEP) for (const old of [...plain].slice(0, KEEP / 2)) plain.delete(old)
+  plain.add(text)
+  return out
+}

@@ -19,13 +19,16 @@ export const SHAPES = {
   asks: z.object({ items: list({
     uid: s, number: n, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
     question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) })
-  }) }),
+  }), counts: z.catch(z.nullish(z.record(s, z.number())), null) }),
   waits: z.object({
     items: list({ uid: s, title: text, status: s, wait: maybe({ text, at: n }), links: z.catch(z.nullish(list({ active: z.nullish(z.boolean()), wakesAt: n })), null) }),
     counts: z.catch(maybe({ waiting: n }), null)
   }),
   spaces: z.object({ worktrees: list({ worktreeId: s, bot: text, botHome: z.nullish(z.boolean()) }) }),
-  sessions: z.object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
+  sessions: z.object({ agents: list({ orcaSessionId: text, title: text, worktreeId: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
+  // 에이전트의 줄은 무엇이든 달라졌는지만 보므로, 모르는 칸도 그대로 둔다.
+  states: z.object({ worktrees: z.array(z.object({ agents: z.catch(z.array(z.looseObject({ paneKey: text, orcaSessionId: text })), []) })) }),
+  worker: z.object({ dispatch: z.object({ assigneePaneKey: text }) }),
   plans: z.object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: z.nullish(z.boolean()), nextRunAt: n, precheck: z.optional(z.unknown()) }) }),
   runs: z.object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
   // 메시지는 요청한 수만큼 왔는지로 더 있는지를 가리므로, 버릴 것도 자리를 남긴다.
