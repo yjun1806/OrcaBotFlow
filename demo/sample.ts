@@ -28,7 +28,7 @@ export const sample = (lang: Lang, now: number) => {
   const say = ([en, ko]: Said) => (lang === 'ko' ? ko : en), ago = (minutes: number) => now - minutes * MIN
   const pass = (id: string, from: BotId, to: BotId, minutes: number, kind: Pass['kind'], title: Said, body: Said = title): Pass => ({ id, from, to, run: null, kind, title: say(title), body: say(body), at: ago(minutes), job: null })
   const job = (item: Job): Work => ({
-    id: item.id, kind: 'job', title: say(item.title), agent: item.agent, where: '', state: 'working', at: ago(item.ago), doing: { kind: item.doing, since: ago(item.for) },
+    id: item.id, kind: 'job', title: say(item.title), agent: item.agent, where: '', dispatch: item.id, state: 'working', at: ago(item.ago), doing: { kind: item.doing, since: ago(item.for) },
     now: { text: say(item.now), at: ago(item.for) }, before: item.before ? { text: say(item.before), at: ago(item.for + 4) } : null, by: item.by ?? null, got: item.got ?? []
   })
   const given = {

@@ -85,7 +85,7 @@ orca plugin install yjun1806/OrcaBotFlow
     </td>
     <td width="50%" valign="top">
       <h3>작업 상세</h3>
-      <p>작업을 펼치면 요청자, 최근에 받은 메시지, 현재 동작이 시간순으로 나옵니다.</p>
+      <p>작업을 펼치면 요청자, 최근에 받은 메시지, 현재 동작이 시간순으로 나옵니다. 「이 대화 열기」를 누르면 원격 호스트의 작업도 실행 중인 에이전트의 대화로 바로 이동합니다.</p>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-ko-dark.webp">
         <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-ko-light.webp" width="100%" alt="펼친 작업에 누가 시켰는지, River의 답, Moss가 알린 문제, 지금 하는 일이 시간순으로 나옵니다.">

@@ -44,6 +44,7 @@ const present = (work: Work, now: number): string => {
 
 /** 펼친 작업. 누가 시켜 시작했고 그 뒤 무엇을 받았는지가 위에서 아래로 이어져 지금으로 끝난다. 그래프와 시간의 방향이 같다. */
 export const story = (work: Work, bot: string, state: State, now: number): string => {
-  const chat = work.kind === 'chat' && !work.home ? `<button class="chip" data-key="talk" ${talkTo(state, bot, work.id)} title="${esc(t.openChat(nameOf(bot)))}">${icon('chat')}${t.openThis}</button>` : ''
+  const spot = work.kind === 'chat' ? { chat: work.id } : work.dispatch ? { dispatch: work.dispatch } : null // 아직 맡은 에이전트가 없는 작업에는 열 대화가 없다
+  const chat = spot ? `<button class="chip" data-key="talk" ${talkTo(state, bot, spot)} title="${esc(t.openChat(nameOf(bot)))}">${icon('chat')}${t.openThis}</button>` : ''
   return `<div class="story fade" data-key="story"><ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state)).join('')}${present(work, now)}</ol><p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
 }

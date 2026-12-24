@@ -1894,7 +1894,7 @@ var jsonOf = (text) => {
   }
 };
 var ask = async (args, shape, host = "") => {
-  const { stdout } = await exec(CLI, [...args, "--environment", host || "local", "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true }).catch(failed);
+  const { stdout } = await exec(CLI, [...args, ...host === null ? [] : ["--environment", host || "local"], "--json"], { timeout: 9000, maxBuffer: 16777216, windowsHide: true }).catch(failed);
   const { result } = object({ ok: literal(true), result: unknown() }).parse(jsonOf(stdout));
   return shape.parse(result);
 };
@@ -2192,7 +2192,8 @@ var SHAPES = {
     counts: _catch(maybe({ waiting: n }), null)
   }),
   spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
-  sessions: object({ agents: list({ orcaSessionId: text, title: text, worktreeId: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
+  sessions: object({ agents: list({ orcaSessionId: text, paneKey: text, title: text, worktreeId: text, hostId: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
+  hosts: object({ hosts: list({ id: s, name: s, kind: s }) }),
   states: object({ worktrees: array(object({ agents: _catch(array(looseObject({ paneKey: text, orcaSessionId: text })), []) })) }),
   worker: object({ dispatch: object({ assigneePaneKey: text }) }),
   plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
@@ -2396,6 +2397,43 @@ var withRoster = async (ids) => {
   return wanted.size ? (await once("bots", readRoster)).bots.filter((bot) => wanted.has(bot.id)) : [];
 };
 
+// src/orca/place.ts
+var placeIn = (agents, key) => {
+  const found = agents.find((agent) => agent.orcaSessionId === key || agent.paneKey === key), [tabId, leafId] = found?.paneKey?.split(":") ?? [];
+  return found?.worktreeId && tabId && leafId ? { worktreeId: found.worktreeId, tabId, leafId, on: found.hostId || "local" } : null;
+};
+var windowHost = (hosts, host) => {
+  const found = hosts.find(({ id, name, kind }) => kind === "environment" && (name === host || id === host));
+  if (!found)
+    throw new Error("등록된 컴퓨터를 찾지 못했습니다");
+  return `runtime:${encodeURIComponent(found.id)}`;
+};
+var SHOWN = object({ reveal: object({ navigated: boolean2() }) });
+var showPlace = async (key, host) => {
+  const [{ agents }, away] = await Promise.all([get(READS.sessions(), host), host ? ask(["host", "list"], SHAPES.hosts, null).then(({ hosts }) => windowHost(hosts, host)) : null]), place = placeIn(agents, key);
+  if (!place)
+    return false;
+  const { on, ...tab } = place;
+  return SHOWN.parse(await call("terminal.reveal", { ...tab, executionHostId: away ?? on })).reveal.navigated;
+};
+
+// src/work/workers.ts
+var KEPT = 500;
+var AGAIN_MS3 = 60000;
+var agentIn = (pane) => pane ? /^structured-agent-session-([\w-]+):/.exec(pane)?.[1] ?? pane : null;
+var keys = new Map;
+var workerNow = (dispatch) => keys.get(dispatch)?.key ?? null;
+var workerOf = async (dispatch, host, read = get, now = Date.now()) => {
+  const old = keys.get(dispatch);
+  if (old && (old.key || now - old.at < AGAIN_MS3))
+    return old.key;
+  return once(`worker ${dispatch}`, async () => {
+    const key = await read(READS.worker(dispatch), host).then(({ dispatch: item }) => agentIn(item.assigneePaneKey), () => null);
+    keys = tail(put(keys, dispatch, { key, at: now }), KEPT);
+    return key;
+  });
+};
+
 // src/bots/link.ts
 import { execFile as execFile2 } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
@@ -2413,16 +2451,28 @@ var openLink = async (link) => {
 };
 
 // src/bots/open.ts
-var OPEN = object({ bot: string2(), chat: nullish2(string2()), item: nullish2(number2()) });
-var openChat = async (host, { name, host: where }, chat) => {
+var OPEN = object({ bot: string2(), chat: nullish2(string2()), item: nullish2(number2()), dispatch: nullish2(string2()) });
+var shown = (key, where, show) => show(key, where).catch((error) => {
+  console.error("대화의 탭을 보이지 못했습니다:", messageOf(error));
+  return false;
+});
+var openChat = async (host, { name, host: where }, chat, show = showPlace) => {
+  const away = !!chat && !!where;
+  if (away && await shown(chat, where, show))
+    return { opened: true };
   const { worktrees } = await ask(["worktree", "ps"], SHAPES.spaces, where);
   const home = worktrees.find((space) => space.botHome && space.bot === name);
   if (!home)
     throw new Error("봇의 공간이 없습니다");
   if (chat)
     await ask(["bot", "chats", "open", chat, botArg(name), ...where ? [] : ["--focus"]], unknown(), where).catch((error) => console.error("대화 탭을 고르지 못했습니다:", messageOf(error)));
-  await host.call("workspace.open", { workspaceId: home.worktreeId });
+  if (!away || !await shown(chat, where, show))
+    await host.call("workspace.open", { workspaceId: home.worktreeId });
   return { opened: true };
+};
+var openJob = async ({ host: where }, dispatch, show = showPlace, find = workerOf) => {
+  const key = await find(dispatch, where);
+  return { opened: !!key && await shown(key, where, show) };
 };
 var openAsk = async (host, bot, { item, chat }, open = openLink) => {
   if (!item)
@@ -2504,7 +2554,7 @@ var heard = (old, news) => {
   return { ...now, turn: marks.get(sessionId)?.phase === mark.phase ? old?.turn ?? now.rev : now.rev, marks: put(marks, sessionId, mark) };
 };
 var FEED = "agentSession.subscribeStatus";
-var AGAIN_MS3 = 60000;
+var AGAIN_MS4 = 60000;
 var feeds = new Map;
 var deaf = new Map;
 var follow = (host) => {
@@ -2518,7 +2568,7 @@ var follow = (host) => {
   };
   const refuse = (why) => {
     end();
-    deaf = put(deaf, host, Date.now() + AGAIN_MS3);
+    deaf = put(deaf, host, Date.now() + AGAIN_MS4);
     console.error("상태 소식을 받지 못해 직접 묻습니다:", why);
   };
   const on = (news) => {
@@ -2590,23 +2640,6 @@ var SETTLE_MS = 1500;
 var marksOf = (signal, keys) => keys.map((key) => signal.of(key)?.rev ?? "").join();
 var still = (kept, now, time, limit = SAFE_MS) => !!kept && !!now && kept.mark === now.rev && kept.at - now.since >= SETTLE_MS && time - kept.at < limit;
 var quiet = (kept, now, time) => !!kept && !!now && still(kept, now, time, Math.min(SAFE_MS, Math.max(LIVE_MS, kept.at - Math.min(now.since, now.at ?? now.since))));
-
-// src/work/workers.ts
-var KEPT = 500;
-var AGAIN_MS4 = 60000;
-var agentIn = (pane) => pane ? /^structured-agent-session-([\w-]+):/.exec(pane)?.[1] ?? pane : null;
-var keys = new Map;
-var workerNow = (dispatch) => keys.get(dispatch)?.key ?? null;
-var workerOf = async (dispatch, host, read = get, now = Date.now()) => {
-  const old = keys.get(dispatch);
-  if (old && (old.key || now - old.at < AGAIN_MS4))
-    return old.key;
-  return once(`worker ${dispatch}`, async () => {
-    const key = await read(READS.worker(dispatch), host).then(({ dispatch: item }) => agentIn(item.assigneePaneKey), () => null);
-    keys = tail(put(keys, dispatch, { key, at: now }), KEPT);
-    return key;
-  });
-};
 
 // src/work/lists.ts
 var ENDED = new Set(["completed", "done", "failed", "stopped", "canceled", "cancelled"]);
@@ -3128,13 +3161,13 @@ var aliasesOf = (bots) => {
   const heads = bots.map((bot) => bot.name.split(" ")[0] ?? "");
   return new Map(bots.map(({ id, name }, i) => [id, name.includes(" ") && heads.filter((head) => head === heads[i]).length > 1 ? [name, name.slice((heads[i] ?? "").length + 1)] : [name]]));
 };
-var shown = new WeakMap;
+var shown2 = new WeakMap;
 var show2 = (item) => {
-  const old = shown.get(item);
+  const old = shown2.get(item);
   if (old)
     return old;
   const made = { ...item, body: bodyOf(item.body) };
-  shown.set(item, made);
+  shown2.set(item, made);
   return made;
 };
 var handoffs = ({ messages, jobs, sessionBot, aliases, now }) => {
@@ -3503,7 +3536,7 @@ var readFlow = async (input) => {
     throw new Error("읽은 컴퓨터가 없습니다");
   const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next])), limits = new Map(ready.flatMap((item) => [...item.limits]));
   const { between, byJob, toJob } = trace({ letters: ready.map((item) => item.letters), jobs: [...work.filter((item) => item.kind === "job"), ...ready.flatMap((item) => item.past)], sessionBot: ready.flatMap((item) => item.sessionBot), all });
-  const show = ({ run: _run, dispatch: _dispatch, bot: _bot, host: _host, ...item }) => ({ ...item, by: byJob(item.id), got: toJob(item.id) });
+  const show = ({ run: _run, bot: _bot, host: _host, ...item }) => ({ ...item, by: byJob(item.id), got: toJob(item.id) });
   const seen = { read: new Set(bots.keys()), known: new Set(all.map((bot) => bot.id)), away: offline.length > 0 || away.length > 0 };
   const own = groups.map((group) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === "chat" ? item.sign : null }));
@@ -3542,8 +3575,8 @@ var src_default = (orca) => {
     return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing("봇 얼굴 조회 실패")) : { image: null, emoji: null };
   });
   orca.panels.handle("chat.open", async (input) => {
-    const { bot: id, chat, item } = OPEN.parse(input), bot = await botOf(id);
-    return bot ? once(`open ${id} ${item ?? chat ?? ""}`, () => openAsk(orca.host, bot, { item, chat })).catch(failing("봇 대화 열기 실패")) : { opened: false };
+    const { bot: id, chat, item, dispatch } = OPEN.parse(input), bot = await botOf(id);
+    return bot ? once(`open ${id} ${dispatch ?? item ?? chat ?? ""}`, () => dispatch ? openJob(bot, dispatch) : openAsk(orca.host, bot, { item, chat })).catch(failing("봇 대화 열기 실패")) : { opened: false };
   });
   orca.panels.handle("flow.read", (input) => {
     const key = JSON.stringify(input);

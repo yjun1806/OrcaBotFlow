@@ -85,7 +85,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
     </td>
     <td width="50%" valign="top">
       <h3>Inspect a job</h3>
-      <p>Expand a job to see its recent events: who requested it, the latest messages it received and what it is doing now.</p>
+      <p>Expand a job to see its recent events: who requested it, the latest messages it received and what it is doing now. "Open this chat" takes you to the chat of the agent running it, including on remote hosts.</p>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-dark.webp">
         <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-light.webp" width="100%" alt="An open job lists, in order, who asked for it, an answer from River, a problem reported by Moss, and what it is doing now.">

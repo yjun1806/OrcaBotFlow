@@ -25,7 +25,8 @@ export const SHAPES = {
     counts: z.catch(maybe({ waiting: n }), null)
   }),
   spaces: z.object({ worktrees: list({ worktreeId: s, bot: text, botHome: z.nullish(z.boolean()) }) }),
-  sessions: z.object({ agents: list({ orcaSessionId: text, title: text, worktreeId: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
+  sessions: z.object({ agents: list({ orcaSessionId: text, paneKey: text, title: text, worktreeId: text, hostId: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
+  hosts: z.object({ hosts: list({ id: s, name: s, kind: s }) }),
   // 에이전트의 줄은 무엇이든 달라졌는지만 보므로, 모르는 칸도 그대로 둔다.
   states: z.object({ worktrees: z.array(z.object({ agents: z.catch(z.array(z.looseObject({ paneKey: text, orcaSessionId: text })), []) })) }),
   worker: z.object({ dispatch: z.object({ assigneePaneKey: text }) }),

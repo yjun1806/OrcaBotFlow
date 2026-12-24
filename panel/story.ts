@@ -13,10 +13,12 @@ export const kindOf = (item: { kind: LetterKind }): string => t.kinds[item.kind]
 export const who = (id: string): string => `<span class="who">${avatar(id, { size: 'tiny' })}<b>${esc(nameOf(id))}</b></span>`
 /** 말에 붙인 그림의 수. 글이 없으면 「그림 2장」이라고 적어 자리가 비지 않게 한다. */
 export const pictured = (count: number, text: string): string => (count ? `<span class="pictures" role="img" aria-label="${t.pictures(count)}" title="${t.pictures(count)}">${icon('picture')}${text ? count : t.pictures(count)}</span>` : '')
+/** 봇에게서 열 것. 비어 있으면 봇의 공간을, dispatch가 있으면 맡은 작업의 대화를 연다. */
+export type Spot = { chat?: string | null; item?: number | null; dispatch?: string | null }
 /** 여는 중인 자리의 이름. 같은 대화에서 나온 질문이 둘이어도 누른 것만 흐려진다. */
-export const openingOf = (bot: string, chat: string | null, item: number | null): string => `${bot} ${chat ?? ''} ${item ?? ''}`
+export const openingOf = (bot: string, { chat, item, dispatch }: Spot): string => `${bot} ${chat ?? ''} ${item ?? ''} ${dispatch ?? ''}`
 /** 누르면 그 봇의 대화가 열리는 자리. 여는 동안은 그 자리만 흐려진다. */
-export const talkTo = (state: State, bot: string, chat: string | null = null, item: number | null = null): string => `data-talk="${esc(bot)}"${chat ? ` data-chat="${esc(chat)}"` : ''}${item ? ` data-item="${item}"` : ''} aria-busy="${state.opening === openingOf(bot, chat, item)}"`
+export const talkTo = (state: State, bot: string, spot: Spot = {}): string => `data-talk="${esc(bot)}"${spot.chat ? ` data-chat="${esc(spot.chat)}"` : ''}${spot.item ? ` data-item="${spot.item}"` : ''}${spot.dispatch ? ` data-dispatch="${esc(spot.dispatch)}"` : ''} aria-busy="${state.opening === openingOf(bot, spot)}"`
 
 /** 마지막 말 뒤에 새 맥락을 받았으면 그 말은 지금이 아니라 지나온 일이다. */
 export const saying = ({ now: said, note = null, got }: Work): Said | null => {

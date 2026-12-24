@@ -31,7 +31,7 @@ export const crowd = (now: number, size = 8, lang: Lang = 'ko') => {
   const jobs = Array.from({ length: all }, (_, i) => ({ i, bot: `c${i % size + 1}`, from: i % size === 0 ? 'c2' : i % 5 === 0 && i % size !== 1 ? 'c2' : 'c1', minutes: Math.round(178 - i * gap) }))
   const work = ({ i, bot, from, minutes }: (typeof jobs)[number]): Work => {
     const doing = DOES[(i + Math.floor(i / size)) % 8] ?? 'think', text = words.says[i % 4] ?? ''
-    return { id: `j${i}`, kind: 'job', title: words.titles[i % 8] ?? '', agent: AGENTS[i % AGENTS.length] ?? '', where: '', state: 'working', at: ago(minutes), doing: { kind: doing, since: ago(doing === 'background' ? 9 + i % 24 : 0.3 + (i % 24) / 9) }, now: { text, at: ago(1) }, before: null, by: pass(i, from, bot, minutes), got: [] }
+    return { id: `j${i}`, kind: 'job', dispatch: `j${i}`, title: words.titles[i % 8] ?? '', agent: AGENTS[i % AGENTS.length] ?? '', where: '', state: 'working', at: ago(minutes), doing: { kind: doing, since: ago(doing === 'background' ? 9 + i % 24 : 0.3 + (i % 24) / 9) }, now: { text, at: ago(1) }, before: null, by: pass(i, from, bot, minutes), got: [] }
   }
   const asks: Ask[] = words.asks.map(([title = '', text = ''], i) => ({ id: `a${i + 1}`, number: 12 + i, title, text, chat: null, at: ago(i ? 41 : 14) }))
   const told: Told[] = [{ id: 't1', bot: 'c1', chat: 'home', text: words.told[0] ?? '', at: ago(181), exact: true }, { id: 't2', bot: 'c1', chat: 'home', text: words.told[1] ?? '', at: ago(96), exact: true }]
