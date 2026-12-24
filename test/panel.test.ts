@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { agentIcon } from '../panel/agents.ts'
+import { floatView } from '../panel/asks.ts'
 import { assignTones, know, restoreTones } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
 import { layoutOf, startsOf } from '../panel/layout.ts'
@@ -22,6 +23,7 @@ const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: 
 const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], ...more })
 const layout = (item: GroupFlow) => layoutOf(item, 400, (id) => id)
 
+const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
 const groups = [{ id: 'a', name: '팀', bots: ['1', '2'] }, { id: 'b', name: '', bots: ['3'] }], bots = ['1', '2', '3', '4'].map((id) => ({ id }))
 
 test('봇 하나는 그룹 하나에만 들어간다', () => {
@@ -43,10 +45,10 @@ test('저장된 값이 깨졌으면 쓸 수 있는 것만 살린다', () => {
   assert.deepEqual(restore([{ id: 'a', bots: ['1', 1, '1'] }, { id: 2 }, null]), [{ id: 'a', name: '', bots: ['1'] }])
 })
 test('줄이 있는 봇의 색은 바뀌지 않고, 모자라면 쉬는 봇의 색을 넘겨받는다', () => {
-  const held = assignTones({}, ['1', '2', '3', '4', '5'])
-  assert.deepEqual(held, { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 })
-  assert.deepEqual(assignTones(held, ['2', '6']), { 2: 2, 3: 3, 4: 4, 5: 5, 6: 1 })
-  assert.equal(assignTones(held, ['1', '2', '3', '4', '5', '6'])[6], undefined)
+  const ids = ['1', '2', '3', '4', '5', '6', '7', '8'], held = assignTones({}, ids), { 1: _, ...others } = held
+  assert.deepEqual(held, { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8 })
+  assert.deepEqual(assignTones(held, ['2', '9']), { ...others, 9: 1 })
+  assert.equal(assignTones(held, [...ids, '9'])[9], undefined)
 })
 test('저장된 색이 깨졌으면 실제로 있는 색만 살린다', () => {
   assert.deepEqual(restoreTones({ g: { 1: 2, 2: 99, 3: '"><img src=x>', 4: 1.5, 5: 0 }, h: 'x', i: null }), { g: { 1: 2 } })
@@ -65,7 +67,7 @@ test('그룹 안에서 주고받은 적이 없는 봇은 그래프에 줄이 없
   const alone = layout(group([bot('1', work('x')), bot('2')]))
   assert.deepEqual([alone.lanes, alone.events, alone.alone.map((lane) => lane.id), alone.text], [[], [], ['1'], 32])
   const mixed = layout(group([bot('1', work('x')), bot('2'), bot('3', work('y'))], { handoffs: [pass('2', '3')] }))
-  assert.deepEqual([mixed.lanes.map((lane) => lane.id), mixed.alone.map((lane) => lane.id), mixed.text], [['2', '3'], ['1'], 68])
+  assert.deepEqual([mixed.lanes.map((lane) => lane.id), mixed.alone.map((lane) => lane.id), mixed.text], [['2', '3'], ['1'], 50])
 })
 test('그룹 밖의 봇이 시킨 일은 화살표 없이 시작점만 남고, 줄은 고른 순서대로 놓인다', () => {
   const { events, lanes } = layout(group([bot('2', work('x', { at: 5, by: pass('9', '2') })), bot('1', work('y', { at: 5, by: pass('2', '1') })), bot('3')]))
@@ -78,6 +80,33 @@ test('같은 분에 같은 봇이 시킨 일은 지난 일 한 줄에 모이고,
   assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => rowOf.get(id)), ['a', 'a', 'c', 'd'])
 })
 
+test('시작된 줄이 많으면 더 긴 시간을 한 줄로 묶고, 내가 한 말의 앞뒤는 섞지 않는다', () => {
+  const HOUR = 3_600_000, job = (i: number, from: string) => work(`w${i}`, { at: HOUR + i * 5 * 60_000, by: pass(from, '2', { id: `m${i}` }) }), many = Array.from({ length: 12 }, (_, i) => job(i, i % 2 ? '1' : '3'))
+  const starts = (item: GroupFlow) => layout(item).rows.filter((row) => row.type === 'start').map((row) => row.events.map((event) => event.id))
+  assert.equal(starts(group([bot('1'), bot('2', ...many.slice(0, 6)), bot('3')])).length, 6)
+  const whole = starts(group([bot('1'), bot('2', ...many), bot('3')]))
+  assert.deepEqual([whole.length, whole.flat().length], [4, 12])
+  const { rows } = layout(group([bot('1'), bot('2', ...many), bot('3')], { told: [said('t', '이제 시작해', { at: HOUR + 32 * 60_000 })] })), at = rows.findIndex((row) => row.type === 'told')
+  assert.ok(rows.slice(0, at).every((row) => row.events.every((event) => event.at < HOUR + 32 * 60_000)) && rows.slice(at + 1).every((row) => row.events.every((event) => event.at > HOUR + 32 * 60_000)))
+})
+test('모인 줄을 펼치면 그 줄에서 시작된 일이 모두 나오고, 누르면 그 작업이 펼쳐진다', () => {
+  const job = (id: string, at: number) => work(id, { at, by: pass('1', '2', { id: `m${id}` }) }), item = group([bot('1'), bot('2', job('a', 60_000), job('b', 90_000))])
+  const page = flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open: 'a' }, 200_000), one = group([bot('1'), bot('2', job('a', 60_000))])
+  assert.deepEqual([...page.matchAll(/class="began" data-job="(\w)"/g)].map(([, id]) => id), ['a', 'b'])
+  assert.match(flowView([{ group: one, title: '팀', layout: layout(one) }], START, 200_000), /data-row="a"[^>]*><button data-job="a"/)
+})
+test('결과를 기다리는 일에만 일시정지 표시가 붙는다', () => {
+  const doing = (kind: 'background' | 'delegate' | 'think') => ({ kind, since: null }), item = group([bot('1', work('a', { doing: doing('background') }), work('b', { doing: doing('delegate') }), work('c', { doing: doing('think') }))])
+  assert.deepEqual([...flowView([{ group: item, title: '팀', layout: layout(item) }], START, 1).matchAll(/data-tip="(\w)"[^>]*><i class="dot (held)?/g)].map(([, id, mark]) => `${id} ${mark ?? ''}`), ['a held', 'b held', 'c '])
+})
+test('떠 있는 상자에는 화면 밖에 있는 그룹의 질문만 오래된 것부터 나오고, 고르는 동안에는 뜨지 않는다', () => {
+  const ask = (id: string, at: number) => ({ id, number: 1, title: id, text: '', at, chat: null }), asked = (id: string, ...asks: ReturnType<typeof ask>[]) => ({ ...group([{ ...bot(id), asks }]), id })
+  const list = [asked('g1', ask('late', 50)), asked('g2', ask('early', 10), ask('mid', 30)), asked('g3', ask('seen', 5))], state = { ...START, unseen: ['g1', 'g2'] }, ids = (html: string) => [...html.matchAll(/data-key="ask-(\w+)"/g)].map(([, id]) => id)
+  assert.deepEqual([floatView(list, START, 99), floatView(list, { ...state, editing: true }, 99)], ['', ''])
+  assert.deepEqual([ids(floatView(list, state, 99)), ids(floatView(list, { ...state, floating: true }, 99))], [[], ['early', 'mid', 'late']])
+  assert.match(floatView(list, state, 99), /3건/)
+})
+
 test('한 줄에서 한 봇이 작업 여럿을 시작해도 시작점은 하나이고, 시작점끼리 이름이 겹치지 않는다', () => {
   const job = (id: string, at: number) => work(id, { at, by: pass('1', '2', { id: `m${id}` }) })
   const { rows } = layout(group([bot('1'), bot('2', job('a', 60_000), job('b', 90_000), job('c', 150_000)), bot('3', job('d', 90_000))]))
@@ -86,7 +115,6 @@ test('한 줄에서 한 봇이 작업 여럿을 시작해도 시작점은 하나
   assert.deepEqual([startsOf(rows, '3').map((row) => row.id), startsOf(rows, '1')], [['a'], []])
 })
 
-const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
 const page = (item: GroupFlow) => flowView([{ group: item, title: '팀', layout: layout(item) }], START, AT + 60_000)
 const chat = (text: string) => work('c', { kind: 'chat', at: AT, title: text, asked: { kind: 'direct', text } })
 const team = (told: Told[], ...own: Work[]) => group([bot('1', ...own), bot('2', work('j', { at: AT, by: pass('1', '2', { at: AT }) }))], { told })

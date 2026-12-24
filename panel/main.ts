@@ -1,11 +1,12 @@
 import type { Flow } from '../src/types.ts'
+import { floatView } from './asks.ts'
 import { assignTones, know, knowHosts, nameOf, restoreTones, setTones, type Tones } from './bots.ts'
 import { loadFaces } from './faces.ts'
 import { chosen, newGroup, openTo, remove, rename, restore, titleOf, toggle, toggleAll, type Team } from './groups.ts'
 import { nextStale, sightsOf } from './fresh.ts'
 import { headline, notice, subline } from './head.ts'
 import { layoutOf } from './layout.ts'
-import { arriving, follow, grow, heights, hush, watchAway } from './motion.ts'
+import { arriving, follow, grow, heights, hush, watchAsks, watchAway } from './motion.ts'
 import { load, request, save, type Wanted } from './orca.ts'
 import { patch } from './patch.ts'
 import { settingsView } from './settings.ts'
@@ -82,6 +83,7 @@ const paint = () => {
   if (changed) grow(before)
   if (changed && !news) hush(flow, known)
   watchAway(boxes())
+  watchMarks([...flow.querySelectorAll<HTMLElement>('[data-asking]:not([data-leaving])')])
   wire()
   if (still) { void flow.offsetHeight; classList.remove('still') }
   if (changed) follow(wire)
@@ -115,8 +117,14 @@ const render = () => {
   $('loading').hidden = !!error || (editing ? !!bots : !!data)
   if (editing && bots && groups) patch($('settings'), settingsView(groups, bots, notify))
   paint()
+  float()
 }
 const set = (change: Partial<State>) => { state = { ...state, ...change }; render() }
+
+/** 떠 있는 알약. 질문이 화면에 다시 들어오면 펼친 것도 접는다. */
+const float = () => { const { data, groups } = state; patch($('float'), data && groups?.length ? floatView(data.groups, state, halted() ? data.at : Date.now()) : '') }
+// 그리는 도중에 불릴 수 있어, 달라진 것은 다음 차례에 반영한다.
+const watchMarks = watchAsks($('head'), (unseen) => queueMicrotask(() => { state = { ...state, unseen, floating: state.floating && unseen.length > 0 }; float() }))
 
 const passesOf = (data: Flow) => data.groups.flatMap((group) => [...group.handoffs, ...group.bots.flatMap((bot) => bot.work.flatMap((work) => work.by ?? []))]).map((item) => item.id)
 /** 고르지 않았지만 일을 시킨 봇도 이름과 얼굴이 나온다. */
@@ -209,7 +217,7 @@ const talk = async (bot: string, chat: string | null, item: number | null) => {
   if (state.opening) return
   set({ opening: openingOf(bot, chat, item) })
   const { opened } = await request('chat.open', { bot, chat, item }, 30_000).catch((error: unknown) => { console.error('대화를 열지 못했습니다:', error); return { opened: false } })
-  set({ opening: '', flash: opened ? '' : t.notOpened(nameOf(bot)) })
+  set({ opening: '', flash: opened ? '' : t.notOpened(nameOf(bot)), floating: state.floating && !opened })
   clearTimeout(flashing) // 앞의 안내를 지우려던 시계가 새 안내를 일찍 지우지 않게 한다
   if (!opened) flashing = window.setTimeout(() => set({ flash: '' }), FLASH_MS)
 }
@@ -229,6 +237,7 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
   all: (host, { of = '' }) => arrange(toggleAll(state.groups ?? [], of, openTo(state.groups ?? [], of, state.bots ?? []).filter((bot) => bot.host === host).map((bot) => bot.id))),
   remove: (id) => arrange(remove(state.groups ?? [], id)),
   add: () => { const group = newGroup(); arrange([...state.groups ?? [], group]); document.querySelector<HTMLElement>(`[data-name="${group.id}"]`)?.focus() },
+  float: () => set({ floating: !state.floating }),
   notify: () => { set({ notify: !state.notify }); save('notify', state.notify) }
 }
 const closest = (target: EventTarget | null, name: string) => (target instanceof Element ? target.closest<HTMLElement>(`[data-${name}]`)?.dataset : undefined)
@@ -239,8 +248,14 @@ const returning = (run: () => void) => {
   const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : why && !state.why ? ['why', why] : []
   if (box && id) [...flow.querySelectorAll<HTMLElement>(`[data-${name}="${CSS.escape(id)}"]`)].find((node) => !box.contains(node))?.focus({ preventScroll: true })
 }
-/** 펼친 것과 켜 둔 것을 닫는다. 메시지를 먼저 닫고, 그다음에 작업을 접는다. */
+/** 펼친 것과 켜 둔 것을 닫는다. 떠 있는 질문을 먼저 닫고, 메시지, 작업의 순서로 접는다. */
 const shut = (all: boolean) => {
+  if (state.floating) {
+    const inside = $('float').contains(document.activeElement)
+    set({ floating: false })
+    if (inside) $('float').querySelector<HTMLElement>('[data-float]')?.focus({ preventScroll: true })
+    if (!all) return
+  }
   if (state.editing || (!state.open && !state.job && !state.why)) return
   returning(() => set(all || !state.open ? { open: '', job: '', why: '' } : { open: '' }))
 }
@@ -250,7 +265,7 @@ document.addEventListener('click', ({ target }) => {
   const pressed = Object.entries(PRESS).flatMap(([name, press]) => { const data = closest(target, name); return data ? [() => press(data[name] ?? '', data)] : [] })
   returning(() => { for (const press of pressed) press() })
   // 빈 곳을 누르면 닫힌다. 펼친 글은 읽고 긁어 갈 수 있게 눌러도 그대로 둔다.
-  if (!pressed.length && target instanceof Element && !target.closest('button, input, .story, .passed') && getSelection()?.isCollapsed !== false) shut(true)
+  if (!pressed.length && target instanceof Element && !target.closest('button, input, .story, .passed, .float') && getSelection()?.isCollapsed !== false) shut(true)
 })
 document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') shut(false) })
 $('settings').addEventListener('input', ({ target }) => {

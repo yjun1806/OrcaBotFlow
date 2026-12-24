@@ -17,7 +17,7 @@ const TEAM = [
 export type BotId = (typeof TEAM)[number]['id']
 
 /** 그림 파일 없이 색과 표정만으로 구분되는 얼굴. */
-const faceOf = (color: string, i: number): Face => {
+export const faceOf = (color: string, i: number): Face => {
   const ears = ['<circle cx="22" cy="24" r="11"/><circle cx="74" cy="24" r="11"/>', '<path d="M14 40 22 8l22 18Z"/><path d="M82 40 74 8 52 26Z"/>', '<path d="M48 4 60 26H36Z"/>'][i % 3]
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="24" fill="${color}" fill-opacity=".28"/><g fill="${color}">${ears}<rect x="14" y="20" width="68" height="62" rx="28"/></g><circle cx="37" cy="50" r="5.5" fill="#1c1d21"/><circle cx="59" cy="50" r="5.5" fill="#1c1d21"/></svg>`
   return { image: `data:image/svg+xml;base64,${btoa(svg)}`, emoji: null }

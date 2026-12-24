@@ -110,15 +110,17 @@ Orca lists the permissions the plugin requests and prints an approval command. R
 
 ## Reading the timeline
 
-**Black** marks your instructions (white in the dark theme), **orange** marks questions that need your answer and blocked jobs, **a bot's lane color** marks its running jobs, and **gray** marks handoffs between bots. Gray is also used for bots without a lane and for lanes beyond the fifth in a group.
+**Black** marks your instructions (white in the dark theme), **orange** marks questions that need your answer and blocked jobs, **a bot's lane color** marks its running jobs, and **gray** marks handoffs between bots. Gray is also used for bots without a lane and for lanes beyond the eighth in a group.
 
 | Element | Meaning |
 | --- | --- |
 | Black bubble | An instruction you gave the bot on that lane. A number means consecutive instructions grouped into one |
-| Ring | The start of a job |
+| Ring | The start of a job. A filled dot with a number means that many jobs started in that row |
 | Gray arrow | A job delegated from one bot to another. A faded arrow is a message between bots that did not start a job |
-| Moving dashes | A running job, traced down to its card |
-| Orange card | A question that needs your answer |
+| Moving dashes | A running job. Lanes merge into one trunk at "Now" and branch off to each bot's card |
+| Pulsing dot | A job in progress |
+| Pause mark and solid line | A job waiting for a background command or a delegated subtask |
+| Orange card | A question that needs your answer. When you scroll past it, it stays within reach as a button at the bottom |
 | **N** | A job started within the last minute |
 | Icon before a job | The agent running it, such as Claude or Codex |
 | Icon after a job | The current action: running a command, editing, reading, thinking or waiting for a result |
@@ -132,7 +134,7 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 **Bubbles.** Each group shows up to five instructions: those that led to running jobs, plus any from the last 30 minutes. A bubble also shows the number of attached images.
 
-**Graph.** Every bot that delegates or receives work has a lane, and time runs from top to bottom. Handoffs sent by one bot within the same minute share a row. Jobs requested from outside the group have a ring but no arrow. Bots that work alone are left out of the graph, and jobs you requested from them are labeled "Asked by you" on the card.
+**Graph.** Every bot that delegates or receives work has a lane, and time runs from top to bottom. Handoffs sent by one bot within the same minute share a row. When more than six rows start jobs, the window widens step by step, up to 12 hours, but a row never spans one of your instructions. Click a row to list its jobs. Jobs requested from outside the group have a ring but no arrow. Bots that work alone are left out of the graph, and jobs you requested from them are labeled "Asked by you" on the card.
 
 **Stopped and idle.** A bot with no running job is stopped, idle or blocked. It counts as stopped when it has a waiting job, an exited session or a wait reason recorded in Orca. A job that Orca reports as blocked is listed separately, in orange. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
 
