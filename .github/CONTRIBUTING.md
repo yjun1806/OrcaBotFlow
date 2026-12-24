@@ -28,7 +28,7 @@ orca plugin dev load .
 orca plugin dev unload .
 ```
 
-`src/` is the worker that reads Orca. `panel/` is the screen. Orca installs the repository as it is and builds nothing, so the generated `worker.mjs` and `index.html` are committed. Never edit them by hand. The pictures in `media/` and `assets/listing/` come from `demo/`, which uses the same made-up team. Rendering them needs the font file `demo/Geist.woff2`, which is not in the repository.
+`src/` is the worker that reads Orca. `panel/` is the screen. Orca installs the repository as it is and builds nothing, so the generated `worker.mjs` and `index.html` are committed. Never edit them by hand. The pictures come from `demo/`, which uses the same made-up team. The ones for the plugin directory are in `assets/listing/`. The ones for the README are on the [`media` branch](https://github.com/yjun1806/OrcaBotFlow/tree/media), because everything on `main` is downloaded with each install. Rendering them needs the font file `demo/Geist.woff2`, which is not in the repository.
 
 ## Principles
 

@@ -1,7 +1,7 @@
 <h1 align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/hero-dark.webp">
-  <img src="media/hero-light.webp" width="100%" alt="Bot Flow: see what every bot is doing now, and who asked for it. You ask, a bot starts and hands work on to another bot, and both lines run into the panel.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/hero-dark.webp">
+  <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/hero-light.webp" width="100%" alt="Bot Flow: see what every bot is doing now, and who asked for it. You ask, a bot starts and hands work on to another bot, and both lines run into the panel.">
 </picture>
 </h1>
 
@@ -50,8 +50,8 @@ Orca lists the permissions the plugin requests and prints an approval command. R
 ## Features
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/use-dark.webp">
-  <img src="media/use-light.webp" align="right" width="400" alt="The panel in use: a click on a black bubble highlights the job it led to, a new job arrives with an N badge, a finished job leaves, and the bot that stopped says what it is waiting for.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-dark.webp">
+  <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-light.webp" align="right" width="400" alt="The panel in use: a click on a black bubble highlights the job it led to, a new job arrives with an N badge, a finished job leaves, and the bot that stopped says what it is waiting for.">
 </picture>
 
 **Human-in-the-loop queue.** Questions that need your answer stay at the top of each group, longest wait first. One click takes you to the question in Orca. With the panel closed, the count stays in the status bar.
@@ -75,16 +75,16 @@ Orca lists the permissions the plugin requests and prints an approval command. R
       <h3>Trace an instruction</h3>
       <p>Click a bubble to highlight its execution path, including the jobs handed on to other bots.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/said-dark.webp">
-        <img src="media/said-light.webp" width="100%" alt="A bubble is open and two paths are highlighted, from the bubble to River and on to Moss. The rest is faded.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/said-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/said-light.webp" width="100%" alt="A bubble is open and two paths are highlighted, from the bubble to River and on to Moss. The rest is faded.">
       </picture>
     </td>
     <td width="50%" valign="top">
       <h3>Inspect a job</h3>
       <p>Expand a job to see its recent events: who requested it, the latest messages it received and what it is doing now.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/job-dark.webp">
-        <img src="media/job-light.webp" width="100%" alt="An open job lists, in order, who asked for it, an answer from River, a problem reported by Moss, and what it is doing now.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-light.webp" width="100%" alt="An open job lists, in order, who asked for it, an answer from River, a problem reported by Moss, and what it is doing now.">
       </picture>
     </td>
   </tr>
@@ -93,16 +93,16 @@ Orca lists the permissions the plugin requests and prints an approval command. R
       <h3>Find out why a bot stopped</h3>
       <p>Expand a stopped bot to see what it is waiting for, with a shortcut to its chat.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/stop-dark.webp">
-        <img src="media/stop-light.webp" width="100%" alt="Three stopped bots. Moss is open and lists two things it is waiting for.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/stop-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/stop-light.webp" width="100%" alt="Three stopped bots. Moss is open and lists two things it is waiting for.">
       </picture>
     </td>
     <td width="50%" valign="top">
       <h3>Group bots by team</h3>
       <p>Each group gets its own timeline. Names and avatars come from Orca.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/pick-dark.webp">
-        <img src="media/pick-light.webp" width="100%" alt="The screen for choosing bots: a Shop group with four bots and a Personal group with two.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-light.webp" width="100%" alt="The screen for choosing bots: a Shop group with four bots and a Personal group with two.">
       </picture>
     </td>
   </tr>
