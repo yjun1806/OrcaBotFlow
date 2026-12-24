@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 플러그인 목록에 올리는 큰 화면 그림. 1600×1000으로 열어 찍는다. 주소에 ?shot=paths&theme=dark 를 붙여 바꾼다. 패널 그림은 media/의 것을 그대로 쓴다. 글꼴 Geist.woff2는 저장소에 없으니 이 폴더에 두고 찍는다. -->
+<!-- 플러그인 목록에 올리는 큰 화면 그림. 1600×1000으로 열어 찍는다. 주소에 ?shot=paths&theme=dark 를 붙여 바꾼다. 패널 그림은 media 가지의 것을 받아 쓴다. 글꼴 Geist.woff2는 저장소에 없으니 이 폴더에 두고 찍는다. -->
 <meta charset="utf-8">
 <title>Bot Flow listing</title>
 <style>
@@ -21,5 +21,5 @@
     teams: [['stop', 'Find out why a bot stopped', 'What it is waiting for, and for how long'], ['pick', 'Group bots by team', 'Each group gets its own timeline']]
   }
   document.documentElement.classList.toggle('dark', theme === 'dark')
-  document.write(`<body>${(SHOTS[query.get('shot')] ?? SHOTS.paths).map(([file, title, text]) => `<section><header><h2>${title}</h2><p>${text}</p></header><img src="../media/${file}-${theme}.webp" alt=""></section>`).join('')}`)
+  document.write(`<body>${(SHOTS[query.get('shot')] ?? SHOTS.paths).map(([file, title, text]) => `<section><header><h2>${title}</h2><p>${text}</p></header><img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/${file}-${theme}.webp" alt=""></section>`).join('')}`)
 </script>

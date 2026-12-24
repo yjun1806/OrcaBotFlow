@@ -1,7 +1,7 @@
 <h1 align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/hero-ko-dark.webp">
-  <img src="media/hero-ko-light.webp" width="100%" alt="Bot Flow: 봇들이 지금 무엇을 하는지, 누가 시켰는지 한눈에 봅니다. 내가 시키면 봇이 시작하고 다른 봇에게 넘기며, 두 줄이 패널로 이어집니다.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/hero-ko-dark.webp">
+  <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/hero-ko-light.webp" width="100%" alt="Bot Flow: 봇들이 지금 무엇을 하는지, 누가 시켰는지 한눈에 봅니다. 내가 시키면 봇이 시작하고 다른 봇에게 넘기며, 두 줄이 패널로 이어집니다.">
 </picture>
 </h1>
 
@@ -50,8 +50,8 @@ Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 �
 ## 주요 기능
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/use-ko-dark.webp">
-  <img src="media/use-ko-light.webp" align="right" width="400" alt="패널을 쓰는 모습. 검은 말풍선을 누르면 그 지시에서 이어진 작업이 강조되고, 새 작업이 N 배지와 함께 들어오고, 끝난 작업이 사라지고, 멈춘 봇이 무엇을 기다리는지 알려 줍니다.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-ko-dark.webp">
+  <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-ko-light.webp" align="right" width="400" alt="패널을 쓰는 모습. 검은 말풍선을 누르면 그 지시에서 이어진 작업이 강조되고, 새 작업이 N 배지와 함께 들어오고, 끝난 작업이 사라지고, 멈춘 봇이 무엇을 기다리는지 알려 줍니다.">
 </picture>
 
 **휴먼 인 더 루프(human-in-the-loop) 대기열.** 내 답이 필요한 질문을 그룹마다 맨 위에, 오래 기다린 순서로 둡니다. 클릭하면 Orca의 해당 질문으로 바로 이동합니다. 패널을 닫아도 질문 건수가 상태 표시줄에 남습니다.
@@ -75,16 +75,16 @@ Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 �
       <h3>지시 추적</h3>
       <p>말풍선을 선택하면 다른 봇에게 넘어간 작업까지 실행 경로가 강조됩니다.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/said-ko-dark.webp">
-        <img src="media/said-ko-light.webp" width="100%" alt="말풍선 하나가 펼쳐져 있고, 그 지시에서 River와 Moss까지 이어지는 경로가 강조돼 있습니다. 나머지는 흐립니다.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/said-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/said-ko-light.webp" width="100%" alt="말풍선 하나가 펼쳐져 있고, 그 지시에서 River와 Moss까지 이어지는 경로가 강조돼 있습니다. 나머지는 흐립니다.">
       </picture>
     </td>
     <td width="50%" valign="top">
       <h3>작업 상세</h3>
       <p>작업을 펼치면 요청자, 최근에 받은 메시지, 현재 동작이 시간순으로 나옵니다.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/job-ko-dark.webp">
-        <img src="media/job-ko-light.webp" width="100%" alt="펼친 작업에 누가 시켰는지, River의 답, Moss가 알린 문제, 지금 하는 일이 시간순으로 나옵니다.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/job-ko-light.webp" width="100%" alt="펼친 작업에 누가 시켰는지, River의 답, Moss가 알린 문제, 지금 하는 일이 시간순으로 나옵니다.">
       </picture>
     </td>
   </tr>
@@ -93,16 +93,16 @@ Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 �
       <h3>정지 사유</h3>
       <p>멈춘 봇을 펼치면 무엇을 기다리는지 나오고 그 봇의 대화로 바로 이동할 수 있습니다.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/stop-ko-dark.webp">
-        <img src="media/stop-ko-light.webp" width="100%" alt="멈춘 봇 세 개 가운데 Moss가 펼쳐져 있고, 기다리는 일 두 건이 나옵니다.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/stop-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/stop-ko-light.webp" width="100%" alt="멈춘 봇 세 개 가운데 Moss가 펼쳐져 있고, 기다리는 일 두 건이 나옵니다.">
       </picture>
     </td>
     <td width="50%" valign="top">
       <h3>봇 그룹</h3>
       <p>그룹마다 독립된 타임라인을 그립니다. 봇의 이름과 아바타는 Orca의 설정을 그대로 씁니다.</p>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/pick-ko-dark.webp">
-        <img src="media/pick-ko-light.webp" width="100%" alt="봇을 고르는 화면. 쇼핑몰 그룹에 봇 네 개, 개인 그룹에 봇 두 개가 있습니다.">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-ko-light.webp" width="100%" alt="봇을 고르는 화면. 쇼핑몰 그룹에 봇 네 개, 개인 그룹에 봇 두 개가 있습니다.">
       </picture>
     </td>
   </tr>
