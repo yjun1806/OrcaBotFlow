@@ -62,7 +62,7 @@ Orca lists the permissions the plugin requests and prints an approval command. R
 
 **Live execution state.** Below the "Now" line, each working bot has a card listing its running jobs. Each job shows the bot that delegated it, the agent running it, its current action and how long that action has taken. Jobs started within the last minute carry an **N** badge.
 
-**Stop reasons.** Bot Flow distinguishes a bot that is waiting from one whose session has exited. It shows what a waiting bot is waiting for and how long each bot has been stopped. Bots and jobs stopped by a usage limit show when the limit resets or when Orca continues them. Orca does not report limits in bot chats on this computer, so those are not marked.
+**Stop reasons.** Bot Flow distinguishes a bot that is waiting from one whose session has exited. It shows what a waiting bot is waiting for and how long each bot has been stopped. For a bot or job stopped by a usage limit, it shows when the limit resets or when Orca will continue the work.
 
 <sub>All screenshots show the real panel with sample data.</sub>
 
@@ -139,7 +139,7 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 **Large groups.** The panel draws as many lanes as fit its width and gathers the other bots in one "+N" lane. Up to three bots with two or more delegations or instructions from you keep their own lanes, along with the most recently active bots. With more than eight working bots, each card folds to one line. A folded card shows the most recently started job, the bot that delegated it and a status icon for each job. Click it to expand.
 
-**Stopped and idle.** A bot with no running job is stopped, idle or blocked. It counts as stopped when it has a waiting job, an exited session, a usage limit or a wait reason recorded in Orca. A job that Orca reports as blocked is listed separately, in orange. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
+**Stopped and idle.** A bot with no running job is stopped, idle or blocked. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job that Orca reports as blocked is listed separately, in orange. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
 
 **Groups.** Open "Choose bots" with the button to the left of Pause. A bot belongs to one group at a time. Click a group title to collapse it.
 
@@ -186,6 +186,7 @@ flowchart TB
 - **Handoff correlation is heuristic.** An arrow is the best match found, not a record kept by Orca.
 - **Instructions can be missing or have no timestamp.** Orca returns only the last 100 entries of a chat, without timestamps. Bot Flow shows a time only for instructions that arrived while the panel was open.
 - **It relies on an internal Orca API.** If an update breaks compatibility, Bot Flow falls back to the public `orca` CLI, and avatars become initials.
+- **Usage limits in a local bot's own chat are not shown.** Orca does not report them. Limits on the jobs delegated to a local bot are shown.
 - **It is verified on macOS only.** On Windows and Linux, the automated tests pass, but the panel has not been tried there.
 
 <details>
