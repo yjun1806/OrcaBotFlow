@@ -215,6 +215,7 @@ test('펼친 작업은 시작부터 지금까지 시간 순서로 나오고, 누
 test('펼친 일마다 그 대화를 여는 단추가 있고, 맡은 에이전트가 없는 작업에는 없다', () => {
   const button = (item: Work) => /<button class="chip"[^>]*data-talk="2"([^>]*)>/.exec(story(item, '2', { ...START, job: item.id, opening: openingOf('2', { dispatch: 'ctx_1' }) }, AT))?.[1]?.trim().replace(/ title=.*/, '')
   assert.equal(button(work('j', { dispatch: 'ctx_1' })), 'data-dispatch="ctx_1" aria-busy="true"')
+  assert.equal(button(work('k', { dispatch: 'ctx_2' })), 'data-dispatch="ctx_2" aria-busy="false"') // 여는 중인 작업만 흐려진다
   assert.equal(button(work('c', { kind: 'chat' })), 'data-chat="c" aria-busy="false"')
   assert.equal(button(work('h', { kind: 'chat', home: true })), 'data-chat="h" aria-busy="false"')
   assert.equal(button(work('n')), undefined)

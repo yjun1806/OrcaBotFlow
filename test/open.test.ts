@@ -43,7 +43,7 @@ test('맡은 작업은 그 일을 하는 에이전트의 대화를 열고, 못 �
   assert.deepEqual(asked, [['s-ctx_1', 'Studio']])
   assert.deepEqual(await openJob({ host: '' }, 'ctx_1', show(false), async () => 's'), { opened: false })
   assert.deepEqual(await openJob({ host: '' }, 'ctx_1', async () => { throw new Error('끊김') }, async () => 's'), { opened: false })
-  assert.deepEqual(await openJob({ host: '' }, 'ctx_1', async () => { throw new Error('물으면 안 된다') }, async () => null), { opened: false })
+  assert.deepEqual([await openJob({ host: '' }, 'ctx_1', show(true), async () => null), asked.length], [{ opened: false }, 2]) // 누가 맡았는지 모르면 찾아보지도 않는다
 })
 test('다른 컴퓨터의 대화는 탭이 열려 있으면 봇의 공간을 거치지 않고 바로 연다', async () => {
   assert.deepEqual(await openChat(never, { ...bot, host: 'Studio' }, 'c', async (key, host) => key === 'c' && host === 'Studio'), { opened: true })
