@@ -31,12 +31,12 @@ const doingOf = ({ stage, liveness }: RawOutput['projection'], messages: readonl
   return { kind: talks(last) && behind(messages) ? 'background' : 'think', since }
 }
 
-/** 앞서 읽은 상태를 지금에 맞춘다. 한도에 걸린 것은 출력이 그대로여도 시간이 지나면 풀리고, 이어서 일하기 시작하면 곧바로 사라져야 한다. */
-export const settled = (doing: Doing | null, { limit, busy, at }: { limit: Limit | null; busy: boolean; at: number | null }, now: number): Doing | null => {
+/** 앞서 읽은 상태를 지금에 맞춘다. 한도에 걸린 것은 출력이 그대로여도 시간이 지나면 풀리고, 이어서 일하기 시작하면 곧바로 사라져야 한다. 출력에는 처음 알린 시각만 남으므로, Orca가 그보다 먼저 풀렸다고 적었으면(lifted) 그쪽을 따른다. */
+export const settled = (doing: Doing | null, { limit, lifted, busy, at }: { limit: Limit | null; lifted: boolean; busy: boolean; at: number | null }, now: number): Doing | null => {
   if (limit && doing?.kind !== 'gone') return { kind: 'limit', since: doing?.since ?? at, limit }
   if (doing?.kind !== 'limit') return doing
   if (busy) return { kind: 'think', since: at }
-  return doing.limit && doing.limit.at <= now ? { kind: 'wait', since: doing.since } : doing
+  return lifted || (doing.limit && doing.limit.at <= now) ? { kind: 'wait', since: doing.since } : doing
 }
 
 /** 작업의 최근 출력에서 지금 하는 일과 바로 앞의 말을 고른다. 명령과 그 결과는 내보내지 않는다. earlier는 앞서 읽은 말이라, 출력을 조금만 받아도 이어진다. */

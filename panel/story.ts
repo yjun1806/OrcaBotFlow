@@ -3,11 +3,11 @@ import { agentIcon } from './agents.ts'
 import { avatar, nameOf } from './bots.ts'
 import type { State } from './state.ts'
 import { DOING, icon } from './icons.ts'
-import { limitText } from './limits.ts'
+import { limitLong, limitText } from './limits.ts'
 import { clock, elapsed, esc, measured } from './text.ts'
 import { t } from './words.ts'
 
-export const wordsOf = (doing: Doing | null, now = Date.now()): readonly [short: string, long: string] => { const words = t.doing[doing?.kind ?? 'unknown']; return doing?.kind === 'limit' ? [limitText(doing.limit, now), limitText(doing.limit, now, words[1])] : words }
+export const wordsOf = (doing: Doing | null, now = Date.now()): readonly [short: string, long: string] => { const words = t.doing[doing?.kind ?? 'unknown']; return doing?.kind === 'limit' ? [limitText(doing.limit, now), limitLong(doing.limit, now)] : words }
 export const titleOf = (work: Work): string => work.title || (work.home ? t.homeChat : t.untitled)
 export const kindOf = (item: { kind: LetterKind }): string => t.kinds[item.kind]
 export const who = (id: string): string => `<span class="who">${avatar(id, { size: 'tiny' })}<b>${esc(nameOf(id))}</b></span>`

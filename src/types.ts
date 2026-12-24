@@ -3,8 +3,8 @@ export type Lang = 'ko' | 'en'
 
 export type Said = { text: string; at: number | null }
 export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'background' | 'think' | 'limit'
-/** 사용 한도에 걸려 멈춘 것. at은 한도가 풀리거나 이어서 할 때, auto는 Orca가 알아서 이어서 하는지다. */
-export type Limit = { at: number; auto: boolean }
+/** 사용 한도에 걸려 멈춘 것. at은 한도가 풀리거나 이어서 할 때, auto는 Orca가 알아서 이어서 하는지다. open은 계정을 바꾸어 그때를 기다리지 않고 지금 이어서 할 수 있는 것이다. */
+export type Limit = { at: number; auto: boolean; open?: boolean }
 /** limit은 한도에 걸린 일에만 있고, 언제 풀리는지 모르면 없다. */
 export type Doing = { kind: DoingKind; since: number | null; note?: string; limit?: Limit }
 export type Live = { run: string | null; doing: Doing | null; now: Said | null; before: Said | null }

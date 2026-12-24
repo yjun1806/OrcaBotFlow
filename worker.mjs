@@ -43,6 +43,14 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
+function mergeDefs(...defs) {
+  const mergedDescriptors = {};
+  for (const def of defs) {
+    const descriptors = Object.getOwnPropertyDescriptors(def);
+    Object.assign(mergedDescriptors, descriptors);
+  }
+  return Object.defineProperties({}, mergedDescriptors);
+}
 var captureStackTrace = "captureStackTrace" in Error ? Error.captureStackTrace : (..._args) => {};
 function isObject(data) {
   return typeof data === "object" && data !== null && !Array.isArray(data);
@@ -1672,6 +1680,9 @@ function looseObject(shape, params) {
     ...normalizeParams(params)
   });
 }
+function catchall(inst, catchall) {
+  return inst.clone(mergeDefs(inst._zod.def, { catchall }));
+}
 var ZodMiniUnion = /* @__PURE__ */ $constructor("ZodMiniUnion", (inst, def) => {
   $ZodUnion.init(inst, def);
   ZodMiniType.init(inst, def);
@@ -2448,10 +2459,22 @@ var count = 0;
 var change = () => ({ rev: count += 1, since: Date.now() });
 var signalOf = ({ rev, since, turn, marks }) => {
   const of = (key) => marks.get(key ?? "") ?? null;
-  return { rev, since, turn, of, at: (key) => of(key)?.at ?? null, busy: (key) => !!of(key)?.busy, limit: (key, now) => {
-    const mark = of(key);
-    return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null;
-  } };
+  return {
+    rev,
+    since,
+    turn,
+    of,
+    at: (key) => of(key)?.at ?? null,
+    busy: (key) => !!of(key)?.busy,
+    limit: (key, now) => {
+      const mark = of(key);
+      return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null;
+    },
+    lifted: (key, now) => {
+      const limit = of(key)?.limit;
+      return !!limit && !inForce(limit, now);
+    }
+  };
 };
 var markOf = (row, now) => ({ ...now, phase: JSON.stringify([row.status ?? row.state, row.children, row.backgroundTasks]), at: typeof row.updatedAt === "number" ? row.updatedAt : null, busy: row.status === "working", limit: limitIn(row.usageLimitContinue) });
 var SESSION = looseObject({ sessionId: string2() });
@@ -3196,6 +3219,31 @@ var reachBack = async (host, since, read = get) => {
 };
 var mailOf = (host) => boxes.get(host)?.letters ?? [];
 
+// src/orca/room.ts
+var USAGE = object({ status: literal("ok"), rateLimits: catchall(object({ updatedAt: number2() }), unknown()) });
+var WINDOW2 = object({ usedPercent: number2(), resetsAt: nullish2(number2()) });
+var SAME_MS = 300000;
+var roomIn = (value, { at }, since) => {
+  const { data } = USAGE.safeParse(value);
+  if (!data || data.rateLimits.updatedAt < (since ?? 0))
+    return false;
+  const windows = Object.values(data.rateLimits).flatMap((item) => WINDOW2.safeParse(item).data ?? []);
+  return windows.length > 0 && windows.every(({ usedPercent, resetsAt }) => usedPercent < 100 && Math.abs((resetsAt ?? 0) - at) > SAME_MS);
+};
+var AGAIN_MS5 = 60000;
+var KEPT2 = 50;
+var rooms = new Map;
+var roomNow = ({ host, session, limit, since }, now, ask = call) => {
+  const key = `${host} ${limit.at}`, old = rooms.get(key);
+  if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS5)) {
+    once(`room ${key}`, async () => {
+      const open = await ask("agentSession.accountUsage", { sessionId: session }, host).then((value) => roomIn(value, limit, since), () => false);
+      rooms = tail(put(rooms, key, { at: now, open }), KEPT2);
+    });
+  }
+  return !!old?.open;
+};
+
 // src/work/live.ts
 var TOOLS = { Bash: "command", Edit: "edit", Write: "edit", MultiEdit: "edit", NotebookEdit: "edit", Read: "read", Grep: "read", Glob: "read", Task: "delegate", Agent: "delegate", WebSearch: "web", WebFetch: "web" };
 var readable = (text, lang) => lang === "ko" ? korean(text) : !!text?.trim();
@@ -3225,14 +3273,14 @@ var doingOf = ({ stage, liveness }, messages, lang) => {
     return { kind: "background", since: held.since ?? since, note: waitedFor(held, lang) };
   return { kind: talks(last) && behind(messages) ? "background" : "think", since };
 };
-var settled2 = (doing, { limit, busy, at }, now) => {
+var settled2 = (doing, { limit, lifted, busy, at }, now) => {
   if (limit && doing?.kind !== "gone")
     return { kind: "limit", since: doing?.since ?? at, limit };
   if (doing?.kind !== "limit")
     return doing;
   if (busy)
     return { kind: "think", since: at };
-  return doing.limit && doing.limit.at <= now ? { kind: "wait", since: doing.since } : doing;
+  return lifted || doing.limit && doing.limit.at <= now ? { kind: "wait", since: doing.since } : doing;
 };
 var liveOf = ({ projection, transcript }, startedAt = 0, lang = "ko", earlier = []) => {
   const messages = transcript?.messages ?? [];
@@ -3286,10 +3334,10 @@ var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () =
 var LONG2 = 24;
 var SHORT2 = 8;
 var RECENT_MS = 1e4;
-var KEPT2 = 200;
+var KEPT3 = 200;
 var outputs = new Map;
 var keep = (id, output) => {
-  outputs = tail(new Map([...drop(outputs, id), [id, output]]), KEPT2);
+  outputs = tail(new Map([...drop(outputs, id), [id, output]]), KEPT3);
   return output.live;
 };
 var readOutput = async (id, dispatch, { host, at }, lang, signal) => {
@@ -3314,7 +3362,8 @@ var readJob = async (job, lang, signal = null) => {
     return { ...job, ...STILL, kind: "job" };
   const { dispatch, host } = job, live = (dispatch && job.state !== "waiting" ? await readOutput(job.id, dispatch, job, lang, signal).catch(() => null) : null) ?? STILL;
   const key = signal && dispatch ? await workerOf(dispatch, host) : null, now = Date.now();
-  return { ...job, ...live, doing: settled2(live.doing, { limit: signal?.limit(key, now) ?? null, busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), kind: "job" };
+  const doing = settled2(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), limit = doing?.kind === "limit" ? doing.limit : null;
+  return { ...job, ...live, doing: doing && limit && roomNow({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, kind: "job" };
 };
 
 // src/work/sessions.ts
@@ -3356,12 +3405,12 @@ var readLetters = async (host, lists, signal) => {
     await back;
   return mailOf(host);
 };
-var limitsOf = (bots, signal, now) => new Map(bots.map(({ id, chats }) => {
+var limitsOf = (bots, signal, now, room = roomNow) => new Map(bots.map(({ id, host, chats }) => {
   const found = chats.flatMap((chat) => {
-    const limit = signal?.limit(chat.id, now);
-    return limit ? [{ ...limit, since: signal?.at(chat.id) ?? null }] : [];
+    const limit = signal?.limit(chat.id, now), since = signal?.at(chat.id) ?? null;
+    return limit ? [{ ...limit, since, ...room({ host, session: chat.id, limit, since }, now) ? { open: true } : {} }] : [];
   });
-  return [id, found.sort((a, b) => a.at - b.at)[0] ?? null];
+  return [id, found.sort((a, b) => Number(!!b.open) - Number(!!a.open) || a.at - b.at)[0] ?? null];
 }));
 var REST_MS2 = 12000;
 var latest2 = new Map;

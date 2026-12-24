@@ -1,4 +1,5 @@
 import { get, READS } from '../orca/reads.ts'
+import { roomNow } from '../orca/room.ts'
 import { quiet, type Signal } from '../orca/signal.ts'
 import type { Lang, Live } from '../types.ts'
 import { drop, tail } from '../util/maps.ts'
@@ -36,5 +37,6 @@ export const readJob = async (job: Job, lang: Lang, signal: Signal | null = null
   if (job.state === 'unverifiable') return { ...job, ...STILL, kind: 'job' } // Orca도 살아 있는지 모르는 작업
   const { dispatch, host } = job, live = (dispatch && job.state !== 'waiting' ? await readOutput(job.id, dispatch, job, lang, signal).catch(() => null) : null) ?? STILL
   const key = signal && dispatch ? await workerOf(dispatch, host) : null, now = Date.now()
-  return { ...job, ...live, doing: settled(live.doing, { limit: signal?.limit(key, now) ?? null, busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), kind: 'job' }
+  const doing = settled(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), limit = doing?.kind === 'limit' ? doing.limit : null
+  return { ...job, ...live, doing: doing && limit && roomNow({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, kind: 'job' }
 }

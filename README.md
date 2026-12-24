@@ -66,7 +66,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
 
 **Live execution state.** Below the "Now" line, each working bot has a card listing its running jobs. Each job shows the bot that delegated it, the agent running it, its current action and how long that action has taken. Jobs started within the last minute carry an **N** badge.
 
-**Stop reasons.** Bot Flow distinguishes a bot that is waiting from one whose session has exited. It shows what a waiting bot is waiting for and how long each bot has been stopped. For a bot or job stopped by a usage limit, it shows when the limit resets or when Orca will continue the work.
+**Stop reasons.** Bot Flow distinguishes a bot that is waiting from one whose session has exited. It shows what a waiting bot is waiting for and how long each bot has been stopped. For a bot or job stopped by a usage limit, it shows when the limit resets or when Orca will continue the work. If you switch to an account with room, the label changes to "Limit lifted".
 
 <sub>All screenshots show the real panel with sample data.</sub>
 
@@ -187,6 +187,7 @@ flowchart TB
 - **Process isolation.** A dedicated Node.js worker process on the local host collects the data. The panel only renders it.
 - **Adaptive polling.** The panel refreshes every 3 seconds while jobs are running and every 8 seconds otherwise, and pauses while hidden. In the background, the worker checks for open questions every minute and for new instructions every 10 minutes.
 - **Change detection.** The worker subscribes to the agent status stream on remote hosts and reads every agent state in one request on the local host. It then refetches only the bots and jobs that changed, and rechecks unchanged ones at least once a minute.
+- **Limit recheck.** While a chat is stopped by a usage limit, the worker asks Orca once a minute for the usage of the account that chat now uses. It shows "Limit lifted" only if that account has usage left and is not under the limit that stopped the chat. The account name and email are not used.
 - **Connection reuse.** Each remote host gets one encrypted WebSocket, closed after 20 seconds without requests.
 - **Fault isolation.** One unreachable host does not hold up the others. It is probed in the background and rejoins once it responds.
 - **Handoff correlation.** Orca does not record who requested a job. To infer the requester, Bot Flow takes the messages the bot received in the 45 minutes before the job started and scores each one on word overlap, proximity in time and message type. If no message reaches the threshold, it draws no arrow.
