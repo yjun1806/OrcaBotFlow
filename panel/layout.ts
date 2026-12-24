@@ -44,6 +44,9 @@ const rowsOf = (events: readonly Past[]) => events.reduce<readonly Row[]>((rows,
   return found ? rows.map((row) => (row === found ? { ...row, events: [...row.events, event] } : row)) : [...rows, { key, id: event.id, type: event.type, at: event.at, events: [event] }]
 }, [])
 
+/** 그 봇의 작업이 시작된 줄. 한 줄에서 여럿이 시작해도 시작점은 하나다. */
+export const startsOf = (rows: readonly Row[], bot: string): Row[] => rows.filter((row) => row.events.some((event) => event.type === 'start' && event.bot === bot))
+
 export const widthOf = (word: string) => [...word].reduce((sum, char) => sum + (/[ᄀ-ᇿ⺀-힯豈-﫿＀-￯]/.test(char) ? 11.5 : 7), 0)
 
 /** 그룹 안에서 일이나 맥락을 주고받은 봇. 나머지는 혼자 일하는 봇이라 그래프에 줄을 두지 않는다. */

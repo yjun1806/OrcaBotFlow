@@ -2,6 +2,7 @@ import { tone } from './bots.ts'
 import type { GroupFlow } from '../src/types.ts'
 import { draw, layer, type Shape } from './layer.ts'
 import type { Lane, Layout, Past, Solo } from './layout.ts'
+import { startsOf } from './layout.ts'
 import { botKey, relatedTo } from './related.ts'
 
 const PASS = 'var(--pass)' // 봇끼리 넘긴 것은 회색이다. 봇의 색은 지금 이어지는 일에만 쓴다.
@@ -11,7 +12,7 @@ const topOf = (box: Element, node: Element) => node.getBoundingClientRect().top 
 /** 켜서 보여 줄 길. 넘긴 맥락 하나는 보낸 봇에서 받는 봇의 지금까지, 내가 한 말은 그 말로 이어진 일 모두까지 간다. */
 type Part = { path: string; tone: string }
 export type Route = { id: string; parts: readonly Part[] }
-type Busy = Lane & { dots: { id: string; y: number }[]; started: number[]; head: number; down: string; stub: string; top: number; last: number }
+type Busy = Lane & { dots: { id: string; y: number }[]; started: { key: string; y: number }[]; head: number; down: string; stub: string; top: number; last: number }
 type Arrow = { event: Past; y: number; from: number; x: number; path: string }
 
 /** 얼굴이 자리를 옮기는 동안에는 지금 보이는 자리에서 줄을 내린다. 그래서 봇이 들고 나면 줄도 얼굴과 함께 미끄러진다. */
@@ -28,8 +29,8 @@ const measure = (box: HTMLElement, layout: Layout) => {
   const busy = layout.lanes.filter((lane) => lane.jobs.length).map((lane): Busy => {
     const { x, cable } = lane, y = now + lane.level, head = heads.get(lane.id) ?? now, r = 7, q = 6
     const down = `V${y - r}Q${x} ${y} ${x - r} ${y}H${cable + r}Q${cable} ${y} ${cable} ${y + r}V${head - q}`, stub = `Q${cable} ${head} ${cable + q} ${head}H${rail}` // 모서리는 봇 얼굴 뒤에 놓인다
-    const dots = lane.jobs.map((work) => ({ id: work.id, y: tips.get(work.id) ?? head })), started = [...new Set(lane.jobs.flatMap((work) => rowY(work.id) ?? []))]
-    return { ...lane, dots, started, head, down, stub, top: Math.min(now, ...started), last: dots.at(-1)?.y ?? head }
+    const dots = lane.jobs.map((work) => ({ id: work.id, y: tips.get(work.id) ?? head })), started = startsOf(layout.rows, lane.id).flatMap((row) => { const y = rows.get(row.id); return y == null ? [] : [{ key: row.key, y }] })
+    return { ...lane, dots, started, head, down, stub, top: Math.min(now, ...started.map((row) => row.y)), last: dots.at(-1)?.y ?? head }
   })
   // 카드가 없는 봇에게 넘긴 맥락은 「지금」 선까지만 간다.
   const pathTo = (bot: string, job: string | null) => {
@@ -74,7 +75,7 @@ export const drawWires = (box: HTMLElement, plan: Layout, group: GroupFlow): Map
   // 혼자 일하는 봇은 카드 안에서 얼굴과 하는 일만 잇는다.
   draw(dash, 'solo', alone.map((lane) => line(lane.id, 'flow', PASS, `M${rail} ${lane.top}V${lane.last}`)))
   draw(top, 'gives', distinct(arrows).map((item) => ({ key: item.event.id, html: arrow(item) })))
-  draw(top, 'starts', busy.flatMap((lane) => lane.started.map((y, i) => ({ key: `${lane.id} ${layout.rowOf.get(lane.jobs[i]?.id ?? '') ?? i}`, html: `<circle style="--tone:${tone(lane.id)}" cx="${lane.x}" cy="${y}" r="3.5"/>` }))))
+  draw(top, 'starts', busy.flatMap((lane) => lane.started.map(({ key, y }) => ({ key: `${lane.id} ${key}`, html: `<circle style="--tone:${tone(lane.id)}" cx="${lane.x}" cy="${y}" r="3.5"/>` }))))
   layer(top, 'picked')
   const routes = arrows.map(({ event, y, from, x, path }) => ({ row: layout.rowOf.get(event.id), id: event.pass?.id ?? '', parts: [{ path: `M${from} ${y}H${x}${path}`, tone: tone(event.bot) }] }))
   const shared = layout.rows.map((row) => routes.filter((route) => route.row === row.id)).flatMap((list): Route[] => (list.length > 1 ? [{ id: list.map((route) => route.id).join(' '), parts: list.flatMap((route) => route.parts) }] : []))

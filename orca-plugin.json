@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-flow",
   "name": "Bot Flow",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "See what each of your bots is doing now and who asked for it, on one live timeline per group. Bots waiting for your answer come first.",
   "icon": "assets/icon.png",
   "author": {

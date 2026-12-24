@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { agentIcon } from '../panel/agents.ts'
 import { assignTones, know, restoreTones } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
-import { layoutOf } from '../panel/layout.ts'
+import { layoutOf, startsOf } from '../panel/layout.ts'
 import { headline, subline } from '../panel/head.ts'
 import { isFresh, nextStale, sightsOf } from '../panel/fresh.ts'
 import { botKey, relatedTo } from '../panel/related.ts'
@@ -76,6 +76,14 @@ test('같은 분에 같은 봇이 시킨 일은 지난 일 한 줄에 모이고,
   const { rows, rowOf } = layout(group([bot('1'), bot('2', job('a', 60_000, '1'), job('d', 150_000, '1')), bot('3', job('b', 90_000, '1'), job('c', 90_000, '2'))]))
   assert.deepEqual(rows.map((row) => row.events.map((event) => event.id)), [['a', 'b'], ['c'], ['d']])
   assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => rowOf.get(id)), ['a', 'a', 'c', 'd'])
+})
+
+test('한 줄에서 한 봇이 작업 여럿을 시작해도 시작점은 하나이고, 시작점끼리 이름이 겹치지 않는다', () => {
+  const job = (id: string, at: number) => work(id, { at, by: pass('1', '2', { id: `m${id}` }) })
+  const { rows } = layout(group([bot('1'), bot('2', job('a', 60_000), job('b', 90_000), job('c', 150_000)), bot('3', job('d', 90_000))]))
+  assert.deepEqual(startsOf(rows, '2').map((row) => row.id), ['a', 'c'])
+  assert.equal(new Set(startsOf(rows, '2').map((row) => row.key)).size, 2)
+  assert.deepEqual([startsOf(rows, '3').map((row) => row.id), startsOf(rows, '1')], [['a'], []])
 })
 
 const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
