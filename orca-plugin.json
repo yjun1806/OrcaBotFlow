@@ -3,7 +3,7 @@
   "id": "bot-flow",
   "name": "Bot Flow",
   "version": "0.0.7",
-  "description": "Watch your bot orchestration live: what each bot is doing now and who asked for it, on one timeline per group. Bots waiting for your answer come first.",
+  "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it and what needs your answer, on one timeline per group.",
   "icon": "assets/icon.png",
   "author": {
     "name": "yjun1806"
