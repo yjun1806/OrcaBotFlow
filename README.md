@@ -148,13 +148,13 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 ```mermaid
 flowchart LR
-  panel["Panel<br>renders the timeline"]
-  worker["Worker process<br>collects, correlates, redacts"]
   local["Local bots"]
   remote["Bots on paired hosts"]
-  panel <-- "3 s or 8 s polling" --> worker
-  worker <-- "Orca runtime" --> local
-  worker <-- "encrypted WebSocket" --> remote
+  worker["Worker process<br>collects, correlates, redacts"]
+  panel["Panel<br>renders the timeline"]
+  local <-- "Orca runtime" --> worker
+  remote <-- "encrypted WebSocket" --> worker
+  worker <-- "3 s or 8 s polling" --> panel
 ```
 
 - **Process isolation.** A dedicated Node.js worker process on the local host collects the data. The panel only renders it.
@@ -166,7 +166,7 @@ flowchart LR
 
 ## Security and privacy
 
-**Bot Flow is read-only.** It never messages your bots or changes their work. There is no telemetry, and data moves only between your own hosts. Before job and message text reaches the panel, the worker redacts links, email addresses, phone numbers and strings that look like credentials. Redaction is pattern-based and can miss some.
+**Bot Flow is read-only.** It never messages your bots or changes their work. There is no telemetry, and data moves only between your own hosts. Before job and message text reaches the panel, the worker redacts links, email addresses, phone numbers and strings that look like credentials. Redaction is pattern-based and can miss some. To report a vulnerability, follow the [security policy](.github/SECURITY.md).
 
 | Permission | Purpose |
 | --- | --- |
@@ -199,16 +199,7 @@ flowchart LR
 
 Bot Flow is written in TypeScript. The panel lives in `panel/`, and the worker that reads Orca lives in `src/`. `worker.mjs` and `index.html` are build artifacts, so do not edit them directly. zod is bundled, so there are no runtime dependencies to install.
 
-```sh
-bun install
-bun run check   # type check
-bun run test
-bun run build
-orca plugin validate .
-bun run bump    # increment the patch version
-```
-
-`bun demo/build.ts` builds the panel with sample data into `demo/out/index.html`, which opens in any browser. The hero image at the top is rendered from `demo/hero.html`.
+Setup, checks and the pull request process are in [CONTRIBUTING.md](.github/CONTRIBUTING.md). Issues and pull requests are welcome in English and Korean.
 
 Versions follow `0.0.N`, incremented once for every change merged into `main`.
 

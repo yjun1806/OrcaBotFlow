@@ -1,0 +1,27 @@
+name: pr-description
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sections:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      # 설명은 남이 쓴 글이라 명령에 끼워 넣지 않고 환경 변수로만 넘긴다.
+      - run: node scripts/pr-sections.ts
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}

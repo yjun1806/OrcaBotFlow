@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in Bot Flow is wrong
+title: '[Bug]: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Korean, either is fine. 한국어로 써도 됩니다.
+
+        **Issues are public.** Remove real bot names, chats, hosts and credentials from text, logs and screenshots.
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened?
+      description: What you saw, what you expected, and the steps that lead there.
+      placeholder: |
+        Expected:
+        Actual:
+
+        Steps:
+        1.
+        2.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true
+  - type: dropdown
+    id: hosts
+    attributes:
+      label: Where do your bots run?
+      options: [On this computer, On a remote host, Both]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: '`orca --version` and `orca plugin list` print them.'
+      placeholder: Orca 1.4.321, Bot Flow 0.0.8
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The output of `orca plugin logs yjun1806.bot-flow`. Read it before you paste it.
+      render: text

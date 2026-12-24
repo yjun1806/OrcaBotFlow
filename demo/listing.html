@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- 플러그인 목록에 올리는 큰 화면 그림. 1600×1000으로 열어 찍는다. 주소에 ?shot=paths&theme=dark 를 붙여 바꾼다. 패널 그림은 media/의 것을 그대로 쓴다. 글꼴 Geist.woff2는 저장소에 없으니 이 폴더에 두고 찍는다. -->
+<meta charset="utf-8">
+<title>Bot Flow listing</title>
+<style>
+  @font-face { font-family: Geist; src: url(Geist.woff2); font-weight: 100 900; }
+  :root { --bg: #f2f1ee; --ink: #141414; --muted: #63615c; --shade: 0 40px 80px -30px #1414142e; }
+  .dark { --bg: #17181a; --ink: #f3f2ef; --muted: #a5a39e; --shade: 0 40px 80px -30px #000000b0; }
+  * { box-sizing: border-box; margin: 0; }
+  body { display: grid; grid-template-columns: 624px 624px; justify-content: center; gap: 0 96px; width: 1600px; height: 1000px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Geist, sans-serif; }
+  section { display: grid; grid-template-rows: 176px 1fr; }
+  header { align-self: end; padding: 0 4px 28px; }
+  h2 { font-size: 40px; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
+  p { margin-top: 6px; font-size: 24px; line-height: 1.35; letter-spacing: -.01em; color: var(--muted); }
+  img { display: block; width: 624px; border-radius: 28px; box-shadow: var(--shade); }
+</style>
+<script>
+  const query = new URLSearchParams(location.search), theme = query.get('theme') === 'dark' ? 'dark' : 'light'
+  const SHOTS = {
+    paths: [['said', 'Trace an instruction', 'From what you asked to every job it led to'], ['job', 'Inspect a job', 'Who requested it and what it is doing now']],
+    teams: [['stop', 'Find out why a bot stopped', 'What it is waiting for, and for how long'], ['pick', 'Group bots by team', 'Each group gets its own timeline']]
+  }
+  document.documentElement.classList.toggle('dark', theme === 'dark')
+  document.write(`<body>${(SHOTS[query.get('shot')] ?? SHOTS.paths).map(([file, title, text]) => `<section><header><h2>${title}</h2><p>${text}</p></header><img src="../media/${file}-${theme}.webp" alt=""></section>`).join('')}`)
+</script>
