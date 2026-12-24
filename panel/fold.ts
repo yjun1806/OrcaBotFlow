@@ -1,4 +1,5 @@
 import type { Work } from '../src/types.ts'
+import { giverMark } from './givers.ts'
 import { DOING, icon, type Icon } from './icons.ts'
 import { held, type Layout, MORE, type Solo } from './layout.ts'
 import { botKey } from './related.ts'
@@ -17,10 +18,10 @@ export const cover = (id: string, name: string, jobs: readonly Work[], open: boo
   const label = esc(`${name}: ${jobs.map((work) => `${titleOf(work)} (${wordsOf(work.doing)[0]})`).join(', ')}`)
   return `<button class="cover" data-card="${open ? '' : esc(id)}" aria-expanded="${open}" aria-label="${label}" title="${open ? '' : label}"></button>`
 }
-/** 한 줄로 접은 카드. 마지막에 시작한 일의 제목과, 하는 일마다 상태 아이콘 하나를 둔다. */
-export const brief = (jobs: readonly Work[]): string => {
+/** 한 줄로 접은 카드. 마지막에 시작한 일을 준 봇과 제목, 하는 일마다 상태 아이콘 하나를 둔다. */
+export const brief = (jobs: readonly Work[], bot: string): string => {
   const last = jobs.at(-1), shown = jobs.length > MARKS ? jobs.slice(1 - MARKS) : jobs, rest = jobs.length - shown.length
-  return `<span class="brief" data-key="brief">${last ? esc(titleOf(last)) : ''}</span><span class="marks" data-key="marks">${rest ? `<small>+${rest}</small>` : ''}${shown.map((work) => `<i class="${held(work) ? 'held' : ''}" data-key="mark-${esc(work.id)}">${icon(iconOf(work))}</i>`).join('')}</span>`
+  return `${last ? giverMark(last, bot) : ''}<span class="brief" data-key="brief">${last ? esc(titleOf(last)) : ''}</span><span class="marks" data-key="marks">${rest ? `<small>+${rest}</small>` : ''}${shown.map((work) => `<i class="${held(work) ? 'held' : ''}" data-key="mark-${esc(work.id)}">${icon(iconOf(work))}</i>`).join('')}</span>`
 }
 /** 「+12」. 두 자리를 넘으면 얼굴 자리에 들어가지 않는다. */
 export const plus = ({ folded, lanes }: Layout): string => `+${Math.min(99, folded.length || (lanes.at(-1)?.bots.length ?? 0))}`

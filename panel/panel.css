@@ -253,7 +253,14 @@ time { color: var(--muted); font-size: var(--f1); }
 .bot > h3 { display: flex; align-items: center; gap: var(--s1); min-height: var(--l2); margin: 0 0 var(--s0) calc((var(--a2) + var(--s2)) * -1); font-size: var(--f3); line-height: var(--l2); font-weight: var(--w3); }
 .bot > h3 > .avatar { margin-right: var(--s1); }
 .bot > h3 > .avatar + span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.where { display: inline-flex; flex: none; color: var(--muted); }
+.where, .from { display: inline-flex; align-items: center; flex: none; color: var(--muted); }
+/* 누구에게 받은 일인지: 준 봇의 얼굴에서 제목 쪽으로 가는 화살표. */
+.from { gap: var(--s0); }
+.from > .icon { width: 12px; height: 12px; }
+.lean .from { margin-left: var(--s1); }
+.lean .from + .brief { margin-left: 0; }
+.avatar.me { background: var(--mine); color: var(--bg); }
+.avatar.me .icon { width: 11px; height: 11px; stroke-width: 1.8; }
 .where .icon { width: var(--i1); height: var(--i1); }
 /* 봇이 많은 그룹의 카드. 누르기 전에는 한 줄이다: 얼굴, 이름, 마지막에 시작한 일, 하는 일마다 상태 하나. */
 .bot.slim > h3 { position: relative; }
@@ -275,9 +282,9 @@ time { color: var(--muted); font-size: var(--f1); }
 .marks > .held .icon { stroke-width: 2.6; stroke-linecap: butt; }
 .marks > small { padding-right: var(--s0); font-size: var(--f0); }
 .avatar.plus { background: none; overflow: visible; font-size: var(--f0); font-weight: var(--w3); letter-spacing: -.02em; color: var(--muted); }
-.others > h3 > .avatar + span { font-weight: var(--w2); color: var(--muted); }
-.tally { gap: var(--s2); margin-left: auto; }
-.tally > span { display: inline-flex; align-items: center; gap: var(--s0); }
+.bot.others > h3 > .avatar + span { max-width: none; font-weight: var(--w2); color: var(--muted); }
+.tally { flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); height: var(--l1); overflow: hidden; } /* 폭에 들어가지 않는 것은 적은 것부터 빠진다 */
+.tally > span { display: inline-flex; align-items: center; gap: var(--s0); height: var(--l1); }
 .tally .icon { width: 12px; height: 12px; }
 .others .chev { margin-left: var(--s1); color: var(--muted); }
 .cover[aria-expanded=true] ~ .chev { transform: rotate(180deg); }

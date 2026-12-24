@@ -29,5 +29,5 @@ const timer = (doing: Doing | null, now: number) => (doing?.since ? `<span data-
 const status = (work: Work, now: number, bare: boolean) => `<b class="state" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing)[1]}">${bare ? '' : icon(DOING[work.doing?.kind ?? 'unknown'])}${wordsOf(work.doing)[0]} ${timer(work.doing, now)}</b>`
 /** 방금 시작한 일의 표시. */
 export const newMark = (): string => `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>`
-/** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. 왼쪽 줄에 상태의 아이콘이 이미 있으면(marked) 되풀이하지 않는다. */
-export const heading = (work: Work, bot: string | null, now: number, { fresh = false, marked = false } = {}): string => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${fresh ? newMark() : ''}${status(work, now, marked)}</span>`
+/** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. 왼쪽 줄에 상태의 아이콘이 이미 있으면(marked) 되풀이하지 않는다. from은 누가 준 일인지다. */
+export const heading = (work: Work, bot: string | null, now: number, { fresh = false, marked = false, from = '' } = {}): string => `<span class="name">${from}${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${fresh ? newMark() : ''}${status(work, now, marked)}</span>`

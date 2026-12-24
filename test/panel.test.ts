@@ -66,6 +66,9 @@ test('같은 그룹에서 색이 거의 같으면 그 얼굴의 다음 색이나
   assert.deepEqual([...given.keys()], ['a', 'b', 'c', 'none'])
   assert.deepEqual(hues([...given.values()].slice(0, 3)), [30, 170, 240])
   assert.equal(new Set(hues([...given.values()])).size, 4)
+  // 얼굴에 색이 하나뿐인 봇끼리는 그 색과 닮은 색으로 나뉜다. 파란 얼굴에 올리브색 줄이 나오지 않는다.
+  const blue = picture([1, SKY], [0.5, CREAM]), alike = hues([...share(['a', 'b', 'c'], new Map([['a', blue], ['b', blue], ['c', blue]])).values()])
+  assert.ok(new Set(alike).size === 3 && alike.every((h) => Math.abs(h - 240) <= 50), alike.join())
   assert.match(rulesOf(given), /^:root\{--tone-a:oklch\(.*--tone-none:oklch\(.*\}:root\.dark\{--tone-a:oklch\(/)
   assert.equal(tone('a"b'), 'var(--tone-a_b, var(--pass))')
 })
@@ -280,4 +283,11 @@ test('혼자 일하는 봇이 많아도 카드를 한없이 늘어놓지 않는�
   const item = group(Array.from({ length: 30 }, (_, i) => bot(`${i + 1}`, work(`w${i + 1}`)))), { lanes, alone, folded, compact } = layout(item), near = layout(group(item.bots.slice(0, 11)))
   assert.deepEqual([lanes.length, alone.length, folded.length, compact], [0, 10, 20, true])
   assert.deepEqual([near.alone.length, near.folded.length], [11, 0]) // 하나만 남기고 접지 않는다
+})
+test('접힌 카드에도 작업마다 누구에게 받은 일인지 제목 앞에 나온다', () => {
+  const by = (from: string) => ({ at: 5, by: pass(from, '3') }), from = (...works: Work[]) => [...page(group([bot('1'), bot('2'), bot('3', ...works)])).matchAll(/<span class="name"><span class="from"[^>]*><span class="avatar tiny(?: me)?" (?:data-bot="(\w)")?/g)].map(([, id]) => id)
+  assert.deepEqual(from(work('a', by('1')), work('b', by('2')), work('c', by('1'))), ['1', '2', '1'])
+  assert.deepEqual(from(work('a', by('3')), work('b')), []) // 스스로 나눈 일과 준 봇을 모르는 일
+  const lean = crowd(12), html = flowView([{ group: lean, title: '', layout: layout(lean) }], START, AT)
+  assert.match(html, /class="from"[^>]*><span class="avatar tiny" data-bot="1"[\s\S]*?class="brief"/)
 })

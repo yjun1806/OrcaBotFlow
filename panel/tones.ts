@@ -49,13 +49,15 @@ const within = (value: number, low: number, high: number) => Math.min(high, Math
 /** 두 테마의 바탕에서 보이면서 부담스럽지 않은 밝기로 맞춘다. 색상은 그대로 둔다. */
 const fit = ({ l, c, h }: Shade, dark: boolean): Shade => ({ l: dark ? within(l, 0.68, 0.82) : within(l, 0.6, 0.74), c: c < GRAY ? c : within(c, 0.1, 0.17), h })
 const SPARE: readonly Shade[] = [255, 145, 350, 290, 215, 15, 110, 320].map((h) => ({ l: 0.67, c: 0.14, h })) // 얼굴에 색이 없거나 같은 얼굴이 여럿일 때 쓴다
-const CLOSE = 0.07
+const CLOSE = 0.055
+/** 얼굴의 색과 닮았지만 구별되는 색. 색상을 조금씩 돌리고, 그래도 겹치면 밝기를 바꾼다. */
+const kin = (shade: Shade | undefined): Shade[] => (!shade ? [] : shade.c < GRAY ? [0.62, 0.74].map((l) => ({ ...shade, l })) : [25, -25, 45, -45].map((turn) => ({ ...shade, h: (shade.h + turn + 360) % 360 })))
 const place = (shade: Shade): Lab => { const { l, c, h } = fit(shade, false), turn = h * Math.PI / 180; return [l, c * Math.cos(turn), c * Math.sin(turn)] }
-/** 한 그룹의 봇에게 색을 하나씩 준다. 앞선 봇과 거의 같은 색이면 그 얼굴의 다음 색을, 그것도 없으면 남은 색을 준다. */
+/** 한 그룹의 봇에게 색을 하나씩 준다. 앞선 봇과 거의 같은 색이면 그 얼굴의 다음 색이나 얼굴과 닮은 색을 주고, 그것도 다 쓰였으면 겹치더라도 제 얼굴의 색을 준다. 얼굴에 색이 없는 봇만 남은 색을 받는다. */
 export const share = (ids: readonly string[], shades: ReadonlyMap<string, readonly Shade[]>): ReadonlyMap<string, Shade> => ids.reduce<ReadonlyMap<string, Shade>>((given, id) => {
   const own = shades.get(id)
   if (!own) return given
-  const free = [...own, ...SPARE].find((shade) => [...given.values()].every((other) => apart(place(shade), place(other)) >= CLOSE)) ?? own[0] ?? SPARE[given.size % SPARE.length]
+  const free = (own.length ? [...own, ...kin(own[0])] : SPARE).find((shade) => [...given.values()].every((other) => apart(place(shade), place(other)) >= CLOSE)) ?? own[0] ?? SPARE[given.size % SPARE.length]
   return free ? new Map([...given, [id, free]]) : given
 }, new Map())
 

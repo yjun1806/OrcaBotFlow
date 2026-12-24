@@ -6,6 +6,7 @@ import { chosen, newGroup, openTo, remove, rename, restore, titleOf, toggle, tog
 import { nextStale, sightsOf } from './fresh.ts'
 import { headline, notice, subline } from './head.ts'
 import { layoutOf } from './layout.ts'
+import { isBot } from './related.ts'
 import { arriving, follow, grow, heights, hush, watchAsks, watchAway } from './motion.ts'
 import { load, request, save, type Wanted } from './orca.ts'
 import { patch } from './patch.ts'
@@ -223,7 +224,8 @@ let typing = 0
 
 /** 누른 자리에 적힌 이름마다 할 일. 바깥 것까지 모두 찾으므로 한 번 눌러 두 가지가 될 수도 있다. */
 const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
-  open: (id) => set({ open: state.open === id ? '' : id }),
+  // 얼굴을 누르면 그 봇만 남도록, 다른 봇에서 펼친 것은 접는다.
+  open: (id) => set({ open: state.open === id ? '' : id, ...(isBot(id) ? { card: '', job: '' } : {}) }),
   job: (id) => set({ job: state.job === id ? '' : id, open: '' }), // 접은 작업의 원문이 강조로 남지 않게 한다
   card: (id) => set({ card: id, open: '', job: '' }), // 카드를 닫으면 그 안에서 펼친 작업도 접는다
   more: (id) => set({ more: flip(state.more, id) }),

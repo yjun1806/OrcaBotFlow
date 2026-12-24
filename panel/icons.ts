@@ -32,7 +32,8 @@ const ICONS = {
   warn: '<g transform="scale(.6667)" stroke-width="2"><path d="M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/></g>',
   done: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></g>',
   reply: '<g transform="scale(.6667)" stroke-width="2"><path d="M20 18v-2a4 4 0 0 0-4-4H4M9 17l-5-5 5-5"/></g>',
-  given: '<g transform="scale(.6667)" stroke-width="2"><path d="M15 10l5 5-5 5M4 4v7a4 4 0 0 0 4 4h12"/></g>',
+  // 그래프의 화살표처럼 준 쪽에서 받은 쪽을 가리킨다
+  given: '<path d="M2.5 8h11M9.8 4.3 13.5 8l-3.7 3.7"/>',
   news: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></g>',
   plan: '<g transform="scale(.6667)" stroke-width="2"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"/><circle cx="16" cy="16" r="6"/></g>',
   moon: '<g transform="scale(.6667)" stroke-width="2"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></g>',

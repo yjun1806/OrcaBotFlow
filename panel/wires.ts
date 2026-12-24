@@ -57,7 +57,10 @@ const measure = (box: HTMLElement, layout: Layout) => {
   const cardOf = (bot: string) => alone.find((item) => item.id === bot && item.joined) ?? busy.find((item) => item.bots.includes(bot))
   const pathTo = (bot: string, job: string | null) => {
     const lane = busy.find((item) => item.bots.includes(bot)), card = cardOf(bot)
-    return lane && card ? `${joinAt(lane.x, now)}${trunkAt(now)}${branchAt(card.head, rail)}V${card.dots.find((dot) => dot.id === job)?.y ?? card.last}` : `V${now}`
+    if (!lane || !card) return `V${now}`
+    // 얼굴 위를 지나지 않게, 얼굴의 테두리에서 끊고 아래쪽 가운데에서 다시 잇는다.
+    const y = card.dots.find((dot) => dot.id === job)?.y ?? card.last, end = card.head + FACE / 2 + EDGE
+    return `${joinAt(lane.x, now)}${trunkAt(now)}${branchAt(card.head, rail - FACE / 2 - EDGE)}${y > end ? `M${rail} ${end}V${y}` : ''}`
   }
   const arrows = layout.events.flatMap((event): Arrow[] => {
     const y = rowY(event.id), from = event.pass && layout.lane(event.pass.from), to = layout.lane(event.bot), row = layout.rows.find((item) => item.id === layout.rowOf.get(event.id))
