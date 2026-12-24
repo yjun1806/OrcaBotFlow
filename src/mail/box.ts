@@ -1,4 +1,5 @@
 import { get, type Reader, READS } from '../orca/reads.ts'
+import { type Signal, still } from '../orca/signal.ts'
 import type { Letter } from '../types.ts'
 import { add, put, without } from '../util/maps.ts'
 import { letterOf } from './handoffs.ts'
@@ -8,6 +9,9 @@ const FIRST = 300, NEW = [6, 100, KEEP], BACK = [1_000, KEEP] // 새 메시지�
 type Box = { letters: Letter[]; ids: ReadonlySet<string>; whole: boolean }
 let boxes: ReadonlyMap<string, Box> = new Map() // 컴퓨터마다 { letters: 새것이 앞, ids, whole: 더 오래된 것이 없음 }
 let filling: ReadonlySet<string> = new Set()
+// 메시지를 보내는 것도 에이전트가 하는 일이라, 달라진 에이전트가 없으면 새 메시지도 없다. 누가 일을 시작하거나 멈추면 곧바로, 하던 일을 하는 동안에는 조금 드물게 읽는다.
+const BUSY_MS = 9_000
+let checked: ReadonlyMap<string, { at: number; mark: number; turn: number }> = new Map()
 
 const store = (host: string, letters: Letter[], whole: boolean): Letter[] => {
   boxes = put(boxes, host, { letters, ids: new Set(letters.map((letter) => letter.id)), whole })
@@ -20,7 +24,14 @@ const receive = async (host: string, limit: number, read: Reader) => {
 const merge = (old: Box, found: readonly Letter[]) => [...found.filter((letter) => !old.ids.has(letter.id)), ...old.letters].sort((a, b) => b.at - a.at).slice(0, KEEP)
 
 /** 한 컴퓨터의 최근 메시지. 바뀐 것이 없으면 같은 목록을 돌려준다. */
-export const readMail = async (host: string, read: Reader = get): Promise<Letter[]> => {
+export const readMail = async (host: string, read: Reader = get, signal: Signal | null = null, now = Date.now()): Promise<Letter[]> => {
+  const old = checked.get(host)
+  if (boxes.has(host) && signal && old && (still(old, signal, now) || (old.turn === signal.turn && now - old.at < BUSY_MS))) return mailOf(host)
+  const letters = await update(host, read)
+  if (signal) checked = put(checked, host, { at: now, mark: signal.rev, turn: signal.turn })
+  return letters
+}
+const update = async (host: string, read: Reader): Promise<Letter[]> => {
   const box = boxes.get(host)
   if (!box) {
     const { found, last } = await receive(host, FIRST, read)

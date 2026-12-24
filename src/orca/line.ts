@@ -13,12 +13,16 @@ const REPLY_MS = 5_000 // 잠자기에서 깨면 끊긴 줄 모르는 연결이 
 
 /** 연결에 쓰는 주소와 열쇠. 연결 모듈에 그대로 넘기기만 하고, 읽거나 적지 않는다. */
 export type Connection = { endpoint: string; hostPublicKeyB64: string; credential: unknown }
-type Reply = { id?: string }
+type Reply = { id?: string; ok?: boolean; result?: unknown }
 type Send = (method: string, params: unknown, timeoutMs: number, envelope: unknown, signal?: AbortSignal, options?: { prepareRequest?: unknown; beforeSend?: () => void }) => Promise<Reply>
 type Socket = { send(data: unknown): void; terminate(): void; on(event: string, listener: (...args: never[]) => void): void }
 type Handshake = { helloText(): string; sealAuth(credential: unknown, options: { clientCapabilities: unknown }): unknown; classifyAuthReply(text: string): { kind: string }; channel: { sealText(text: string): unknown } }
 type Opened = { kind: 'failed'; message: string } | { kind: 'text'; text: string }
 type Shared = { request: Send; socketGeneration: { peek(): number } }
+/** 답이 여러 번 오는 요청. 새 소식마다 on을, 더 오지 않게 되면 off를 한 번 부른다. */
+type Listener = { on: (news: unknown) => void; off: () => void }
+type Listen = (method: string, listener: Listener) => void
+type Open = { request: Send; listen: Listen; rest: () => void }
 export type Parts = {
   Socket: new (endpoint: string, options: unknown) => Socket
   abilities: unknown
@@ -61,9 +65,9 @@ const partsOf = (from: string): Parts => {
 /** free는 요청이 차지한 자리를 돌려준다. 연결 모듈은 한 프로세스에서 답을 기다리는 요청을 512개까지만 받으므로, 끝난 요청이 자리를 쥐고 있으면 그 뒤로는 모두 거절된다. */
 type Waiting = { resolve: (reply: Reply) => void; reject: (error: Error) => void; free: () => void; timer: NodeJS.Timeout }
 /** 암호화 연결을 맺고, 준비되면 요청을 보내는 함수를 돌려준다. */
-export const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd: () => void) => new Promise<Send>((ready, fail) => {
+export const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd: () => void) => new Promise<Open>((ready, fail) => {
   const socket = new parts.Socket(connection.endpoint, parts.remoteRuntimeConnectOptions({ maxPayload: parts.REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES }))
-  let stage: 'hello' | 'auth' | 'open' | 'ended' = 'hello', waiting: ReadonlyMap<string, Waiting> = new Map(), idle: NodeJS.Timeout | undefined
+  let stage: 'hello' | 'auth' | 'open' | 'ended' = 'hello', waiting: ReadonlyMap<string, Waiting> = new Map(), listeners: ReadonlyMap<string, Listener> = new Map(), idle: NodeJS.Timeout | undefined
   const end = (error: Error) => {
     if (stage === 'ended') return
     stage = 'ended'
@@ -71,6 +75,8 @@ export const dial = (parts: Parts, connection: Connection, handshake: Handshake,
     clearTimeout(greeting)
     for (const { reject, free, timer } of waiting.values()) { clearTimeout(timer); free(); reject(error) }
     waiting = new Map()
+    for (const { off } of listeners.values()) off()
+    listeners = new Map()
     socket.terminate()
     onEnd()
     fail(error)
@@ -92,6 +98,24 @@ export const dial = (parts: Parts, connection: Connection, handshake: Handshake,
     }
     rest()
   })
+  const listen: Listen = (method, listener) => {
+    if (stage !== 'open') return listener.off()
+    const { requestId, pendingRequest } = parts.prepareRuntimeSocketRequest(connection, method, undefined, undefined, undefined)
+    listeners = put(listeners, requestId, listener)
+    try {
+      socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)))
+    } catch (error) {
+      listeners = forget(listeners, requestId)
+      throw error
+    } finally {
+      parts.releaseRemoteRuntimePreparedRequest(pendingRequest) // 끝나지 않는 요청이 자리를 계속 쥐고 있지 않게 한다
+    }
+  }
+  const hear = (listener: Listener, { id = '', ok, result }: Reply) => {
+    if (ok !== false) return listener.on(result)
+    listeners = forget(listeners, id)
+    listener.off()
+  }
   const receive = (frame: unknown): void => {
     if (stage === 'hello') {
       const refused = parts.remoteRuntimeReadyError(parts.acceptSealedReady(handshake, frame), { pairingStage: 'host-identity' })
@@ -106,10 +130,12 @@ export const dial = (parts: Parts, connection: Connection, handshake: Handshake,
       stage = 'open'
       clearTimeout(greeting)
       rest()
-      return ready(request)
+      return ready({ request, listen, rest })
     }
     const reply = parts.parseRemoteRuntimeReplyText(opened.text)
-    if (reply?.id) settle(reply.id)?.resolve(reply)
+    const listener = reply?.id ? listeners.get(reply.id) : undefined
+    if (reply && listener) hear(listener, reply)
+    else if (reply?.id) settle(reply.id)?.resolve(reply)
   }
   socket.on('open', () => socket.send(handshake.helloText()))
   socket.on('message', (data: unknown, binary: boolean) => { try { receive(parts.readSealedFrame(data, binary)) } catch (error) { end(error instanceof Error ? error : new Error(messageOf(error))) } })
@@ -117,13 +143,22 @@ export const dial = (parts: Parts, connection: Connection, handshake: Handshake,
   socket.on('close', () => end(parts.remoteRuntimeUnavailableError()))
 })
 
-type Line = { opening: Promise<void>; request?: undefined } | (Shared & { opening?: undefined })
+type Line = { opening: Promise<void>; request?: undefined } | (Shared & Pick<Open, 'listen' | 'rest'> & { opening?: undefined })
 let parts: Parts | null = null
 let lines: ReadonlyMap<string, Line> = new Map()
 let failed: ReadonlyMap<string, number> = new Map()
 let made = 0
 /** 열어 둔 연결이 있는지. */
 export const held = (host: string): boolean => !!lines.get(host)?.request
+/** 열어 둔 연결로 소식을 받기 시작한다. 연결이 없으면 하지 않는다. */
+export const subscribe = (host: string, method: string, listener: Listener): boolean => {
+  const line = lines.get(host)
+  if (!line?.request) return false
+  line.listen(method, listener)
+  return true
+}
+/** 화면이 아직 보고 있으니 연결을 더 열어 둔다. */
+export const stay = (host: string): void => { const line = lines.get(host); if (line?.request) line.rest() }
 /** 여는 중이면 열리거나 실패할 때까지 잠깐 기다린다. */
 export const settled = (host: string): Promise<void> => Promise.race([lines.get(host)?.opening, new Promise<void>((done) => { setTimeout(done, OPEN_MS).unref() })])
 /** 이 컴퓨터로 가는 연결을 열어 둔다. */
@@ -133,11 +168,11 @@ export const hold = (from: string, host: string, connection: Connection): void =
   const open = async () => {
     const kit = parts ??= partsOf(from)
     const number = made += 1
-    const request = await kit.withRemoteRuntimeFramingFallback(connection.hostPublicKeyB64, {
+    const { request, listen, rest } = await kit.withRemoteRuntimeFramingFallback(connection.hostPublicKeyB64, {
       attempt: (handshake) => dial(kit, connection, handshake, drop),
       readStatus: (handshake) => kit.sendRemoteRuntimeRequestOnOwnSocket(connection, 'status.get', undefined, 9_000, undefined, undefined, undefined, kit.abilities, undefined, undefined, handshake)
     })
-    const line: Shared = { request, socketGeneration: { peek: () => number } }
+    const line = { request, listen, rest, socketGeneration: { peek: () => number } }
     lines = put(lines, host, line)
     kit.setRemoteRuntimeOneLink(host, connection, () => (lines.get(host) === line ? line : null))
   }

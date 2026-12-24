@@ -26,9 +26,16 @@ export const joinLines = (old: readonly Line[], fresh: readonly Line[], last: nu
   const known = LOST.filter((lost) => lost < old.length).map((lost) => knownIn(old.slice(0, old.length - lost), fresh)).find((count) => count !== null) ?? null
   return [...old, ...fresh.slice(known ?? 0).map((line) => ({ ...line, since: known === null ? null : last, by: now }))].slice(-KEEP)
 }
+const grouped = new WeakMap<readonly Letter[], ReadonlyMap<string, Letter[]>>()
+/** 봇마다, 대화마다 같은 메시지 목록을 보므로 제목으로 묶는 것은 목록마다 한 번만 한다. */
+const titlesOf = (letters: readonly Letter[]) => {
+  const titles = grouped.get(letters) ?? Map.groupBy(letters, (letter) => letter.title)
+  grouped.set(letters, titles)
+  return titles
+}
 /** 받은 메시지에 보낸 시각을 적는다. 이 대화의 주소는 따로 알 수 없어, 받은 메시지들이 가장 많이 가리키는 곳으로 본다. */
 export const markLines = (lines: readonly Line[], letters: readonly Letter[]): Line[] => {
-  const titles = Map.groupBy(letters, (letter) => letter.title), same = lines.map(({ asked }) => (asked?.kind === 'message' || asked?.kind === 'report' ? titles.get(asked.title) ?? [] : []))
+  const titles = titlesOf(letters), same = lines.map(({ asked }) => (asked?.kind === 'message' || asked?.kind === 'report' ? titles.get(asked.title) ?? [] : []))
   const votes = Map.groupBy(same.flatMap((found) => [...new Set(found.map((letter) => letter.to))]), (to) => to), address = [...votes].sort((a, b) => b[1].length - a[1].length)[0]?.[0]
   return lines.map((line, i) => {
     const found = (same[i] ?? []).filter((letter) => letter.to === address)
@@ -36,8 +43,15 @@ export const markLines = (lines: readonly Line[], letters: readonly Letter[]): L
   })
 }
 
+const known = new WeakMap<readonly Line[], Heard[]>()
+/** 사람이 한 말만 고른다. 새 말이 없으면 목록이 그대로이므로 앞서 고른 것을 쓴다. */
+export const heardIn = (lines: readonly Line[], bot: string, chat: string): Heard[] => {
+  const found = known.get(lines) ?? saidIn(lines, bot, chat)
+  known.set(lines, found)
+  return found
+}
 const times = (values: readonly (number | null | undefined)[]) => values.filter((value) => value != null)
-export const heardIn = (lines: readonly Line[], bot: string, chat: string): Heard[] => lines.flatMap(({ asked, since, by }, i) => {
+const saidIn = (lines: readonly Line[], bot: string, chat: string): Heard[] => lines.flatMap(({ asked, since, by }, i) => {
   const at = by !== null && since !== null && by - since < CLOSE ? by : null
   if (asked?.kind !== 'direct' || !(asked.text || asked.pictures) || (asked.long && at === null)) return [] // 긴 말은 지켜보던 중에 들어온 것만 믿는다
   // 메시지는 보낸 뒤에야 들어오므로, 앞에 있는 메시지를 보낸 때보다는 나중이다.
