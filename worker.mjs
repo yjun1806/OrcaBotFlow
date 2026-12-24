@@ -3340,14 +3340,14 @@ var keep = (id, output) => {
   outputs = tail(new Map([...drop(outputs, id), [id, output]]), KEPT3);
   return output.live;
 };
-var readOutput = async (id, dispatch, { host, at }, lang, signal) => {
-  const mark = signal && signal.of(await workerOf(dispatch, host)), kept = outputs.get(id), now = Date.now();
+var readOutput = async (id, dispatch, { host, at }, lang, signal, read) => {
+  const mark = signal && signal.of(await workerOf(dispatch, host, read)), kept = outputs.get(id), now = Date.now();
   if (kept?.lang === lang && quiet(kept, mark, now))
     return keep(id, { ...kept, seen: now });
   const old = kept?.lang === lang && now - kept.seen < RECENT_MS ? kept.live : null;
-  const whole = async () => liveOf(await get(READS.output(dispatch, LONG2), host), at, lang);
+  const whole = async () => liveOf(await read(READS.output(dispatch, LONG2), host), at, lang);
   const joined = async (before) => {
-    const latest = await get(READS.output(dispatch, SHORT2), host), live = liveOf(latest, at, lang, [before.before, before.now]);
+    const latest = await read(READS.output(dispatch, SHORT2), host), live = liveOf(latest, at, lang, [before.before, before.now]);
     if (!unsure(latest))
       return live;
     return live.doing?.since === before.doing?.since ? { ...live, doing: before.doing } : whole();
@@ -3355,15 +3355,15 @@ var readOutput = async (id, dispatch, { host, at }, lang, signal) => {
   return keep(id, { at: now, seen: now, mark: mark?.rev ?? null, lang, live: await (old ? joined(old) : whole()) });
 };
 var STILL = { run: null, doing: null, now: null, before: null };
-var readJob = async (job, lang, signal = null) => {
+var readJob = async (job, lang, signal = null, { read = get, room = roomNow } = {}) => {
   if (job.state === "blocked")
     return { ...job, ...STILL, kind: "job", doing: { kind: "blocked", since: null } };
   if (job.state === "unverifiable")
     return { ...job, ...STILL, kind: "job" };
-  const { dispatch, host } = job, live = (dispatch && job.state !== "waiting" ? await readOutput(job.id, dispatch, job, lang, signal).catch(() => null) : null) ?? STILL;
-  const key = signal && dispatch ? await workerOf(dispatch, host) : null, now = Date.now();
+  const { dispatch, host } = job, live = (dispatch && job.state !== "waiting" ? await readOutput(job.id, dispatch, job, lang, signal, read).catch(() => null) : null) ?? STILL;
+  const key = signal && dispatch ? await workerOf(dispatch, host, read) : null, now = Date.now();
   const doing = settled2(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), limit = doing?.kind === "limit" ? doing.limit : null;
-  return { ...job, ...live, doing: doing && limit && roomNow({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, kind: "job" };
+  return { ...job, ...live, doing: doing && limit && room({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, kind: "job" };
 };
 
 // src/work/sessions.ts

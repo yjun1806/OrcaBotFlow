@@ -7,11 +7,13 @@ import { flowView } from '../panel/view.ts'
 import { speak } from '../panel/words.ts'
 import { limitsOf } from '../src/flow/host.ts'
 import { handoffs, letterOf } from '../src/mail/handoffs.ts'
+import type { Reader } from '../src/orca/reads.ts'
 import { roomIn, roomNow } from '../src/orca/room.ts'
 import { type RawOutput, SHAPES } from '../src/orca/shapes.ts'
 import { heard, type Signal, signalOf } from '../src/orca/signal.ts'
 import type { BotFlow, Doing, GroupFlow, Limit, Work } from '../src/types.ts'
 import { askedOf } from '../src/work/asked.ts'
+import { readJob } from '../src/work/jobs.ts'
 import { liveOf, settled } from '../src/work/live.ts'
 
 const MIN = 60_000, NOW = new Date(2026, 0, 2, 15, 0).getTime(), RESET = new Date(2026, 0, 2, 16, 20).getTime()
@@ -86,6 +88,15 @@ test('여유가 있는지는 기다리지 않고 뒤에서 묻고, 함께 풀리
   assert.equal(roomNow({ host: '시험', session: 'a', limit: { at: RESET, auto: true }, since: null }, NOW + 2 * MIN, async () => { throw new Error('끊김') }), true)
   await rest()
   assert.equal(now('a', NOW + 2 * MIN), false) // 물어보지 못하면 풀렸다고 하지 않는다
+})
+test('한도에 걸린 작업은 맡은 에이전트의 계정에 여유가 있을 때만 지금 이어서 할 수 있다고 본다', async () => {
+  const at = Date.now(), resetsAt = at + 90 * MIN, held = signalFrom(session('w', { state: 'scheduled', resetsAt })), gone = signalFrom(session('w', { state: 'off', resetsAt, continueAt: at - MIN })) // 작업을 읽을 때는 진짜 시각을 쓴다
+  const read = (async ({ method, shape }: { method: string; shape: { parse: (value: unknown) => unknown } }) => shape.parse(method === 'orchestration.workerRead' ? { projection: { stage: { activity: 'working' } }, transcript: { messages: [stopped({ resetsAt })] } } : { dispatch: { assigneePaneKey: 'structured-agent-session-w:0' } })) as Reader
+  const job = (id: string, open: boolean, signal = held) => { let asked: unknown = null; return readJob({ id, bot: '1', host: '', title: '', note: null, agent: 'claude', where: '', state: 'working', at: null, dispatch: id }, 'ko', signal, { read, room: (stop) => { asked = stop; return open } }).then(({ doing: now }) => ({ now, asked })) }
+  const limit = { at: resetsAt, auto: true }
+  assert.deepEqual(await job('작업1', true), { now: { kind: 'limit', since: 2, limit: { ...limit, open: true } }, asked: { host: '', session: 'w', limit, since: 2 } })
+  assert.deepEqual((await job('작업2', false)).now, { kind: 'limit', since: 2, limit })
+  assert.deepEqual(await job('작업3', true, gone), { now: { kind: 'wait', since: 2 }, asked: null }) // Orca가 이미 풀렸다고 적었으면 묻지 않는다
 })
 
 const NOTICE = 'Worker structworker_1 hit an error while running task "장바구니 "새" 화면" (task_9).\nError: The worker reached its usage limit.'
