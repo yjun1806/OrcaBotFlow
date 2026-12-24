@@ -42,7 +42,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # GitHub의 macOS 기계는 자주 모자라, 저장소 변수 MAC_RUNNER에 라벨을 적으면 그 러너에서 돌린다. 변수를 지우면 GitHub의 기계로 돌아간다.
+    # 포크에서 온 PR은 언제나 GitHub의 기계에서 돌린다.
+    runs-on: ${{ matrix.os == 'macos-latest' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || matrix.os }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

@@ -26,12 +26,14 @@ const toldRow = (row: Row, time: string, layout: Layout, group: GroupFlow, state
 
 const passed = (pass: Pass) => `<p class="route">${who(pass.from)}<i>→</i>${who(pass.to)}<i>${icon(LETTER[pass.kind])}${kindOf(pass)}</i></p><p><b>${esc(pass.title)}</b></p>${pass.body && pass.body !== pass.title ? `<p class="text">${esc(pass.body)}</p>` : ''}`
 const labelOf = ({ type, bot, pass }: Past) => (type !== 'start' && pass ? `${nameOf(pass.from)} → ${nameOf(bot)}: ${pass.title}` : pass ? t.startedBy(nameOf(pass.from), nameOf(bot)) : t.started(nameOf(bot)))
-/** 지난 일 한 줄. 언제 누구에게서 갈라졌는지만 그림으로 보이고, 내용은 누르거나 손을 대면 나온다. 같은 분에 같은 봇이 보낸 것은 한 줄에 모인다. */
+/** 여러 건을 모은 줄을 펼치면 나오는 목록. 누르면 아래 카드에서 그 작업이 펼쳐진다. */
+const began = (event: Extract<Past, { type: 'start' }>) => `<button class="began" data-job="${esc(event.id)}"><time>${clock(event.at)}</time><span class="route">${event.pass ? `${who(event.pass.from)}<i>→</i>` : ''}${who(event.bot)}</span><span class="subject">${esc(event.title || event.pass?.title || t.untitled)}</span></button>`
+/** 지난 일 한 줄. 언제 누구에게서 갈라졌는지만 그림으로 보이고, 내용은 누르거나 손을 대면 나온다. 같은 때에 같은 봇이 보낸 것은 한 줄에 모인다. */
 const eventRow = ({ type, id, at, events }: Row, time: string, state: State) => {
-  const start = type === 'start', open = events.some((event) => (start ? state.job : state.open) === event.id), passes = events.flatMap((event) => event.pass ?? []), label = events.map(labelOf).join(', ')
-  const dots = start ? new Set(events.map((event) => event.bot)).size : 0, gives = new Set(events.filter((event) => event.pass).map((event) => event.bot)).size
-  return `<article class="event fade" data-key="${type}-${esc(id)}" data-row="${esc(id)}" data-dots="${dots}" data-gives="${gives}" ${passes.length ? `data-pass="${esc(passes.map((pass) => pass.id).join(' '))}"` : ''}><button ${start ? 'data-job' : 'data-open'}="${esc(id)}" aria-expanded="${open}" aria-label="${esc(`${clock(at)} ${label}`)}" title="${esc(label)}"><time>${time}</time></button>
-    ${!start && open ? `<div class="passed fade" data-key="passed"><button class="icon-button" data-open="${esc(id)}" aria-label="${t.less}" title="${t.less}">${icon('close')}</button>${passes.map(passed).join('')}</div>` : ''}</article>`
+  const starts = events.filter((event) => event.type === 'start'), one = starts.length === 1, open = events.some((event) => (one ? state.job : state.open) === event.id), passes = events.flatMap((event) => event.pass ?? []), label = events.map((event) => `${clock(event.at)} ${labelOf(event)}`)
+  const dots = new Set(starts.map((event) => event.bot)).size, gives = new Set(events.filter((event) => event.pass).map((event) => event.bot)).size
+  return `<article class="event fade" data-key="${type}-${esc(id)}" data-row="${esc(id)}" data-dots="${dots}" data-gives="${gives}" ${passes.length ? `data-pass="${esc(passes.map((pass) => pass.id).join(' '))}"` : ''}><button ${one ? 'data-job' : 'data-open'}="${esc(id)}" aria-expanded="${open}" aria-label="${esc(label.join(', '))}" title="${esc(label.join('\n'))}"><time>${time}</time></button>
+    ${!one && open ? `<div class="passed fade" data-key="passed"><button class="icon-button" data-open="${esc(id)}" aria-label="${t.less}" title="${t.less}">${icon('close')}</button>${starts.length ? starts.map(began).join('') : passes.map(passed).join('')}</div>` : ''}</article>`
 }
 
 export const pastRows = (layout: Layout, group: GroupFlow, state: State, picked: boolean): string => {

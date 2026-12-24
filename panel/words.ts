@@ -3,7 +3,7 @@ import type { AskedKind, DoingKind, Lang, LetterKind } from '../src/types.ts'
 type Pair = readonly [short: string, long: string]
 // 화면의 말. Orca의 언어가 한국어면 한국어로, 아니면 영어로 나온다.
 const KO = {
-  lang: 'ko' as Lang, link: '(링크)', someBot: '이름 모를 봇', here: '이 컴퓨터', local: { darwin: '로컬 Mac', win32: '로컬 Windows', linux: '로컬 Linux' } as Record<string, string>,
+  lang: 'ko' as Lang, link: '(링크)', me: '나', someBot: '이름 모를 봇', here: '이 컴퓨터', local: { darwin: '로컬 Mac', win32: '로컬 Windows', linux: '로컬 Linux' } as Record<string, string>,
   told: (bot: string) => `나 → ${bot}`, untitled: '제목 없음', homeChat: '홈 대화', list: (items: readonly string[]) => items.join(', '),
   underMinute: '1분 미만', minutes: (m: number) => `${m}분`, hours: (h: number, m: number) => (m ? `${h}시간 ${m}분` : `${h}시간`), days: (d: number, h: number) => (h ? `${d}일 ${h}시간` : `${d}일`), seconds: (s: number) => `${s}초`, minSec: (m: number, s: number) => `${m}분 ${s}초`,
   // 짧은 이름은 접힌 줄에, 긴 이름은 펼친 줄과 도움말에 쓴다.
@@ -30,7 +30,7 @@ const KO = {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 export type Words = typeof KO
 const EN: Words = {
-  lang: 'en', link: '(link)', someBot: 'Unknown bot', here: 'This computer', local: { darwin: 'Local Mac', win32: 'Local Windows', linux: 'Local Linux' } as Record<string, string>,
+  lang: 'en', link: '(link)', me: 'you', someBot: 'Unknown bot', here: 'This computer', local: { darwin: 'Local Mac', win32: 'Local Windows', linux: 'Local Linux' } as Record<string, string>,
   told: (bot: string) => `You → ${bot}`, untitled: 'Untitled', homeChat: 'Home chat', list: (items: readonly string[]) => items.join(', '),
   underMinute: 'under 1m', minutes: (m: number) => `${m}m`, hours: (h: number, m: number) => (m ? `${h}h ${m}m` : `${h}h`), days: (d: number, h: number) => (h ? `${d}d ${h}h` : `${d}d`), seconds: (s: number) => `${s}s`, minSec: (m: number, s: number) => `${m}m ${s}s`,
   doing: {

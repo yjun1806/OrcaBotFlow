@@ -6,6 +6,7 @@ export type Related = { bot: string; own: readonly string[]; handed: readonly st
 type Item = { bot: string; work: Work }
 /** 상단의 얼굴을 눌렀을 때의 이름. 메시지의 이름과 섞이지 않게 한다. */
 export const botKey = (id: string): string => `bot:${id}`
+export const isBot = (key: string): boolean => key.startsWith(botKey(''))
 
 /** 봇 하나가 지금 하는 일과, 그 봇이 다른 봇에게 넘긴 일. */
 const ofBot = ({ bots }: GroupFlow, id: string): Related | null => {

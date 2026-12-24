@@ -49,3 +49,23 @@ export const watchAway = (boxes: readonly Element[]): void => {
   watched = boxes
   for (const box of boxes) { box.classList.toggle('away', away.has(box)); watcher.observe(box) }
 }
+
+// 질문이 화면 밖으로 나갔는지. 머리가 보이는 동안에는 거기에 「내 답 필요」가 적혀 있어 알약을 띄우지 않는다.
+const EDGE = 32 // 위에 붙는 봇 얼굴 줄에 가려진 만큼은 보이지 않는 것으로 친다
+const seen = new Map<Element, boolean>()
+/** 머리(header)와 질문이 있는 자리(data-asking)를 지켜보다가, 보이지 않는 그룹이 달라지면 알린다. */
+export const watchAsks = (header: Element, change: (unseen: readonly string[]) => void): ((marks: readonly HTMLElement[]) => void) => {
+  let told = '', marks: readonly HTMLElement[] = []
+  const tell = () => {
+    const unseen = seen.get(header) === false ? marks.filter((mark) => seen.get(mark) === false).map((mark) => mark.dataset.asking ?? '') : [], text = unseen.join()
+    if (text !== told) { told = text; change(unseen) }
+  }
+  const watcher = new IntersectionObserver((entries) => { for (const { target, isIntersecting } of entries) seen.set(target, isIntersecting); tell() }, { rootMargin: `-${EDGE}px 0px 0px` })
+  watcher.observe(header)
+  return (next) => {
+    for (const mark of marks) if (!next.includes(mark)) { watcher.unobserve(mark); seen.delete(mark) }
+    for (const mark of next) if (!marks.includes(mark)) watcher.observe(mark)
+    marks = next
+    tell()
+  }
+}

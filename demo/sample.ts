@@ -17,7 +17,7 @@ const TEAM = [
 export type BotId = (typeof TEAM)[number]['id']
 
 /** 그림 파일 없이 색과 표정만으로 구분되는 얼굴. */
-const faceOf = (color: string, i: number): Face => {
+export const faceOf = (color: string, i: number): Face => {
   const ears = ['<circle cx="22" cy="24" r="11"/><circle cx="74" cy="24" r="11"/>', '<path d="M14 40 22 8l22 18Z"/><path d="M82 40 74 8 52 26Z"/>', '<path d="M48 4 60 26H36Z"/>'][i % 3]
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="24" fill="${color}" fill-opacity=".28"/><g fill="${color}">${ears}<rect x="14" y="20" width="68" height="62" rx="28"/></g><circle cx="37" cy="50" r="5.5" fill="#1c1d21"/><circle cx="59" cy="50" r="5.5" fill="#1c1d21"/></svg>`
   return { image: `data:image/svg+xml;base64,${btoa(svg)}`, emoji: null }
@@ -46,11 +46,11 @@ export const sample = (lang: Lang, now: number) => {
       job({ id: 'w1', title: ['Save carts across devices', '장바구니를 기기끼리 이어 주기'], agent: 'claude', ago: 73, doing: 'command', for: 1.4, by: given.river, now: ['Old carts load correctly. Running the full test suite once more before I hand it over.', '옛 장바구니도 잘 읽힙니다. 넘기기 전에 전체 시험을 한 번 더 돌리고 있습니다.'], before: ['The new table is in place and copying took 40 seconds.', '새 표를 만들었고 옮기는 데 40초 걸렸습니다.'] })
     ],
     wren: [
-      job({ id: 'w2', title: ['New checkout page', '새 결제 화면'], agent: 'claude', ago: 51, doing: 'edit', for: 0.4, by: given.wren, got: [news], now: ['Shipping is in the total now. Fixing the layout on narrow phones.', '합계에 배송비를 넣었습니다. 좁은 휴대폰에서 어긋나는 배치를 고칩니다.'] }),
+      job({ id: 'w2', title: ['New checkout page', '새 결제 화면'], agent: 'cursor', ago: 51, doing: 'edit', for: 0.4, by: given.wren, got: [news], now: ['Shipping is in the total now. Fixing the layout on narrow phones.', '합계에 배송비를 넣었습니다. 좁은 휴대폰에서 어긋나는 배치를 고칩니다.'] }),
       job({ id: 'w3', title: ['Replace the old icons', '옛 아이콘 바꾸기'], agent: 'codex', ago: 18, doing: 'think', for: 0.2, now: ['34 of 41 icons are done. The rest need a decision about their size.', '41개 가운데 34개를 바꿨습니다. 나머지는 크기를 정해야 합니다.'] })
     ],
-    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'claude', ago: 20, doing: 'background', for: 6, by: given.moss, now: ['12 of 15 checks passed. Waiting for the slow network run to finish.', '15가지 가운데 12가지를 통과했습니다. 느린 통신에서 돌린 결과를 기다립니다.'] })],
-    juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'claude', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
+    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'gemini', ago: 20, doing: 'background', for: 6, by: given.moss, now: ['12 of 15 checks passed. Waiting for the slow network run to finish.', '15가지 가운데 12가지를 통과했습니다. 느린 통신에서 돌린 결과를 기다립니다.'] })],
+    juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'opencode', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
   }
   const asks: Partial<Record<BotId, Ask[]>> = {
     maple: [{ id: 'a1', number: 12, title: say(['When to release', '배포할 때 정하기']), text: say(['Release the new carts tonight, or wait until Monday morning? Tonight reaches fewer shoppers if something goes wrong.', '새 장바구니를 오늘 밤에 올릴까요, 월요일 아침까지 기다릴까요? 오늘 밤이면 문제가 생겨도 영향받는 손님이 적습니다.']), at: ago(26), chat: 'c1' }]

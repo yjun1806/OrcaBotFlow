@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { agentIcon } from '../panel/agents.ts'
-import { assignTones, know, restoreTones } from '../panel/bots.ts'
+import { floatView } from '../panel/asks.ts'
+import { know } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
-import { layoutOf, startsOf } from '../panel/layout.ts'
+import { layoutOf, MORE, startsOf } from '../panel/layout.ts'
 import { headline, subline } from '../panel/head.ts'
 import { isFresh, nextStale, sightsOf } from '../panel/fresh.ts'
 import { botKey, relatedTo } from '../panel/related.ts'
@@ -15,13 +16,15 @@ import { millis } from '../panel/text.ts'
 import { flowView } from '../panel/view.ts'
 import { unreadIn } from '../src/flow/unread.ts'
 import type { BotFlow, GroupFlow, Pass, Told, Work } from '../src/types.ts'
+import { rulesOf, type Shade, shadesIn, share, tone } from '../panel/tones.ts'
 
 const pass = (from: string, to: string, more: Partial<Pass> = {}): Pass => ({ id: `${from}>${to}`, from, to, run: null, kind: 'handoff', title: '맥락', body: null, at: 1, job: null, ...more })
 const work = (id: string, more: Partial<Work> = {}): Work => ({ id, kind: 'job', title: `일 ${id}`, agent: 'claude', where: '', state: 'working', at: null, doing: { kind: 'think', since: null }, now: null, before: null, by: null, got: [], ...more })
 const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: [], waits: [], held: 0, next: null, work: works })
 const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], ...more })
-const layout = (item: GroupFlow) => layoutOf(item, 400, (id) => id)
+const layout = (item: GroupFlow) => layoutOf(item, 400)
 
+const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
 const groups = [{ id: 'a', name: '팀', bots: ['1', '2'] }, { id: 'b', name: '', bots: ['3'] }], bots = ['1', '2', '3', '4'].map((id) => ({ id }))
 
 test('봇 하나는 그룹 하나에만 들어간다', () => {
@@ -42,15 +45,32 @@ test('저장된 값이 깨졌으면 쓸 수 있는 것만 살린다', () => {
   assert.deepEqual(restore(null), [])
   assert.deepEqual(restore([{ id: 'a', bots: ['1', 1, '1'] }, { id: 2 }, null]), [{ id: 'a', name: '', bots: ['1'] }])
 })
-test('줄이 있는 봇의 색은 바뀌지 않고, 모자라면 쉬는 봇의 색을 넘겨받는다', () => {
-  const held = assignTones({}, ['1', '2', '3', '4', '5'])
-  assert.deepEqual(held, { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 })
-  assert.deepEqual(assignTones(held, ['2', '6']), { 2: 2, 3: 3, 4: 4, 5: 5, 6: 1 })
-  assert.equal(assignTones(held, ['1', '2', '3', '4', '5', '6'])[6], undefined)
+const picture = (...parts: [share: number, color: [number, number, number]][]) => {
+  const side = 48, back = parts[0]?.[1] ?? [0, 0, 0], data = new Uint8ClampedArray(side * side * 4)
+  // 첫 색이 배경이고, 나머지는 가운데에 차례로 채운다.
+  const inner = Array.from({ length: side * side }, (_, i) => i).filter((i) => { const x = i % side, y = Math.floor(i / side); return x > 4 && x < side - 5 && y > 4 && y < side - 5 }), at = new Map<number, [number, number, number]>()
+  parts.slice(1).reduce((from, [share, color]) => { const to = from + Math.round(side * side * share); for (const i of inner.slice(from, to)) at.set(i, color); return to }, 0)
+  for (let i = 0; i < side * side; i++) data.set([...(at.get(i) ?? back), 255], i * 4)
+  return shadesIn(data, side)
+}
+const SKY: [number, number, number] = [179, 219, 244], CREAM: [number, number, number] = [255, 248, 228], RED: [number, number, number] = [214, 90, 80], GREEN: [number, number, number] = [40, 110, 85]
+const hues = (shades: readonly Shade[]) => shades.map(({ h }) => Math.round(h / 10) * 10)
+test('봇의 색은 배경이 아니라 그림에서 가장 눈에 띄는 색이고, 그림에 색이 없을 때만 배경색을 쓴다', () => {
+  assert.deepEqual(hues(picture([1, SKY], [0.3, RED], [0.15, GREEN])), [30, 170, 240])
+  assert.deepEqual(hues(picture([1, SKY], [0.5, CREAM])), [240])
+  const [gray] = picture([1, [255, 255, 255]], [0.5, [120, 126, 136]])
+  assert.ok(gray && gray.c < 0.03)
 })
-test('저장된 색이 깨졌으면 실제로 있는 색만 살린다', () => {
-  assert.deepEqual(restoreTones({ g: { 1: 2, 2: 99, 3: '"><img src=x>', 4: 1.5, 5: 0 }, h: 'x', i: null }), { g: { 1: 2 } })
-  assert.deepEqual([restoreTones('zz'), restoreTones(null), restoreTones([1])], [{}, {}, {}])
+test('같은 그룹에서 색이 거의 같으면 그 얼굴의 다음 색이나 남은 색을 받고, 얼굴을 아직 받지 못한 봇에는 색이 없다', () => {
+  const red = picture([1, SKY], [0.3, RED], [0.15, GREEN]), given = share(['a', 'b', 'c', 'none', 'late'], new Map([['a', red], ['b', red], ['c', red], ['none', []]]))
+  assert.deepEqual([...given.keys()], ['a', 'b', 'c', 'none'])
+  assert.deepEqual(hues([...given.values()].slice(0, 3)), [30, 170, 240])
+  assert.equal(new Set(hues([...given.values()])).size, 4)
+  // 얼굴에 색이 하나뿐인 봇끼리는 그 색과 닮은 색으로 나뉜다. 파란 얼굴에 올리브색 줄이 나오지 않는다.
+  const blue = picture([1, SKY], [0.5, CREAM]), alike = hues([...share(['a', 'b', 'c'], new Map([['a', blue], ['b', blue], ['c', blue]])).values()])
+  assert.ok(new Set(alike).size === 3 && alike.every((h) => Math.abs(h - 240) <= 50), alike.join())
+  assert.match(rulesOf(given), /^:root\{--tone-a:oklch\(.*--tone-none:oklch\(.*\}:root\.dark\{--tone-a:oklch\(/)
+  assert.equal(tone('a"b'), 'var(--tone-a_b, var(--pass))')
 })
 test('빌드가 줄여 적은 시간도 같은 길이로 읽는다', () => {
   assert.deepEqual(['200ms', '.2s', ' 0.2s ', '1s'].map(millis), [200, 200, 200, 1_000])
@@ -63,9 +83,9 @@ test('지난번에 본 것이 남아 있으면 언제 것인지 적는다', () =
 })
 test('그룹 안에서 주고받은 적이 없는 봇은 그래프에 줄이 없고 카드만 나온다', () => {
   const alone = layout(group([bot('1', work('x')), bot('2')]))
-  assert.deepEqual([alone.lanes, alone.events, alone.alone.map((lane) => lane.id), alone.text], [[], [], ['1'], 32])
+  assert.deepEqual([alone.lanes, alone.events, alone.alone.map((lane) => lane.id), alone.text], [[], [], ['1'], 36])
   const mixed = layout(group([bot('1', work('x')), bot('2'), bot('3', work('y'))], { handoffs: [pass('2', '3')] }))
-  assert.deepEqual([mixed.lanes.map((lane) => lane.id), mixed.alone.map((lane) => lane.id), mixed.text], [['2', '3'], ['1'], 68])
+  assert.deepEqual([mixed.lanes.map((lane) => lane.id), mixed.alone.map((lane) => lane.id), mixed.text], [['2', '3'], ['1'], 52])
 })
 test('그룹 밖의 봇이 시킨 일은 화살표 없이 시작점만 남고, 줄은 고른 순서대로 놓인다', () => {
   const { events, lanes } = layout(group([bot('2', work('x', { at: 5, by: pass('9', '2') })), bot('1', work('y', { at: 5, by: pass('2', '1') })), bot('3')]))
@@ -78,6 +98,33 @@ test('같은 분에 같은 봇이 시킨 일은 지난 일 한 줄에 모이고,
   assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => rowOf.get(id)), ['a', 'a', 'c', 'd'])
 })
 
+test('시작된 줄이 많으면 더 긴 시간을 한 줄로 묶고, 내가 한 말의 앞뒤는 섞지 않는다', () => {
+  const HOUR = 3_600_000, job = (i: number, from: string) => work(`w${i}`, { at: HOUR + i * 5 * 60_000, by: pass(from, '2', { id: `m${i}` }) }), many = Array.from({ length: 12 }, (_, i) => job(i, i % 2 ? '1' : '3'))
+  const starts = (item: GroupFlow) => layout(item).rows.filter((row) => row.type === 'start').map((row) => row.events.map((event) => event.id))
+  assert.equal(starts(group([bot('1'), bot('2', ...many.slice(0, 6)), bot('3')])).length, 6)
+  const whole = starts(group([bot('1'), bot('2', ...many), bot('3')]))
+  assert.deepEqual([whole.length, whole.flat().length], [4, 12])
+  const { rows } = layout(group([bot('1'), bot('2', ...many), bot('3')], { told: [said('t', '이제 시작해', { at: HOUR + 32 * 60_000 })] })), at = rows.findIndex((row) => row.type === 'told')
+  assert.ok(rows.slice(0, at).every((row) => row.events.every((event) => event.at < HOUR + 32 * 60_000)) && rows.slice(at + 1).every((row) => row.events.every((event) => event.at > HOUR + 32 * 60_000)))
+})
+test('모인 줄을 펼치면 그 줄에서 시작된 일이 모두 나오고, 누르면 그 작업이 펼쳐진다', () => {
+  const job = (id: string, at: number) => work(id, { at, by: pass('1', '2', { id: `m${id}` }) }), item = group([bot('1'), bot('2', job('a', 60_000), job('b', 90_000))])
+  const page = flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open: 'a' }, 200_000), one = group([bot('1'), bot('2', job('a', 60_000))])
+  assert.deepEqual([...page.matchAll(/class="began" data-job="(\w)"/g)].map(([, id]) => id), ['a', 'b'])
+  assert.match(flowView([{ group: one, title: '팀', layout: layout(one) }], START, 200_000), /data-row="a"[^>]*><button data-job="a"/)
+})
+test('결과를 기다리는 일에만 일시정지 표시가 붙는다', () => {
+  const doing = (kind: 'background' | 'delegate' | 'think') => ({ kind, since: null }), item = group([bot('1', work('a', { doing: doing('background') }), work('b', { doing: doing('delegate') }), work('c', { doing: doing('think') }))])
+  assert.deepEqual([...flowView([{ group: item, title: '팀', layout: layout(item) }], START, 1).matchAll(/data-tip="(\w)"[^>]*><i class="dot (held)?/g)].map(([, id, mark]) => `${id} ${mark ?? ''}`), ['a held', 'b held', 'c '])
+})
+test('떠 있는 상자에는 화면 밖에 있는 그룹의 질문만 오래된 것부터 나오고, 고르는 동안에는 뜨지 않는다', () => {
+  const ask = (id: string, at: number) => ({ id, number: 1, title: id, text: '', at, chat: null }), asked = (id: string, ...asks: ReturnType<typeof ask>[]) => ({ ...group([{ ...bot(id), asks }]), id })
+  const list = [asked('g1', ask('late', 50)), asked('g2', ask('early', 10), ask('mid', 30)), asked('g3', ask('seen', 5))], state = { ...START, unseen: ['g1', 'g2'] }, ids = (html: string) => [...html.matchAll(/data-key="ask-(\w+)"/g)].map(([, id]) => id)
+  assert.deepEqual([floatView(list, START, 99), floatView(list, { ...state, editing: true }, 99)], ['', ''])
+  assert.deepEqual([ids(floatView(list, state, 99)), ids(floatView(list, { ...state, floating: true }, 99))], [[], ['early', 'mid', 'late']])
+  assert.match(floatView(list, state, 99), /3건/)
+})
+
 test('한 줄에서 한 봇이 작업 여럿을 시작해도 시작점은 하나이고, 시작점끼리 이름이 겹치지 않는다', () => {
   const job = (id: string, at: number) => work(id, { at, by: pass('1', '2', { id: `m${id}` }) })
   const { rows } = layout(group([bot('1'), bot('2', job('a', 60_000), job('b', 90_000), job('c', 150_000)), bot('3', job('d', 90_000))]))
@@ -86,7 +133,6 @@ test('한 줄에서 한 봇이 작업 여럿을 시작해도 시작점은 하나
   assert.deepEqual([startsOf(rows, '3').map((row) => row.id), startsOf(rows, '1')], [['a'], []])
 })
 
-const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
 const page = (item: GroupFlow) => flowView([{ group: item, title: '팀', layout: layout(item) }], START, AT + 60_000)
 const chat = (text: string) => work('c', { kind: 'chat', at: AT, title: text, asked: { kind: 'direct', text } })
 const team = (told: Told[], ...own: Work[]) => group([bot('1', ...own), bot('2', work('j', { at: AT, by: pass('1', '2', { at: AT }) }))], { told })
@@ -213,4 +259,36 @@ test('얼굴을 누르면 그 봇이 하는 일과 넘긴 일만 남는다', () 
   const item = group([bot('1', work('a')), bot('2', work('b', { at: AT, by: pass('1', '2') })), bot('3', work('c', { at: AT, by: pass('2', '3') }))])
   assert.deepEqual([relatedTo(item, botKey('1')), relatedTo(item, botKey('3'))], [{ bot: '1', own: ['a'], handed: ['b'] }, { bot: '3', own: ['c'], handed: [] }])
   assert.equal(relatedTo(group([bot('1'), bot('2', work('b'))]), botKey('1')), null)
+})
+
+/** 앞의 봇 하나가 나머지에게 일을 하나씩 준 그룹. 번호가 클수록 나중에 받았다. */
+const crowd = (size: number) => group(Array.from({ length: size }, (_, i) => bot(`${i + 1}`, ...(i ? [work(`w${i + 1}`, { at: AT + i, by: pass('1', `${i + 1}`, { at: AT + i }) })] : []))))
+test('줄이 다 들어가지 않으면 일을 나눠 준 봇과 방금 일을 받은 봇만 줄을 갖고, 나머지는 마지막 줄에 모인다', () => {
+  const few = layoutOf(crowd(11), 400), many = layoutOf(crowd(30), 400), last = many.lanes.at(-1)
+  assert.deepEqual([few.lanes.length, few.folded.length, few.lanes.some((lane) => lane.id === MORE)], [11, 0, false])
+  assert.deepEqual(many.lanes.map((lane) => lane.id), ['1', '22', '23', '24', '25', '26', '27', '28', '29', '30', MORE])
+  assert.deepEqual([last?.bots.length, last?.jobs.length, many.folded.length], [20, 20, 20])
+  assert.equal(many.lane('5')?.id, MORE)
+  assert.ok(layoutOf(crowd(30), 260).lanes.length < 11)
+})
+test('봇이 많으면 카드가 한 줄로 접히고, 누른 봇의 일만 펼쳐진다', () => {
+  const item = crowd(30), html = (more = {}) => flowView([{ group: item, title: '', layout: layout(item) }], { ...START, ...more }, AT + 60_000), tips = (page: string) => [...page.matchAll(/data-tip="(\w+)"/g)].map(([, id]) => id), cards = (page: string) => [...page.matchAll(/data-lane="(\w+)"/g)].length
+  assert.deepEqual([tips(html()), cards(html())], [[], 10])
+  assert.deepEqual([tips(html({ card: '30' })), tips(html({ open: botKey('29') })), tips(html({ job: 'w28' }))], [['w30'], ['w29'], ['w28']])
+  assert.deepEqual([tips(html({ job: 'w5' })), cards(html({ job: 'w5' })), cards(html({ more: ['g'] }))], [['w5'], 11, 30]) // 나머지에 든 봇도 그 일을 누르면 나온다
+  const small = crowd(8)
+  assert.equal(tips(flowView([{ group: small, title: '', layout: layout(small) }], START, AT)).length, 7)
+})
+test('혼자 일하는 봇이 많아도 카드를 한없이 늘어놓지 않는다', () => {
+  const item = group(Array.from({ length: 30 }, (_, i) => bot(`${i + 1}`, work(`w${i + 1}`)))), { lanes, alone, folded, compact } = layout(item), near = layout(group(item.bots.slice(0, 11)))
+  assert.deepEqual([lanes.length, alone.length, folded.length, compact], [0, 10, 20, true])
+  assert.deepEqual([near.alone.length, near.folded.length], [11, 0]) // 하나만 남기고 접지 않는다
+})
+test('접힌 카드에도 작업마다 누구에게 받은 일인지 제목 앞에 나온다', () => {
+  const by = (from: string) => ({ at: 5, by: pass(from, '3') }), from = (...works: Work[]) => [...page(group([bot('1'), bot('2'), bot('3', ...works)])).matchAll(/<span class="name"><span class="from"[^>]*><span class="avatar tiny(?: me)?" (?:data-bot="(\w)")?/g)].map(([, id]) => id)
+  assert.deepEqual(from(work('a', by('1')), work('b', by('2')), work('c', by('1'))), ['1', '2', '1'])
+  assert.deepEqual(from(work('a', by('3')), work('b')), []) // 스스로 나눈 일과 준 봇을 모르는 일
+  assert.match(page(group([bot('1'), bot('2'), bot('3', work('a', by('1')))])), /class="from"[^]*?<\/span><span class="title"[^]*?class="state[^>]*><[^>]*class="agent/) // 얼굴과 화살표 바로 뒤가 제목이고, 에이전트는 상태 칸에 있다
+  const lean = crowd(12), html = flowView([{ group: lean, title: '', layout: layout(lean) }], START, AT)
+  assert.match(html, /class="from"[^>]*><span class="avatar tiny" data-bot="1"[\s\S]*?class="brief"/)
 })

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-flow",
   "name": "Bot Flow",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it and what needs your answer, on one timeline per group.",
   "icon": "assets/icon.png",
   "cover": {
@@ -11,28 +11,29 @@
   },
   "screenshots": [
     {
-      "path": "assets/listing/paths-light.webp",
-      "alt": "One instruction traced through the timeline to the jobs it led to, next to an open job that shows who requested it and its latest updates",
-      "caption": "Trace an instruction, or open a job to see who requested it and what it is doing now",
-      "theme": "light"
+      "path": "assets/listing/trace.webp",
+      "alt": "One instruction traced along the timeline to the two jobs it led to, with the other jobs faded",
+      "caption": "Trace an instruction to every job it led to"
     },
     {
-      "path": "assets/listing/paths-dark.webp",
-      "alt": "One instruction traced through the timeline to the jobs it led to, next to an open job that shows who requested it and its latest updates",
-      "caption": "Trace an instruction, or open a job to see who requested it and what it is doing now",
-      "theme": "dark"
+      "path": "assets/listing/now.webp",
+      "alt": "Three bot cards below the Now line; each job shows the bot that delegated it, the agent running it, its current action and the elapsed time",
+      "caption": "See who asked, which agent runs each job and for how long"
     },
     {
-      "path": "assets/listing/teams-light.webp",
-      "alt": "Stopped bots with what each one is waiting for, next to the screen that puts bots into groups",
-      "caption": "Find out why a bot stopped, and group bots by team",
-      "theme": "light"
+      "path": "assets/listing/job.webp",
+      "alt": "An open job lists the request from Maple, an update from River and the current step in order",
+      "caption": "Open a job to read its request, messages and current step"
     },
     {
-      "path": "assets/listing/teams-dark.webp",
-      "alt": "Stopped bots with what each one is waiting for, next to the screen that puts bots into groups",
-      "caption": "Find out why a bot stopped, and group bots by team",
-      "theme": "dark"
+      "path": "assets/listing/crowd.webp",
+      "alt": "Ten bots on one line each, and a last row that gathers ten more bots with 30 jobs",
+      "caption": "Follow 20 bots on one timeline"
+    },
+    {
+      "path": "assets/listing/groups.webp",
+      "alt": "Two groups, Shop and Personal, with the bots of each host to choose from",
+      "caption": "Group bots by team, across hosts"
     }
   ],
   "author": {

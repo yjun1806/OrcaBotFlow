@@ -22,6 +22,9 @@ export const elapsed = (ms: number): string => {
   return seconds < 3_600 ? t.minSec(Math.floor(seconds / 60), seconds % 60) : duration(ms)
 }
 
+/** 흐른 시간의 단위를 숫자보다 작게 적는다. 초마다 바뀌는 숫자가 먼저 읽힌다. */
+export const measured = (time: string): string => esc(time).replace(/(\d+)(\D+)/g, '$1<small>$2</small>')
+
 /** CSS에 적힌 시간을 밀리초로 읽는다. 빌드가 `200ms`를 `.2s`로 줄여 적는다. */
 export const millis = (css: string): number => parseFloat(css) * (css.trim().endsWith('ms') ? 1 : 1_000)
 /** 멈춘 지 얼마나 됐는지. */
