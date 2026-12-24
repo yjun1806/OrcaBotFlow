@@ -326,7 +326,7 @@ time { color: var(--muted); font-size: var(--f1); }
 .state > .icon { color: var(--muted); }
 .state > .agent { width: 12px; height: 12px; line-height: 12px; }
 /* 좁은 패널에서는 제목이 먼저다. 무엇을 하는지는 왼쪽 줄의 아이콘에 있으니 이름은 화면 낭독기에만 남긴다. */
-@media (max-width: 340px) { .job .state:has([data-since]) > .do { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 340px) { .job .state.timed > .do { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .sign .icon { width: var(--i1); height: var(--i1); margin-right: var(--s1); vertical-align: -2.5px; }
 .act > time > .icon { margin-right: var(--s0); vertical-align: -2.5px; }
 .ready .job .act .said { animation: arrive 1.4s ease-out; }

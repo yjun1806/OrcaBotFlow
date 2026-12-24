@@ -9,7 +9,7 @@ import { layoutOf } from './layout.ts'
 import { isBot } from './related.ts'
 import { arriving, follow, grow, heights, hush, watchAsks, watchAway } from './motion.ts'
 import { load, request, save, type Wanted } from './orca.ts'
-import { patch } from './patch.ts'
+import { patch, refill } from './patch.ts'
 import { settingsView } from './settings.ts'
 import { flip, START, type State } from './state.ts'
 import { openingOf } from './story.ts'
@@ -290,7 +290,7 @@ const tick = () => {
   if (halted() || document.hidden) return
   const now = Date.now()
   // 흐른 시간을 적은 글은 글자가 달라진 것만 고친다. 분 단위로 적힌 것은 대부분의 초에 그대로다.
-  for (const [name, words] of Object.entries(PASSING)) for (const node of document.querySelectorAll<HTMLElement>(`[data-${name}]`)) { const text = words(now - Number(node.dataset[name])); if (node.textContent !== text) node.innerHTML = name === 'since' ? measured(text) : esc(text) }
+  for (const [name, words] of Object.entries(PASSING)) for (const node of document.querySelectorAll<HTMLElement>(`[data-${name}]`)) { const text = words(now - Number(node.dataset[name])); if (node.textContent !== text) refill(node, name === 'since' ? measured(text) : esc(text)) }
   // 그 밖에 때에 따라 달라지는 것(하루 안의 예약, 풍선말의 시간)은 받은 내용이 그대로여도 1분마다 다시 적는다.
   if (Math.floor(now / MINUTE) !== minute || now >= stale) { minute = Math.floor(now / MINUTE); paint() }
 }

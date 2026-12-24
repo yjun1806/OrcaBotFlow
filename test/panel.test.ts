@@ -288,7 +288,7 @@ test('접힌 카드에도 작업마다 누구에게 받은 일인지 제목 앞�
   const by = (from: string) => ({ at: 5, by: pass(from, '3') }), from = (...works: Work[]) => [...page(group([bot('1'), bot('2'), bot('3', ...works)])).matchAll(/<span class="name"><span class="from"[^>]*><span class="avatar tiny(?: me)?" (?:data-bot="(\w)")?/g)].map(([, id]) => id)
   assert.deepEqual(from(work('a', by('1')), work('b', by('2')), work('c', by('1'))), ['1', '2', '1'])
   assert.deepEqual(from(work('a', by('3')), work('b')), []) // 스스로 나눈 일과 준 봇을 모르는 일
-  assert.match(page(group([bot('1'), bot('2'), bot('3', work('a', by('1')))])), /class="from"[^]*?<\/span><span class="title"[^]*?class="state"[^>]*><[^>]*class="agent/) // 얼굴과 화살표 바로 뒤가 제목이고, 에이전트는 상태 칸에 있다
+  assert.match(page(group([bot('1'), bot('2'), bot('3', work('a', by('1')))])), /class="from"[^]*?<\/span><span class="title"[^]*?class="state[^>]*><[^>]*class="agent/) // 얼굴과 화살표 바로 뒤가 제목이고, 에이전트는 상태 칸에 있다
   const lean = crowd(12), html = flowView([{ group: lean, title: '', layout: layout(lean) }], START, AT)
   assert.match(html, /class="from"[^>]*><span class="avatar tiny" data-bot="1"[\s\S]*?class="brief"/)
 })

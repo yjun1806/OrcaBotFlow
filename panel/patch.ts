@@ -9,6 +9,12 @@ export const patch = (box: Element, html: string): boolean => {
   settle()
   return true
 }
+/** 작은 자리 하나의 글자만 고친다. 있는 글자를 그대로 두고 값만 바꾸므로, 초마다 불러도 브라우저가 스타일을 다시 계산하지 않는다. */
+export const refill = (box: Element, html: string): void => {
+  const next = box.cloneNode(false) as Element
+  next.innerHTML = html
+  reconcile(box, next)
+}
 const isElement = (node: Node | null): node is Element => node?.nodeType === 1
 // 사라지는 것 가운데 .fade(줄과 카드)와 .pop(작은 표시)은 사라지는 움직임이 끝날 때까지 남겨 둔다. 그 사이에 같은 것이 다시 나오면 되살려, 접히던 자리에서 다시 펼쳐진다.
 const leaving = (node: Node) => isElement(node) && node.hasAttribute('data-leaving')
