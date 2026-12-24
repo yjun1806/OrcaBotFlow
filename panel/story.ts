@@ -26,6 +26,6 @@ export const saying = ({ now: said, note = null, got }: Work): Said | null => {
 export const origin = ({ at, asked }: Work): string => (asked ? [at ? clock(at) : '', asked.kind === 'report' ? t.reported : t.asked[asked.kind]].filter(Boolean).join(' ') : at ? t.since(clock(at)) : '')
 
 const timer = (doing: Doing | null, now: number) => (doing?.since ? `<span data-since="${doing.since}">${elapsed(now - doing.since)}</span>` : '')
-const status = (work: Work, now: number) => `<b class="state" title="${wordsOf(work.doing)[1]}">${icon(DOING[work.doing?.kind ?? 'unknown'])}${wordsOf(work.doing)[0]} ${timer(work.doing, now)}</b>`
+const status = (work: Work, now: number) => `<b class="state" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing)[1]}">${icon(DOING[work.doing?.kind ?? 'unknown'])}${wordsOf(work.doing)[0]} ${timer(work.doing, now)}</b>`
 /** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. */
-export const heading = (work: Work, bot: string | null, now: number): string => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${status(work, now)}</span>`
+export const heading = (work: Work, bot: string | null, now: number, fresh = false): string => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${fresh ? `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>` : ''}${status(work, now)}</span>`

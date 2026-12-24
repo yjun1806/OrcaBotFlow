@@ -2,7 +2,7 @@
 export type Lang = 'ko' | 'en'
 
 export type Said = { text: string; at: number | null }
-export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'blocked' | 'background' | 'think'
+export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'background' | 'think'
 export type Doing = { kind: DoingKind; since: number | null; note?: string }
 export type Live = { run: string | null; doing: Doing | null; now: Said | null; before: Said | null }
 
@@ -18,6 +18,8 @@ export type Asked = { kind: AskedKind; title: string; text: string; body?: strin
 
 /** 사람의 답을 기다리는 일. */
 export type Ask = { id: string; number: number | null; title: string; text: string; at: number | null; chat: string | null }
+/** 봇이 무엇을 기다리는지 적어 둔 일. at은 기다리기 시작한 때, wakes는 예약이 다시 깨울 때다. */
+export type Wait = { id: string; title: string; text: string; at: number | null; wakes: number | null }
 /** 다음 예약. */
 export type Next = { at: number; title: string }
 
@@ -45,8 +47,9 @@ export type Face = { image: string | null; emoji: string | null }
 /** 사람이 봇에게 직접 한 말. Orca에는 말한 때가 남지 않아, 지켜보던 중에 들은 것만 exact다. 나머지의 at은 앞뒤로 받은 메시지에서 짐작한 자리다. */
 export type Told = { id: string; bot: string; chat: string; text: string; body?: string | null; pictures?: number; at: number; exact: boolean }
 
-export type BotFlow = { id: string; seen: number | null; asks: Ask[]; next: Next | null; work: Work[] }
-/** unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. */
+export type BotFlow = { id: string; seen: number | null; asks: Ask[]; waits: Wait[]; held: number; next: Next | null; work: Work[] }
+/** waits는 기다리는 일 가운데 새것 몇 건이고, held는 전체 수다.
+ * unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. */
 export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[] }
 export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
 export type Roster = { bots: Bot[]; offline: string[]; hosts: Machine[] }

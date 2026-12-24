@@ -1,6 +1,7 @@
-import type { Pass } from '../src/types.ts'
+import type { GroupFlow, Pass } from '../src/types.ts'
 import { nameOf } from './bots.ts'
 import type { Layout, Past, Row } from './layout.ts'
+import { botKey, relatedTo } from './related.ts'
 import type { State } from './state.ts'
 import { kindOf, pictured, who } from './story.ts'
 import { icon, LETTER } from './icons.ts'
@@ -13,8 +14,15 @@ const timesOf = (rows: readonly Row[]) => rows.reduce<{ times: readonly string[]
   return { times: [...times, time === last ? '' : time], last: time || last }
 }, { times: [], last: '' }).times
 
-/** 내가 봇에게 한 말. 말풍선의 꼬리가 그 말을 받은 봇의 줄을 가리킨다. 누르면 전문이 나온다. */
-const toldRow = ({ id, bot, text, body, pictures }: Extract<Past, { type: 'told' }>, time: string, layout: Layout, state: State, dim: boolean) => `<article class="told fade ${dim ? 'dim' : ''}" data-told="${esc(id)}" data-pass="${esc(id)}" data-key="told-${esc(id)}" style="--to:${layout.lane(bot)?.x ?? 0}px"><time>${time}</time><button data-open="${esc(id)}" aria-expanded="${state.open === id}" title="${esc(`${t.told(nameOf(bot))}: ${text || t.pictures(pictures)}`)}">${icon('person')}<span class="subject">${esc(state.open === id ? body ?? text : text)}</span>${pictured(pictures, text)}</button></article>`
+/** 내가 봇에게 한 말. 평소에는 받은 봇의 줄 위에 작은 표시로 접혀 있고, 손을 대면 그 자리에서 마지막 말이 펼쳐진다. 누르면 펼친 채로 전문이 나온다.
+    lead는 누를 때 고를 말이다. 이어진 일이 있는 말 가운데 가장 나중 것을 고른다. */
+const toldRow = (row: Row, time: string, layout: Layout, group: GroupFlow, state: State, picked: boolean) => {
+  const all = row.events.filter((event) => event.type === 'told'), last = all.at(-1), lead = all.find((item) => item.id === state.open) ?? all.findLast((item) => relatedTo(group, item.id)) ?? last
+  if (!last || !lead) return ''
+  const open = state.open === lead.id, many = all.length > 1, dim = picked && !open && state.open !== botKey(last.bot)
+  const lines = open && many ? all.map((item) => `<span class="line">${item.exact ? `<i>${clock(item.at)}</i>` : ''}<span class="subject">${esc(item.body ?? item.text)}</span>${pictured(item.pictures, item.text)}</span>`).join('') : `<span class="subject">${esc(open ? last.body ?? last.text : last.text)}</span>${pictured(last.pictures, last.text)}`
+  return `<article class="told fade ${many ? 'many' : ''} ${dim ? 'dim' : ''}" data-told="${esc(all.map((item) => item.id).join(' '))}" data-key="told-${esc(row.id)}" style="--to:${layout.lane(last.bot)?.x ?? 0}px"><time>${time}</time><button data-open="${esc(lead.id)}" data-pass="${esc(lead.id)}" aria-expanded="${open}" aria-label="${esc(`${t.told(nameOf(last.bot))}: ${all.map((item) => item.text || t.pictures(item.pictures)).join(' / ')}`)}">${icon('person')}${many ? `<b class="count pop" data-key="count-${all.length}">${all.length}</b>` : ''}${lines}</button></article>`
+}
 
 const passed = (pass: Pass) => `<p class="route">${who(pass.from)}<i>→</i>${who(pass.to)}<i>${icon(LETTER[pass.kind])}${kindOf(pass)}</i></p><p><b>${esc(pass.title)}</b></p>${pass.body && pass.body !== pass.title ? `<p class="text">${esc(pass.body)}</p>` : ''}`
 const labelOf = ({ type, bot, pass }: Past) => (type !== 'start' && pass ? `${nameOf(pass.from)} → ${nameOf(bot)}: ${pass.title}` : pass ? t.startedBy(nameOf(pass.from), nameOf(bot)) : t.started(nameOf(bot)))
@@ -26,7 +34,7 @@ const eventRow = ({ type, id, at, events }: Row, time: string, state: State) => 
     ${!start && open ? `<div class="passed fade" data-key="passed"><button class="icon-button" data-open="${esc(id)}" aria-label="${t.less}" title="${t.less}">${icon('close')}</button>${passes.map(passed).join('')}</div>` : ''}</article>`
 }
 
-export const pastRows = (layout: Layout, state: State, picked: boolean): string => {
+export const pastRows = (layout: Layout, group: GroupFlow, state: State, picked: boolean): string => {
   const times = timesOf(layout.rows)
-  return layout.rows.map((row, i) => (row.events[0].type === 'told' ? toldRow(row.events[0], times[i] ?? '', layout, state, picked && state.open !== row.id) : eventRow(row, times[i] ?? '', state))).join('')
+  return layout.rows.map((row, i) => (row.type === 'told' ? toldRow(row, times[i] ?? '', layout, group, state, picked) : eventRow(row, times[i] ?? '', state))).join('')
 }

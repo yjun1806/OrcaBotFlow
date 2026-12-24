@@ -30,7 +30,7 @@ test('답한 뒤 같은 말로 다시 물으면 또 알리고, 잠깐 못 읽은
   assert.equal(noticeOf(two, unread, 'ko'), null)
 })
 test('화면이 읽지 못한 봇의 질문은 그대로 두고, 그룹에서 뺐거나 지운 봇의 질문은 버린다', () => {
-  const bot = (id: string, asks: BotAsk[]) => ({ id, seen: null, next: null, work: [], asks }), person = (id: string) => ({ id, name: id, look: '', host: '' })
+  const bot = (id: string, asks: BotAsk[]) => ({ id, seen: null, waits: [], held: 0, next: null, work: [], asks }), person = (id: string) => ({ id, name: id, look: '', host: '' })
   const flow = { people: [person('a'), person('b')], partial: ['b'], groups: [{ id: 'g', told: [], handoffs: [], unread: [], bots: [bot('a', []), bot('b', [])] }] }, left = (...args: Parameters<typeof fromFlow>) => fromFlow(...args).asks.map((item) => item.id)
   assert.deepEqual(left(flow, ['a', 'b'], two), ['2'])
   assert.deepEqual(left({ ...flow, partial: [] }, ['a', 'b'], two), [])

@@ -1,5 +1,6 @@
 import type { Bot, Flow } from '../src/types.ts'
 import type { Tones } from './bots.ts'
+import type { Sights } from './fresh.ts'
 import type { Team } from './groups.ts'
 
 /** 화면의 상태. 바뀔 때마다 새로 만들고, 그것으로 화면을 다시 그린다. */
@@ -19,10 +20,15 @@ export type State = {
   readonly job: string
   readonly waiting: readonly string[]
   readonly asks: readonly string[]
+  /** 멈춘 봇을 모두 펼친 그룹과, 이유를 펼친 봇. */
+  readonly stops: readonly string[]
+  readonly why: string
+  /** 작업마다 언제 시작한 것을 보았는지. 방금 시작한 작업에 N을 붙인다. */
+  readonly sights: Sights
   /** 여는 중인 대화와, 잠깐 보여 줄 말. */
   readonly opening: string
   readonly flash: string
   readonly paused: boolean
 }
-export const START: State = { groups: null, folded: [], tones: {}, notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', waiting: [], asks: [], opening: '', flash: '', paused: false }
+export const START: State = { groups: null, folded: [], tones: {}, notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', waiting: [], asks: [], stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])

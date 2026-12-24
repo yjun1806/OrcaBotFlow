@@ -6,7 +6,8 @@ import { assignTones, know, restoreTones } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
 import { layoutOf } from '../panel/layout.ts'
 import { headline, subline } from '../panel/head.ts'
-import { relatedTo } from '../panel/related.ts'
+import { isFresh, nextStale, sightsOf } from '../panel/fresh.ts'
+import { botKey, relatedTo } from '../panel/related.ts'
 import { START } from '../panel/state.ts'
 import { story } from '../panel/steps.ts'
 import { openingOf } from '../panel/story.ts'
@@ -17,7 +18,7 @@ import type { BotFlow, GroupFlow, Pass, Told, Work } from '../src/types.ts'
 
 const pass = (from: string, to: string, more: Partial<Pass> = {}): Pass => ({ id: `${from}>${to}`, from, to, run: null, kind: 'handoff', title: '맥락', body: null, at: 1, job: null, ...more })
 const work = (id: string, more: Partial<Work> = {}): Work => ({ id, kind: 'job', title: `일 ${id}`, agent: 'claude', where: '', state: 'working', at: null, doing: { kind: 'think', since: null }, now: null, before: null, by: null, got: [], ...more })
-const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: [], next: null, work: works })
+const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: [], waits: [], held: 0, next: null, work: works })
 const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], ...more })
 const layout = (item: GroupFlow) => layoutOf(item, 400, (id) => id)
 
@@ -54,7 +55,7 @@ test('저장된 색이 깨졌으면 실제로 있는 색만 살린다', () => {
 test('빌드가 줄여 적은 시간도 같은 길이로 읽는다', () => {
   assert.deepEqual(['200ms', '.2s', ' 0.2s ', '1s'].map(millis), [200, 200, 200, 1_000])
   const built = /--t2:([^;}]+)/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'))?.[1] ?? ''
-  assert.equal(millis(built), 200)
+  assert.equal(millis(built), 320)
 })
 test('지난번에 본 것이 남아 있으면 언제 것인지 적는다', () => {
   const data = { at: new Date(2026, 0, 2, 9, 30).getTime(), truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [] }
@@ -81,11 +82,15 @@ const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: stri
 const page = (item: GroupFlow) => flowView([{ group: item, title: '팀', layout: layout(item) }], START, AT + 60_000)
 const chat = (text: string) => work('c', { kind: 'chat', at: AT, title: text, asked: { kind: 'direct', text } })
 const team = (told: Told[], ...own: Work[]) => group([bot('1', ...own), bot('2', work('j', { at: AT, by: pass('1', '2', { at: AT }) }))], { told })
-test('내가 한 말은 하나씩 말풍선으로, 그 말로 시작된 일보다 위에 나온다', () => {
+test('내가 한 봇에게 이어서 한 말은 말풍선 하나에 모이고, 그 말로 시작된 일보다 위에 나온다', () => {
   know([{ id: '1', name: '하나', host: '', look: '' }, { id: '2', name: '둘', host: '', look: '' }])
   const item = team([said('t1', '이걸 하자'), said('t2', '저것도 하자')])
-  assert.deepEqual(layout(item).rows.map((row) => row.type), ['told', 'told', 'start'])
-  assert.match(page(item), /나 → 하나: 이걸 하자.*나 → 하나: 저것도 하자.*하나 → 둘, 작업 시작/s)
+  assert.deepEqual(layout(item).rows.map((row) => [row.type, row.events.length]), [['told', 2], ['start', 1]])
+  assert.match(page(item), /나 → 하나: 이걸 하자 \/ 저것도 하자.*class="count pop"[^>]*>2<.*class="subject">저것도 하자<.*하나 → 둘, 작업 시작/s)
+  // 누르면 두 말이 모두 나온다. 사이에 다른 일이 있거나 다른 봇에게 한 말이면 모으지 않는다.
+  assert.equal([...flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open: 't2' }, AT).matchAll(/class="line"/g)].length, 2)
+  assert.deepEqual(layout(team([said('t1', '이걸 하자', { at: AT - 1 }), said('t2', '저것도 하자', { at: AT + 1 })])).rows.map((row) => row.type), ['told', 'start', 'told'])
+  assert.deepEqual(layout(team([said('t1', '이걸 하자'), said('t2', '저것도 하자', { bot: '2' })])).rows.map((row) => row.type), ['told', 'told', 'start'])
 })
 test('언제 했는지 모르는 말에는 시각을 적지 않고, 그다음 줄의 시각도 지우지 않는다', () => {
   const times = (told: Told[]) => [...page(team(told)).matchAll(/<article class="(?:told|event)[^]*?<time>(.*?)<\/time>/g)].map((found) => found[1])
@@ -166,6 +171,38 @@ test('답을 기다리는 일을 누르면 그 질문의 번호로 열고, 번�
 test('그림을 붙인 말에는 그림 수가, 그림만 보낸 말에는 장수가 나온다', () => {
   const told = (id: string, text: string, pictures?: number): Told => ({ id, bot: 'a', chat: 'c', text, at: 5, exact: true, ...(pictures ? { pictures } : {}) })
   const home = group([bot('a', work('1', { by: pass('b', 'a') })), bot('b')], { told: [told('x', '이거 봐', 2), told('y', '', 1), told('z', '글만')] })
-  const found = [...flowView([{ group: home, title: '', layout: layout(home) }], START, 10).matchAll(/<article class="told[\s\S]*?<\/article>/g)].map(([row]) => /class="pictures"[^>]*>.*<\/svg>([^<]*)</.exec(row)?.[1])
-  assert.deepEqual(found, ['2', '그림 1장', undefined])
+  const found = (item: GroupFlow, open = '') => [...flowView([{ group: item, title: '', layout: layout(item) }], { ...START, open }, 10).matchAll(/class="pictures"[^>]*>.*?<\/svg>([^<]*)</g)].map(([, text]) => text)
+  assert.deepEqual(home.told.map((item) => found({ ...home, told: [item] })), [['2'], ['그림 1장'], []])
+  assert.deepEqual(found(home, 'z'), ['2', '그림 1장']) // 이어서 한 말을 펼치면 말마다 나온다
+})
+
+test('방금 시작한 일에는 1분 동안만 N이 붙고, 처음 연 화면에서는 시작한 때를 아는 것에만 붙는다', () => {
+  const data = (at: number, ...works: Work[]) => ({ at, groups: [group([bot('1', ...works)])] }), old = work('old'), dated = work('dated', { at: AT - 20_000 }), chat = work('chat', { kind: 'chat' })
+  const first = sightsOf(new Map(), data(AT, old, dated), null), next = sightsOf(first, data(AT + 3_000, old, dated, chat), AT), now = AT + 3_000
+  assert.deepEqual([old, dated, chat].map((item) => isFresh(item, next, now)), [false, true, true])
+  assert.equal(nextStale(data(now, old, dated, chat), next, now), AT + 40_000)
+  assert.deepEqual([dated, chat].map((item) => isFresh(item, next, AT + 40_000)), [false, true])
+  assert.match(flowView([{ group: group([bot('1', chat)]), title: '', layout: layout(group([bot('1', chat)])) }], { ...START, sights: next }, now), /class="new pop"[^>]*>N</)
+  // 잠깐 쉬었다 이어서 도는 것은 새 일이 아니고, 1분 넘게 쉬었다 도는 것은 새 일이다.
+  const paused = sightsOf(next, data(AT + 20_000, old), now)
+  assert.equal(isFresh(old, sightsOf(sightsOf(paused, data(AT + 40_000), AT + 20_000), data(AT + 50_000, old), AT + 40_000), AT + 50_000), false)
+  const rested = [60_000, 90_000].reduce((sights, ms) => sightsOf(sights, data(AT + ms), AT + ms - 30_000), paused)
+  assert.equal(isFresh(old, sightsOf(rested, data(AT + 100_000, old), AT + 90_000), AT + 100_000), true)
+  // 오래 멈춰 두었다 다시 읽으면 무엇이 새것인지 알 수 없다.
+  assert.equal(isFresh(old, sightsOf(next, data(AT + 900_000, old), now), AT + 900_000), false)
+})
+test('멈춘 봇에는 기다리는 이유가 나오고, 이유가 없는 봇만 쉬는 봇이 된다', () => {
+  know(['1', '2', '3', '4', '5'].map((id) => ({ id, name: `봇${id}`, host: '', look: '' })))
+  const wait = { id: 'w', title: '배포 준비', text: '시험 결과를 기다립니다.', at: AT - 300_000, wakes: null }, gone = work('g', { doing: { kind: 'gone', since: AT - 7_200_000 } }), idle = work('i', { doing: { kind: 'wait', since: AT - 60_000 } })
+  const item = group([{ ...bot('1'), waits: [wait], held: 3 }, bot('2', gone), bot('3', work('r'), idle), bot('4'), { ...bot('5', work('q')), waits: [wait], held: 1 }])
+  const html = (more = {}) => flowView([{ group: item, title: '', layout: layout(item) }], { ...START, ...more }, AT)
+  assert.deepEqual([...html().matchAll(/data-key="(stop|idle)-(\d)"/g)].map((found) => `${found[1]} ${found[2]}`), ['stop 1', 'stop 2', 'idle 4'])
+  assert.match(html(), /멈춘 봇 2개.*봇1.*5분째.*시험 결과를 기다립니다.*봇2.*2시간째.*작업 1건의 세션이 꺼져 있음.*멈춘 작업 1건/s)
+  assert.match(html({ why: '1' }), /배포 준비.*기다리는 일 2건 더 있음/s)
+  assert.match(html({ why: '2' }), /data-key="rest-g".*꺼짐/s)
+})
+test('얼굴을 누르면 그 봇이 하는 일과 넘긴 일만 남는다', () => {
+  const item = group([bot('1', work('a')), bot('2', work('b', { at: AT, by: pass('1', '2') })), bot('3', work('c', { at: AT, by: pass('2', '3') }))])
+  assert.deepEqual([relatedTo(item, botKey('1')), relatedTo(item, botKey('3'))], [{ bot: '1', own: ['a'], handed: ['b'] }, { bot: '3', own: ['c'], handed: [] }])
+  assert.equal(relatedTo(group([bot('1'), bot('2', work('b'))]), botKey('1')), null)
 })

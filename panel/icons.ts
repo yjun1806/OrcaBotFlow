@@ -42,6 +42,10 @@ const ICONS = {
   inbox: '<g transform="scale(.6667)" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g>',
   picture: '<g transform="scale(.6667)" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></g>',
   note: '<g transform="scale(.6667)" stroke-width="2"><path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM15 3v5a1 1 0 0 0 1 1h5"/></g>',
+  // 꺼진 세션: Lucide의 power-off
+  off: '<g transform="scale(.6667)" stroke-width="2"><path d="M18.36 6.64A9 9 0 0 1 20.77 15M6.16 6.16a9 9 0 1 0 12.68 12.68M12 2v4M2 2l20 20"/></g>',
+  // 멈춘 봇: Lucide의 circle-pause
+  halt: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></g>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>'
 }
 export type Icon = keyof typeof ICONS
@@ -49,6 +53,6 @@ export const icon = (name: Icon, more = ''): string => `<svg class="icon${more &
 /** 옆에 말이 없어, 손을 대거나 화면 낭독기로 읽을 때 이름이 나와야 하는 아이콘. */
 export const sign = (name: Icon, label: string): string => `<span class="sign" role="img" aria-label="${esc(label)}" title="${esc(label)}">${icon(name)}</span>`
 
-export const DOING: Readonly<Record<DoingKind | 'unknown', Icon>> = { command: 'terminal', edit: 'pencil', read: 'book', delegate: 'fork', web: 'globe', tool: 'wrench', think: 'brain', background: 'hourglass', wait: 'clock', blocked: 'stop', unknown: 'unknown' }
+export const DOING: Readonly<Record<DoingKind | 'unknown', Icon>> = { command: 'terminal', edit: 'pencil', read: 'book', delegate: 'fork', web: 'globe', tool: 'wrench', think: 'brain', background: 'hourglass', wait: 'clock', gone: 'off', blocked: 'stop', unknown: 'unknown' }
 export const LETTER: Readonly<Record<LetterKind, Icon>> = { question: 'question', handoff: 'swap', trouble: 'warn', done: 'done', answer: 'reply', news: 'news' }
 export const ASKED: Readonly<Record<AskedKind, Icon>> = { schedule: 'plan', direct: 'person', report: 'inbox', message: 'mail' }

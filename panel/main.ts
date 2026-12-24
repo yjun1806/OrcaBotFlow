@@ -2,6 +2,7 @@ import type { Flow } from '../src/types.ts'
 import { assignTones, know, knowHosts, nameOf, restoreTones, setTones, type Tones } from './bots.ts'
 import { loadFaces } from './faces.ts'
 import { chosen, newGroup, openTo, remove, rename, restore, titleOf, toggle, toggleAll, type Team } from './groups.ts'
+import { nextStale, sightsOf } from './fresh.ts'
 import { headline, notice, subline } from './head.ts'
 import { layoutOf } from './layout.ts'
 import { arriving, follow, grow, heights, hush, watchAway } from './motion.ts'
@@ -11,12 +12,12 @@ import { settingsView } from './settings.ts'
 import { flip, START, type State } from './state.ts'
 import { openingOf } from './story.ts'
 import { icon, type Icon } from './icons.ts'
-import { duration, elapsed } from './text.ts'
+import { duration, elapsed, heldFor } from './text.ts'
 import { flowView, type Shown, summary } from './view.ts'
 import { drawWires, point, type Route, send } from './wires.ts'
 import { speak, t } from './words.ts'
 
-const BUSY_MS = 3_000, QUIET_MS = 8_000, TYPING_MS = 400, FLASH_MS = 6_000, SLOW_MS = 1_500, MINUTE = 60_000 // 도는 일이 없으면 덜 자주 읽는다
+const BUSY_MS = 3_000, QUIET_MS = 8_000, TYPING_MS = 400, FLASH_MS = 6_000, SLOW_MS = 1_500, INTRO_MS = 1_200, MINUTE = 60_000 // 도는 일이 없으면 덜 자주 읽는다
 const $ = (id: string): HTMLElement => { const found = document.getElementById(id); if (!found) throw new Error(`#${id}가 없습니다`); return found }
 const flow = $('flow')
 const face = (id: string) => request('bots.face', { id }, 20_000)
@@ -31,6 +32,8 @@ let fresh = false // 흐름이 방금 화면에 나왔는지. 그때는 카드�
 let hovered = ''
 let minute = 0
 let width = 0 // 마지막에 그린 폭
+let stale = Infinity // 다음에 N을 떼야 할 때
+let introducing = 0
 
 const boxes = () => [...document.querySelectorAll<HTMLElement>('.timeline')]
 const routeIn = (box: HTMLElement, id: string) => { const route = routes.get(id); return route && route.group === box.dataset.flow ? route : null }
@@ -68,8 +71,11 @@ const paint = () => {
   if (editing) return
   if (!data || !groups) return void patch(flow, '') // 고른 봇이 바뀌면 옛 그림을 남기지 않는다
   if (unseen()) return
+  stale = nextStale(data, state.sights, Date.now())
   const still = fresh || !flow.firstElementChild // 처음 채울 때와 고르기 화면에서 돌아올 때는 전환 없이 바로 나온다
   classList.toggle('still', still)
+  // 처음 나올 때만 줄이 내려오고 카드가 차례로 올라온다. 그 뒤로는 달라진 것만 움직인다.
+  if (still) { classList.add('intro'); clearTimeout(introducing); introducing = window.setTimeout(() => classList.remove('intro'), INTRO_MS) }
   fresh = false
   shown = arrangeViews(data, groups)
   const before = still ? new Map<HTMLElement, number>() : heights(flow), known = new Set(news ? [] : arriving(flow)), changed = patch(flow, flowView(shown, state, halted() ? data.at : Date.now()))
@@ -122,12 +128,13 @@ const show = (data: Flow, asked: Wanted) => {
   const seen = live && state.data ? new Set(passesOf(state.data)) : null, text = JSON.stringify({ ...data, at: 0 })
   know(data.people)
   knowHosts(data.hosts)
+  const sights = sightsOf(state.sights, data, live && state.data ? state.data.at : null)
   // 받은 내용이 그대로면 다시 그리지 않는다. 읽은 시각만 새로 둔다.
-  if (state.data && !state.error && !state.recalled && text === last) state = { ...state, data }
+  if (state.data && !state.error && !state.recalled && text === last) state = { ...state, data, sights }
   else {
     const before = state.data
     news = !!seen
-    try { set({ data, error: '', recalled: false }) } catch (error) { state = { ...state, data: before }; throw error } finally { news = false } // 그릴 수 없는 내용이면 앞의 것으로 돌아간다
+    try { set({ data, sights, error: '', recalled: false }) } catch (error) { state = { ...state, data: before }; throw error } finally { news = false } // 그릴 수 없는 내용이면 앞의 것으로 돌아간다
   }
   last = text
   const from = senders(data), picked = new Set(asked.groups.flatMap((group) => group.bots))
@@ -215,6 +222,8 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
   job: (id) => set({ job: state.job === id ? '' : id, open: '' }), // 접은 작업의 원문이 강조로 남지 않게 한다
   waiting: (id) => set({ waiting: flip(state.waiting, id) }),
   asks: (id) => set({ asks: flip(state.asks, id) }),
+  stops: (id) => set({ stops: flip(state.stops, id) }),
+  why: (id) => set({ why: state.why === id ? '' : id, open: '' }),
   fold: (id) => { set({ folded: flip(state.folded, id) }); save('folded', state.folded) },
   pick: (id, { of = '' }) => arrange(toggle(state.groups ?? [], of, id)),
   all: (host, { of = '' }) => arrange(toggleAll(state.groups ?? [], of, openTo(state.groups ?? [], of, state.bots ?? []).filter((bot) => bot.host === host).map((bot) => bot.id))),
@@ -225,15 +234,15 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
 const closest = (target: EventTarget | null, name: string) => (target instanceof Element ? target.closest<HTMLElement>(`[data-${name}]`)?.dataset : undefined)
 /** 펼친 글 안의 단추로 그 글을 닫으면 초점이 단추와 함께 사라진다. 그때는 펼친 자리로 돌려보낸다. */
 const returning = (run: () => void) => {
-  const box = document.activeElement?.closest('.story, .passed'), { open, job } = state
+  const box = document.activeElement?.closest('.story, .passed'), { open, job, why } = state
   run()
-  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : []
+  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : why && !state.why ? ['why', why] : []
   if (box && id) [...flow.querySelectorAll<HTMLElement>(`[data-${name}="${CSS.escape(id)}"]`)].find((node) => !box.contains(node))?.focus({ preventScroll: true })
 }
 /** 펼친 것과 켜 둔 것을 닫는다. 메시지를 먼저 닫고, 그다음에 작업을 접는다. */
 const shut = (all: boolean) => {
-  if (state.editing || (!state.open && !state.job)) return
-  returning(() => set(all || !state.open ? { open: '', job: '' } : { open: '' }))
+  if (state.editing || (!state.open && !state.job && !state.why)) return
+  returning(() => set(all || !state.open ? { open: '', job: '', why: '' } : { open: '' }))
 }
 document.addEventListener('click', ({ target }) => {
   const to = closest(target, 'talk')
@@ -260,14 +269,14 @@ $('done').onclick = finish
 $('retry').onclick = () => { if (state.editing) void edit(); else readNow() }
 
 // 화면에 적힌 흐른 시간. 실행 시간은 초마다, 나머지는 분이 넘어갈 때 글자가 바뀐다.
-const PASSING: Record<string, (ms: number) => string> = { since: elapsed, ago: (ms) => t.ago(duration(ms)) }
+const PASSING: Record<string, (ms: number) => string> = { since: elapsed, ago: (ms) => t.ago(duration(ms)), held: heldFor }
 const tick = () => {
   if (halted() || document.hidden) return
   const now = Date.now()
   // 흐른 시간을 적은 글은 글자가 달라진 것만 고친다. 분 단위로 적힌 것은 대부분의 초에 그대로다.
   for (const [name, words] of Object.entries(PASSING)) for (const node of document.querySelectorAll<HTMLElement>(`[data-${name}]`)) { const text = words(now - Number(node.dataset[name])); if (node.textContent !== text) node.textContent = text }
   // 그 밖에 때에 따라 달라지는 것(하루 안의 예약, 풍선말의 시간)은 받은 내용이 그대로여도 1분마다 다시 적는다.
-  if (Math.floor(now / MINUTE) !== minute) { minute = Math.floor(now / MINUTE); paint() }
+  if (Math.floor(now / MINUTE) !== minute || now >= stale) { minute = Math.floor(now / MINUTE); paint() }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !state.paused) readNow() })
 setInterval(tick, 1_000)

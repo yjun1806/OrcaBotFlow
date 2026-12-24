@@ -3,10 +3,10 @@ import { millis } from './text.ts'
 // 화면이 바뀔 때의 움직임. 시간과 곡선은 panel.css에 적힌 것을 쓴다.
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const isTransition = (motion: Animation): motion is CSSTransition => motion instanceof CSSTransition
-const resizing = () => document.getAnimations().some((motion) => motion.id === 'grow' || (isTransition(motion) && motion.transitionProperty === 'height'))
+const resizing = () => document.getAnimations().some((motion) => motion.id === 'grow' || (isTransition(motion) && ['height', 'left'].includes(motion.transitionProperty)))
 
 let following = 0
-/** 높이가 변하는 동안에만 프레임마다 선을 다시 재서, 선이 글과 함께 움직인다. 전환이 끝나면 멈춘다. */
+/** 높이나 얼굴의 자리가 변하는 동안에만 프레임마다 선을 다시 재서, 선이 글과 함께 움직인다. 전환이 끝나면 멈춘다. */
 export const follow = (wire: () => void): void => {
   if (following || !resizing()) return
   const step = () => { wire(); following = resizing() ? requestAnimationFrame(step) : 0 }
@@ -15,7 +15,7 @@ export const follow = (wire: () => void): void => {
 
 type Heights = ReadonlyMap<HTMLElement, number>
 /** 펼치면 제목과 상태 글의 줄 수가 한 번에 바뀐다. 그 글줄의 높이를 바뀌기 전에 재 둔다. */
-export const heights = (flow: Element): Heights => (calm.matches ? new Map() : new Map([...flow.querySelectorAll<HTMLElement>(':is(.job, .rest, .told) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)])))
+export const heights = (flow: Element): Heights => (calm.matches ? new Map() : new Map([...flow.querySelectorAll<HTMLElement>(':is(.job, .rest, .stop, .told) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)])))
 /** 늘 때는 높이를 키우며 넘치는 글을 자르고, 줄 때는 아래 여백을 줄인다. 버튼은 남는 높이의 가운데에 글을 놓아, 높이를 줄이면 글이 내려갔다 올라온다. */
 export const grow = (before: Heights): void => {
   const style = getComputedStyle(document.documentElement), timing = { duration: millis(style.getPropertyValue('--t2')), easing: style.getPropertyValue('--ease').trim(), id: 'grow' }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { RawAsk } from '../src/orca/shapes.ts'
-import { asksOf } from '../src/work/asks.ts'
+import { asksOf, waitsOf } from '../src/work/asks.ts'
 import { liveChat, liveOf } from '../src/work/live.ts'
 import { mask } from '../src/util/text.ts'
 import { elapsed, esc } from '../panel/text.ts'
@@ -19,6 +19,11 @@ test('정할 것이 여럿이면 질문을 모두 잇고, 없으면 요지나 �
   assert.equal(text({ gist: '요지' }), '요지')
   assert.equal(text({ text: '첫 문단\n\n둘째 문단' }), '첫 문단')
   assert.equal(text(null), '')
+})
+test('기다리는 이유는 방금 적은 것부터 나오고, 이유가 없는 것은 빠지며, 아직 남은 예약만 적는다', () => {
+  const held = (uid: string, at: number, more = {}) => ({ uid, title: `일 ${uid}`, status: 'waiting', wait: { text: `이유 ${uid}`, at }, links: [], ...more })
+  const found = waitsOf({ items: [held('1', 10), held('2', 30, { wait: { text: '작업자(dispatch:ctx_74508d4e)의 이유(두 가지) 2', at: 30 }, links: [{ active: true, wakesAt: 90 }, { active: true, wakesAt: 70 }, { active: false, wakesAt: 60 }] }), held('3', 20, { wait: { text: ' ', at: 20 } }), held('4', 40, { status: 'done' })], counts: null }, 50)
+  assert.deepEqual(found, [{ id: '2', title: '일 2', text: '작업자의 이유(두 가지) 2', at: 30, wakes: 70 }, { id: '1', title: '일 1', text: '이유 1', at: 10, wakes: null }])
 })
 test('한국어로 볼 때는 영어 혼잣말을 빼고, 영어로 볼 때는 그대로 보여 준다', () => {
   const output = { projection: { stage: { activity: 'working' } }, transcript: { messages: [{ role: 'assistant', timestamp: 5, blocks: [{ type: 'text', text: 'Reading the config first.' }] }] } }

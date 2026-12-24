@@ -1,4 +1,4 @@
-import type { Ask, Bot, BotFlow, Doing, Face, Flow, Lang, Machine, Pass, Told, Work } from '../src/types.ts'
+import type { Ask, Bot, BotFlow, Doing, Face, Flow, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
 
 // 소개 그림과 화면 확인에 쓰는 지어낸 팀. 실제 봇이나 작업이 아니다.
 const MIN = 60_000
@@ -55,8 +55,12 @@ export const sample = (lang: Lang, now: number) => {
   const asks: Partial<Record<BotId, Ask[]>> = {
     maple: [{ id: 'a1', number: 12, title: say(['When to release', '배포할 때 정하기']), text: say(['Release the new carts tonight, or wait until Monday morning? Tonight reaches fewer shoppers if something goes wrong.', '새 장바구니를 오늘 밤에 올릴까요, 월요일 아침까지 기다릴까요? 오늘 밤이면 문제가 생겨도 영향받는 손님이 적습니다.']), at: ago(26), chat: 'c1' }]
   }
+  const waits: Partial<Record<BotId, Wait[]>> = {
+    maple: [{ id: 'h1', title: say(['Release the new carts', '새 장바구니 내보내기']), text: say(['Moss sends the test results, then I ask you when to release.', 'Moss의 시험 결과가 오면 배포할 때를 여쭙습니다.']), at: ago(26), wakes: null }],
+    otto: [{ id: 'h2', title: say(['December receipts', '12월 영수증']), text: say(['The card statement arrives on Friday. I sort the receipts after that.', '금요일에 카드 명세서가 오면 영수증을 정리합니다.']), at: ago(190), wakes: now + 95 * MIN }]
+  }
   const people: Bot[] = TEAM.map(({ id, name, host, about }) => ({ id, name, host, about: say(about), look: id }))
-  const botOf = (id: string): BotFlow => ({ id, seen: ago(id === 'otto' ? 190 : 12), asks: asks[id as BotId] ?? [], next: id === 'otto' ? { at: now + 95 * MIN, title: say(['Sort receipts', '영수증 정리']) } : null, work: work[id as BotId] ?? [] })
+  const botOf = (id: string): BotFlow => ({ id, seen: ago(id === 'otto' ? 190 : 12), asks: asks[id as BotId] ?? [], waits: waits[id as BotId] ?? [], held: waits[id as BotId]?.length ?? 0, next: id === 'otto' ? { at: now + 95 * MIN, title: say(['Sort receipts', '영수증 정리']) } : null, work: work[id as BotId] ?? [] })
   return {
     roster: { bots: people, offline: [], hosts: HOSTS },
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],

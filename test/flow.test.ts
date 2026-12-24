@@ -42,6 +42,19 @@ test('명령은 이름만 알리고 명령 글과 결과는 내보내지 않는�
 test('일을 마친 작업은 기다리는 중으로 본다', () => {
   assert.equal(liveOf({ projection: { stage: { activity: 'done' } }, transcript: { messages: [{ role: 'assistant', timestamp: 5, blocks: [{ type: 'text', text: '모두 끝냈습니다.' }] }] } }).doing?.kind, 'wait')
 })
+test('꺼진 작업과, 뒤에서 돌린 명령을 기다리는 작업을 Orca가 알려 준 대로 적는다', () => {
+  const said = { messages: [{ role: 'assistant', timestamp: 5, blocks: [{ type: 'text', text: '시험을 돌려 두었습니다.' }] }] }
+  const doing = (projection: RawOutput['projection'], transcript: RawOutput['transcript'] = said) => liveOf({ projection, transcript }, 0, 'ko').doing
+  assert.deepEqual(doing({ liveness: { verdict: 'exited' }, stage: { activity: 'done' } }), { kind: 'gone', since: 5 })
+  assert.equal(doing({ liveness: { verdict: 'exited' }, stage: { activity: 'done' } }, null)?.kind, 'gone')
+  assert.deepEqual(doing({ liveness: { verdict: 'live' }, stage: { activity: 'working', backgroundWait: { since: 9, commands: ['run all tests', '전체 시험 돌리기'] } } }), { kind: 'background', since: 9, note: '전체 시험 돌리기' })
+  assert.equal(doing({ liveness: { verdict: 'live' }, stage: { activity: 'working' } })?.kind, 'think')
+})
+test('할 일이 바뀌었다는 Orca의 안내는 할 일의 이름을 제목으로 쓴다', () => {
+  const of = (text: string) => { const asked = askedOf({ texts: [text], bot: 'b', chat: 'c', plans: [], runs: [] }); return [asked?.kind, asked?.title] }
+  assert.deepEqual(of('──── From: ORCA:ITEMS (orca:items) (status) ────\nSubject: Your owner updated (item 12 "장바구니 · 새 화면")\nYour owner changed item 12 "장바구니 · 새 화면":'), ['message', '장바구니 · 새 화면'])
+  assert.deepEqual(of('──── From: RUN:R (run:r) (status) ────\nSubject: Your owner updated (item 12 "가")\n본문'), ['message', 'Your owner updated (item 12 "가")'])
+})
 test('비밀값, 링크, 연락처를 지운다', () => {
   const out = mask('password: hunter2 토큰=abc https://a.b/c me@site.com 010-1234-5678 ' + 'k'.repeat(40), 500)
   for (const leak of ['hunter2', 'abc', 'a.b', 'me@site', '1234', 'kkkk']) assert.ok(!out.includes(leak), leak)

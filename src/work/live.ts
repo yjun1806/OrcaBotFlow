@@ -12,16 +12,20 @@ const toolKind = (name: Text): DoingKind => TOOLS[name ?? ''] ?? 'tool'
 
 const talks = (message: Message | undefined) => message?.role === 'assistant' && message.blocks.every((block) => block.type === 'text')
 const behind = (messages: readonly Message[]) => messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))
-/** 말을 마치고 멈춘 것이 생각 중인지, 뒤에서 돌린 명령을 기다리는 것인지는 더 앞의 출력을 봐야 안다. */
-export const unsure = ({ transcript }: Pick<RawOutput, 'transcript'>): boolean => talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? [])
+type Stage = RawOutput['projection']['stage']
+/** 말을 마치고 멈춘 것이 생각 중인지, 뒤에서 돌린 명령을 기다리는 것인지는 Orca가 알려 주거나 더 앞의 출력을 봐야 안다. */
+export const unsure = ({ projection, transcript }: Pick<RawOutput, 'transcript'> & Partial<Pick<RawOutput, 'projection'>>): boolean => !projection?.stage.backgroundWait && talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? [])
 
-const doingOf = (activity: Text, messages: readonly Message[], lang: Lang): Doing | null => {
-  const last = messages.at(-1)
+/** 뒤에서 돌리고 기다리는 명령에 봇이 붙인 이름. */
+const waitedFor = (held: NonNullable<Stage['backgroundWait']>, lang: Lang) => { const name = held.commands?.find((command) => readable(command, lang)); return name ? mask(name, 60) : '' }
+const doingOf = ({ stage, liveness }: RawOutput['projection'], messages: readonly Message[], lang: Lang): Doing | null => {
+  const last = messages.at(-1), { activity, backgroundWait: held } = stage, since = last?.completedAt ?? last?.timestamp ?? null
+  if (liveness?.verdict === 'exited') return { kind: 'gone', since } // Orca의 목록에는 아직 실행 중으로 남아 있다
   if (!last) return null
-  const since = last.completedAt ?? last.timestamp ?? null
   if (activity && activity !== 'working') return { kind: 'wait', since }
   const tool = last.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
   if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input?.description, 60) : '' }
+  if (held) return { kind: 'background', since: held.since ?? since, note: waitedFor(held, lang) }
   return { kind: talks(last) && behind(messages) ? 'background' : 'think', since }
 }
 
@@ -36,7 +40,7 @@ export const liveOf = ({ projection, transcript }: RawOutput, startedAt: number 
     // 같은 세션이 이어서 맡은 작업이면 앞 작업에서 한 말이 섞여 있다.
     .filter((item) => !item.at || item.at >= (startedAt ?? 0))
     .filter((item, i, all) => item.text && item.text !== all[i - 1]?.text)
-  return { run: projection.runId ?? null, doing: doingOf(projection.stage.activity, messages, lang), now: said.at(-1) ?? null, before: said.at(-2) ?? null }
+  return { run: projection.runId ?? null, doing: doingOf(projection, messages, lang), now: said.at(-1) ?? null, before: said.at(-2) ?? null }
 }
 
 /** 봇과 사람이 나누는 대화는 시각 없이 순서만 온다. */

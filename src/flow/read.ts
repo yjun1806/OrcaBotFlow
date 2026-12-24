@@ -46,7 +46,7 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
     offline: [...new Set([...offline, ...away])], people: all.map(({ id, name, look, host }) => ({ id, name, look, host })), hosts: machines,
     groups: own.map((group) => ({
       id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread,
-      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks }) => ({ id, seen, asks, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
+      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   }
 }

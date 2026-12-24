@@ -19,6 +19,7 @@ export const READS = {
   chats: ({ id, name }: Who) => read(SHAPES.chats, 'bots.chats', { excludeWorkers: true, botId: id }, 'bot', 'chats', botArg(name)),
   jobs: ({ id, name }: Who) => read(SHAPES.jobs, 'bots.work.list', { botId: id }, 'bot', 'work', 'list', botArg(name)),
   asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 20 }, 'bot', 'item', 'list', botArg(name), '--status', 'needs_you', '--limit', '20'),
+  waits: ({ id, name }: Who) => read(SHAPES.waits, 'bots.items.list', { botId: id, statuses: ['waiting'], limit: 5 }, 'bot', 'item', 'list', botArg(name), '--status', 'waiting', '--limit', '5'),
   sessions: () => read(SHAPES.sessions, 'agent.list', {}, 'agent', 'list'),
   working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
   inbox: (limit: number) => read(SHAPES.inbox, 'orchestration.inbox', { limit }, 'orchestration', 'inbox', '--full', '--limit', String(limit)),

@@ -4,10 +4,20 @@ import { moving } from './layout.ts'
 /** 내가 한 말 하나로 이어진 것. own은 그 말을 들은 봇이 직접 하는 일, handed는 그 봇이 넘겨서 다른 봇이 하는 일이다. 이어진 일이 없으면 아무것도 흐리지 않게 null이다. */
 export type Related = { bot: string; own: readonly string[]; handed: readonly string[] }
 type Item = { bot: string; work: Work }
+/** 상단의 얼굴을 눌렀을 때의 이름. 메시지의 이름과 섞이지 않게 한다. */
+export const botKey = (id: string): string => `bot:${id}`
+
+/** 봇 하나가 지금 하는 일과, 그 봇이 다른 봇에게 넘긴 일. */
+const ofBot = ({ bots }: GroupFlow, id: string): Related | null => {
+  const works = bots.flatMap(({ id: bot, work }): Item[] => work.filter(moving).map((item) => ({ bot, work: item }))), own = works.filter((item) => item.bot === id), handed = works.filter((item) => item.bot !== id && item.work.by?.from === id)
+  return own.length + handed.length ? { bot: id, own: own.map(({ work }) => work.id), handed: handed.map(({ work }) => work.id) } : null
+}
 
 const CLOSE = 1_000 // 때를 모르는 말들이 이만큼 붙어 있으면 자리만 짐작한 것이다
 /** 말을 들은 뒤 같은 봇이 다음 말을 듣기 전까지 시작된 일을 그 말로 시작된 것으로 본다. Orca에는 어느 말로 시작됐는지가 남지 않는다. 사이에 무엇이 시작됐는지 모르는 말들은 같은 일로 잇는다. */
 export const relatedTo = (group: GroupFlow, id: string): Related | null => {
+  const bot = group.bots.find((item) => botKey(item.id) === id)?.id
+  if (bot) return ofBot(group, bot)
   const said = group.told.find((item) => item.id === id)
   if (!said) return null
   const later = group.told.filter((item) => item.bot === said.bot && item.at > said.at && (item.exact || item.at - said.at > CLOSE)).map((item) => item.at), until = Math.min(Infinity, ...later)

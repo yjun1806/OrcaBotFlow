@@ -1954,13 +1954,21 @@ var SHAPES = {
     chat: maybe({ id: text }),
     question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) })
   }) }),
+  waits: object({
+    items: list({ uid: s, title: text, status: s, wait: maybe({ text, at: n }), links: _catch(nullish2(list({ active: nullish2(boolean2()), wakesAt: n })), null) }),
+    counts: _catch(maybe({ waiting: n }), null)
+  }),
   spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
   sessions: object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
   plans: object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: nullish2(boolean2()), nextRunAt: n, precheck: optional(unknown()) }) }),
   runs: object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
   inbox: object({ messages: array(_catch(nullable(object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
   output: object({
-    projection: object({ runId: text, stage: object({ activity: text }) }),
+    projection: object({
+      runId: text,
+      liveness: _catch(maybe({ verdict: text }), null),
+      stage: object({ activity: text, backgroundWait: _catch(maybe({ since: n, commands: nullish2(array(s)) }), null) })
+    }),
     transcript: maybe({ messages: list({
       role: s,
       timestamp: n,
@@ -1979,6 +1987,7 @@ var READS = {
   chats: ({ id, name }) => read(SHAPES.chats, "bots.chats", { excludeWorkers: true, botId: id }, "bot", "chats", botArg(name)),
   jobs: ({ id, name }) => read(SHAPES.jobs, "bots.work.list", { botId: id }, "bot", "work", "list", botArg(name)),
   asks: ({ id, name }) => read(SHAPES.asks, "bots.items.list", { botId: id, statuses: ["needs_you"], limit: 20 }, "bot", "item", "list", botArg(name), "--status", "needs_you", "--limit", "20"),
+  waits: ({ id, name }) => read(SHAPES.waits, "bots.items.list", { botId: id, statuses: ["waiting"], limit: 5 }, "bot", "item", "list", botArg(name), "--status", "waiting", "--limit", "5"),
   sessions: () => read(SHAPES.sessions, "agent.list", {}, "agent", "list"),
   working: () => read(SHAPES.sessions, "agent.list", { state: "working" }, "agent", "list", "--state", "working"),
   inbox: (limit) => read(SHAPES.inbox, "orchestration.inbox", { limit }, "orchestration", "inbox", "--full", "--limit", String(limit)),
@@ -2181,6 +2190,8 @@ var questionOf = (question) => {
   return spoken(each.length ? each.join(" ") : question?.gist || question?.text || "", 240);
 };
 var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" && !((item.snoozedUntil ?? 0) > now)).map((item) => ({ id: item.uid, number: item.number ?? null, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+var HANDLES = /\s*\((?:(?:dispatch|run|task|orca_session_id):[\w-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\)/gi;
+var waitsOf = ({ items }, now) => items.filter((item) => item.status === "waiting" && item.wait?.text?.trim()).map((item) => ({ id: item.uid, title: mask(item.title), text: spoken((item.wait?.text ?? "").replace(HANDLES, ""), 240), at: item.wait?.at ?? null, wakes: (item.links ?? []).filter((link) => link.active && (link.wakesAt ?? 0) > now).map((link) => link.wakesAt ?? 0).sort((a, b) => a - b)[0] ?? null })).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 
 // src/work/lists.ts
 var ENDED = new Set(["completed", "done", "failed", "stopped", "canceled", "cancelled"]);
@@ -2195,10 +2206,11 @@ var readBot = async ({ id, name, host }) => {
   const old = lists.get(id), at = Date.now(), who = { id, name };
   if (old && at - old.at < (host && !old.bot.partial ? old.moved ? MOVED_MS : AWAY_MS : HERE_MS))
     return old.bot;
-  const [chats, work, asks] = await Promise.all([
+  const [chats, work, asks, waiting] = await Promise.all([
     get(READS.chats(who), host).catch(() => null),
     get(READS.jobs(who), host).catch(() => null),
-    get(READS.asks(who), host).then(({ items }) => asksOf(items, Date.now()), (error) => isMissing(error) ? [] : null)
+    get(READS.asks(who), host).then(({ items }) => asksOf(items, Date.now()), (error) => isMissing(error) ? [] : null),
+    get(READS.waits(who), host).then((read) => ({ waits: waitsOf(read, Date.now()), held: read.counts?.waiting ?? read.items.length }), () => null)
   ]);
   const bot = {
     id,
@@ -2207,6 +2219,8 @@ var readBot = async ({ id, name, host }) => {
     asksRead: !!asks,
     chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
     asks: asks ?? old?.bot.asks ?? [],
+    waits: waiting?.waits ?? old?.bot.waits ?? [],
+    held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: (work?.items ?? []).flatMap((job) => job.state ? [{
       id: job.id,
@@ -2345,6 +2359,7 @@ var watchAsks = (orca) => {
 var MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm;
 var BUNDLE2 = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/;
 var AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/;
+var ITEM2 = /^─+ From: ORCA:ITEMS [\s\S]*?\(item \d+ "(.+?)"\)/;
 var PICTURE2 = /\[image(?: #\d+)?\]/gi;
 var picturesIn = (text) => {
   const found = text.match(PICTURE2) ?? [], numbered = new Set(found.filter((item) => item.includes("#")).map((item) => item.toLowerCase())).size;
@@ -2372,8 +2387,10 @@ var sortOut = (text, { bot, chat, plans, runs }) => {
   if (plan)
     return { kind: "schedule", title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null };
   const letter = text.replace(BUNDLE2, ""), mail = letter.startsWith("─") ? [...letter.matchAll(MAIL)].at(-1) : null;
-  if (mail)
-    return { kind: mail[1] === "worker_done" ? "report" : "message", title: subject(mail[2]), text: subject(mail[2]), at: null };
+  if (mail) {
+    const title = subject(ITEM2.exec(mail[0])?.[1] ?? mail[2]);
+    return { kind: mail[1] === "worker_done" ? "report" : "message", title, text: title, at: null };
+  }
   const outside = text.match(OUTSIDE);
   return outside ? said(outside[1]?.includes("(your owner)") ? "direct" : "message", outside[2] ?? "") : typed(text);
 };
@@ -2707,17 +2724,24 @@ var readable = (text, lang) => lang === "ko" ? korean(text) : !!text?.trim();
 var toolKind = (name) => TOOLS[name ?? ""] ?? "tool";
 var talks = (message) => message?.role === "assistant" && message.blocks.every((block) => block.type === "text");
 var behind = (messages) => messages.some((message) => message.blocks.some((block) => block.type === "background-task" && block.state === "working"));
-var unsure = ({ transcript }) => talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? []);
-var doingOf = (activity, messages, lang) => {
-  const last = messages.at(-1);
+var unsure = ({ projection, transcript }) => !projection?.stage.backgroundWait && talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? []);
+var waitedFor = (held, lang) => {
+  const name = held.commands?.find((command) => readable(command, lang));
+  return name ? mask(name, 60) : "";
+};
+var doingOf = ({ stage, liveness }, messages, lang) => {
+  const last = messages.at(-1), { activity, backgroundWait: held } = stage, since = last?.completedAt ?? last?.timestamp ?? null;
+  if (liveness?.verdict === "exited")
+    return { kind: "gone", since };
   if (!last)
     return null;
-  const since = last.completedAt ?? last.timestamp ?? null;
   if (activity && activity !== "working")
     return { kind: "wait", since };
   const tool = last.blocks.find((block) => block.type === "tool-call" && block.state === "running");
   if (tool)
     return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input?.description, 60) : "" };
+  if (held)
+    return { kind: "background", since: held.since ?? since, note: waitedFor(held, lang) };
   return { kind: talks(last) && behind(messages) ? "background" : "think", since };
 };
 var liveOf = ({ projection, transcript }, startedAt = 0, lang = "ko", earlier = []) => {
@@ -2725,7 +2749,7 @@ var liveOf = ({ projection, transcript }, startedAt = 0, lang = "ko", earlier = 
   const heard = messages.filter((message) => message.role === "assistant" || message.role === "reasoning").flatMap((message) => message.blocks.filter((block) => block.type === "text" && readable(block.text, lang)).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })));
   const from = heard.find((item) => item.at)?.at;
   const said = [...earlier.filter((item) => item !== null).filter((item) => item.at && (from == null || item.at < from)), ...heard].filter((item) => !item.at || item.at >= (startedAt ?? 0)).filter((item, i, all) => item.text && item.text !== all[i - 1]?.text);
-  return { run: projection.runId ?? null, doing: doingOf(projection.stage.activity, messages, lang), now: said.at(-1) ?? null, before: said.at(-2) ?? null };
+  return { run: projection.runId ?? null, doing: doingOf(projection, messages, lang), now: said.at(-1) ?? null, before: said.at(-2) ?? null };
 };
 var askedIn = ({ entries }) => entries.filter((entry) => entry.role === "user").map((entry) => entry.text).reverse();
 var liveChat = ({ entries }, updatedAt, lang = "ko") => {
@@ -2912,7 +2936,7 @@ var readFlow = async (input) => {
       told: toldFor(group, heard, now),
       handoffs: group.handoffs,
       unread: group.unread,
-      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks }) => ({ id, seen, asks, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
+      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   };
 };

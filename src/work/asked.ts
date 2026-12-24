@@ -9,6 +9,7 @@ export type Run = { plan: string; chat: string; at: number }
 const MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm
 const BUNDLE = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/ // 메시지 여럿을 한 번에 받은 것
 const AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/ // 명령, Orca와 에이전트의 자동 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
+const ITEM = /^─+ From: ORCA:ITEMS [\s\S]*?\(item \d+ "(.+?)"\)/ // 할 일이 바뀌었다고 Orca가 보내는 안내. 정해진 영어 문장이라 할 일의 이름만 쓴다
 const PICTURE = /\[image(?: #\d+)?\]/gi // 글 안의 자리는 번호와 함께, 붙인 그림은 번호 없이 끝에 한 번 더 적힌다
 /** 붙인 그림의 수. Orca는 그림 대신 자리만 알려 준다. */
 const picturesIn = (text: string): number => { const found = text.match(PICTURE) ?? [], numbered = new Set(found.filter((item) => item.includes('#')).map((item) => item.toLowerCase())).size; return Math.max(numbered, found.filter((item) => !item.includes('#')).length) }
@@ -36,7 +37,7 @@ const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>)
   const plan = plans.find((item) => item.bot === bot && flat(item.prompt).length > 0 && flat(text).startsWith(flat(item.prompt).slice(0, HEAD)))
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
-  if (mail) return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title: subject(mail[2]), text: subject(mail[2]), at: null }
+  if (mail) { const title = subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null } }
   const outside = text.match(OUTSIDE)
   return outside ? said(outside[1]?.includes('(your owner)') ? 'direct' : 'message', outside[2] ?? '') : typed(text)
 }

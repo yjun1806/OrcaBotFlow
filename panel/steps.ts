@@ -34,7 +34,7 @@ const lineOf = ({ key, at, mark, label, text, id, body, pictures = 0 }: Step, wo
 }
 
 /** 짧은 상태만으로 무엇을 기다리는지 알 수 없는 것. 다른 상태는 제목 줄에 이미 적혀 있다. */
-const TELLING = new Set(['delegate', 'background', 'wait', 'blocked', 'unknown'])
+const TELLING = new Set(['delegate', 'background', 'wait', 'gone', 'blocked', 'unknown'])
 /** 마지막 걸음은 언제나 지금이다. 마지막에 한 말과, 무엇을 돌리거나 기다리는지를 적는다. */
 const present = (work: Work): string => {
   const said = saying(work), kind = work.doing?.kind ?? 'unknown', hint = work.doing?.note ?? '', long = wordsOf(work.doing)[1]

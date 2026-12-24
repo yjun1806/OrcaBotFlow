@@ -1,13 +1,13 @@
 import { get, isMissing, READS } from '../orca/reads.ts'
 import type { RawChat, RawSession } from '../orca/shapes.ts'
-import type { Ask, Bot, Said } from '../types.ts'
+import type { Ask, Bot, Said, Wait } from '../types.ts'
 import { put } from '../util/maps.ts'
 import { mask, spoken } from '../util/text.ts'
-import { asksOf } from './asks.ts'
+import { asksOf, waitsOf } from './asks.ts'
 
 /** Orca에 적힌 작업 하나. at은 시작한 때다. */
 export type Job = { id: string; bot: string; host: string; title: string; note: Said | null; agent: string; where: string; state: string; at: number | null; dispatch: string | null }
-export type BotLists = { id: string; host: string; partial: boolean; asksRead: boolean; chats: RawChat[]; asks: Ask[]; seen: number | null; jobs: Job[] }
+export type BotLists = { id: string; host: string; partial: boolean; asksRead: boolean; chats: RawChat[]; asks: Ask[]; waits: Wait[]; held: number; seen: number | null; jobs: Job[] }
 
 const ENDED = new Set(['completed', 'done', 'failed', 'stopped', 'canceled', 'cancelled'])
 export const ended = (job: Job): boolean => ENDED.has(job.state)
@@ -22,14 +22,16 @@ const timeOf = (value: string | number | null | undefined): number | null => (va
 export const readBot = async ({ id, name, host }: Pick<Bot, 'id' | 'name' | 'host'>): Promise<BotLists> => {
   const old = lists.get(id), at = Date.now(), who = { id, name }
   if (old && at - old.at < (host && !old.bot.partial ? (old.moved ? MOVED_MS : AWAY_MS) : HERE_MS)) return old.bot // 못 읽은 것은 오래 두지 않는다
-  const [chats, work, asks] = await Promise.all([
+  const [chats, work, asks, waiting] = await Promise.all([
     get(READS.chats(who), host).catch(() => null),
     get(READS.jobs(who), host).catch(() => null),
-    get(READS.asks(who), host).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => (isMissing(error) ? [] : null)) // 할 일 목록이 없는 Orca에서는 이 칸만 비운다
+    get(READS.asks(who), host).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => (isMissing(error) ? [] : null)), // 할 일 목록이 없는 Orca에서는 이 칸만 비운다
+    get(READS.waits(who), host).then((read) => ({ waits: waitsOf(read, Date.now()), held: read.counts?.waiting ?? read.items.length }), () => null)
   ])
   const bot: BotLists = {
     id, host, partial: !chats || !work || !asks, asksRead: !!asks, chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
     asks: asks ?? old?.bot.asks ?? [], // 잠깐 못 읽은 것을 「묻는 것이 없음」으로 보이지 않는다
+    waits: waiting?.waits ?? old?.bot.waits ?? [], held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: (work?.items ?? []).flatMap((job) => (job.state ? [{ // 상태가 없는 것은 아직 시작하지 않은 자리다
       id: job.id, bot: id, host, title: mask(job.title), note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null,

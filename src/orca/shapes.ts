@@ -20,6 +20,10 @@ export const SHAPES = {
     uid: s, number: n, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
     question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) })
   }) }),
+  waits: z.object({
+    items: list({ uid: s, title: text, status: s, wait: maybe({ text, at: n }), links: z.catch(z.nullish(list({ active: z.nullish(z.boolean()), wakesAt: n })), null) }),
+    counts: z.catch(maybe({ waiting: n }), null)
+  }),
   spaces: z.object({ worktrees: list({ worktreeId: s, bot: text, botHome: z.nullish(z.boolean()) }) }),
   sessions: z.object({ agents: list({ orcaSessionId: text, title: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
   plans: z.object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: z.nullish(z.boolean()), nextRunAt: n, precheck: z.optional(z.unknown()) }) }),
@@ -27,7 +31,10 @@ export const SHAPES = {
   // 메시지는 요청한 수만큼 왔는지로 더 있는지를 가리므로, 버릴 것도 자리를 남긴다.
   inbox: z.object({ messages: z.array(z.catch(z.nullable(z.object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
   output: z.object({
-    projection: z.object({ runId: text, stage: z.object({ activity: text }) }),
+    projection: z.object({
+      runId: text, liveness: z.catch(maybe({ verdict: text }), null),
+      stage: z.object({ activity: text, backgroundWait: z.catch(maybe({ since: n, commands: z.nullish(z.array(s)) }), null) })
+    }),
     transcript: maybe({ messages: list({
       role: s, timestamp: n, completedAt: n,
       blocks: list({ type: s, text, name: text, state: text, input: z.catch(maybe({ description: text }), null) })
@@ -41,6 +48,7 @@ export type RawBots = Shapes['bots']
 export type RawChat = Shapes['chats']['chats'][number]
 export type RawJob = Shapes['jobs']['items'][number]
 export type RawAsk = Shapes['asks']['items'][number]
+export type RawWaits = Shapes['waits']
 export type RawSession = Shapes['sessions']['agents'][number]
 export type RawPlan = Shapes['plans']['automations'][number]
 export type RawLetter = NonNullable<Shapes['inbox']['messages'][number]>

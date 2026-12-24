@@ -10,12 +10,12 @@ export const patch = (box: Element, html: string): boolean => {
   return true
 }
 const isElement = (node: Node | null): node is Element => node?.nodeType === 1
-// 사라지는 것 가운데 .fade는 접히는 동안 남겨 둔다. 그 사이에 같은 것이 다시 나오면 되살려, 접히던 자리에서 다시 펼쳐진다.
+// 사라지는 것 가운데 .fade(줄과 카드)와 .pop(작은 표시)은 사라지는 움직임이 끝날 때까지 남겨 둔다. 그 사이에 같은 것이 다시 나오면 되살려, 접히던 자리에서 다시 펼쳐진다.
 const leaving = (node: Node) => isElement(node) && node.hasAttribute('data-leaving')
 let gone: readonly Element[] = []
 const drop = (node: ChildNode) => {
   if (leaving(node)) return
-  if (!isElement(node) || !node.classList.contains('fade')) return node.remove()
+  if (!isElement(node) || !node.matches('.fade, .pop')) return node.remove()
   node.setAttribute('data-leaving', '')
   node.setAttribute('inert', '')
   gone = [...gone, node]

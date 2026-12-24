@@ -24,3 +24,5 @@ export const elapsed = (ms: number): string => {
 
 /** CSS에 적힌 시간을 밀리초로 읽는다. 빌드가 `200ms`를 `.2s`로 줄여 적는다. */
 export const millis = (css: string): number => parseFloat(css) * (css.trim().endsWith('ms') ? 1 : 1_000)
+/** 멈춘 지 얼마나 됐는지. */
+export const heldFor = (ms: number): string => (ms < 60_000 ? t.justNow : t.held(duration(ms)))
