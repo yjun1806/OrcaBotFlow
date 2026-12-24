@@ -41,11 +41,15 @@ Bot Flow observes and never orchestrates: your bots split, delegate and execute 
 
 ## Install
 
+On [Bot Flow's page](https://orca.dev/plugins/yjun1806/orcabotflow) in the Orca plugin directory, click **Open in Orca** and approve the installation.
+
+To install from a terminal, run the command below. It lists the permissions the plugin requests and prints an approval command. Run that command too to finish.
+
 ```sh
 orca plugin install yjun1806/OrcaBotFlow
 ```
 
-Orca lists the permissions the plugin requests and prints an approval command. Run it, open **Bot Flow** in the right sidebar and select the bots to observe. No bot is selected by default.
+Once it is installed, open **Bot Flow** in the right sidebar and select the bots to observe. No bot is selected by default.
 
 ## Features
 
@@ -103,6 +107,24 @@ Orca lists the permissions the plugin requests and prints an approval command. R
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-dark.webp">
         <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-light.webp" width="100%" alt="The screen for choosing bots: a Shop group with four bots and a Personal group with two.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Follow a large group</h3>
+      <p>The panel draws as many lanes as fit and gathers the other bots in one lane. With more than eight working bots, each card folds to one line.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/crowd-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/crowd-light.webp" width="100%" alt="A group with 20 working bots. Ten have their own lane and the other ten share a +10 lane. Each card is a single line.">
+      </picture>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Keep questions in reach</h3>
+      <p>When you scroll past the questions that need your answer, a button stays at the bottom of the panel. Click it to expand the list.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/ask-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/ask-light.webp" width="100%" alt="The panel is scrolled down. An open list at the bottom shows two questions that need your answer.">
       </picture>
     </td>
   </tr>

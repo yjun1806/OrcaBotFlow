@@ -41,11 +41,15 @@ Bot Flow는 관측만 합니다. 작업은 봇이 나누고 위임하고 실행�
 
 ## 설치
 
+Orca 플러그인 디렉터리의 [Bot Flow 페이지](https://orca.dev/plugins/yjun1806/orcabotflow)에서 **Open in Orca**를 누르고 설치를 승인합니다.
+
+터미널에서 설치하려면 아래 명령을 실행합니다. 플러그인이 요청하는 권한과 승인 명령이 출력됩니다. 출력된 승인 명령까지 실행하면 설치가 끝납니다.
+
 ```sh
 orca plugin install yjun1806/OrcaBotFlow
 ```
 
-Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 출력합니다. 그 명령을 실행한 뒤 오른쪽 사이드바에서 **Bot Flow**를 열고 관측할 봇을 고릅니다. 처음에는 아무 봇도 선택돼 있지 않습니다.
+설치가 끝나면 오른쪽 사이드바에서 **Bot Flow**를 열고 관측할 봇을 고릅니다. 처음에는 아무 봇도 선택돼 있지 않습니다.
 
 ## 주요 기능
 
@@ -103,6 +107,24 @@ Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 �
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-ko-dark.webp">
         <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/pick-ko-light.webp" width="100%" alt="봇을 고르는 화면. 쇼핑몰 그룹에 봇 네 개, 개인 그룹에 봇 두 개가 있습니다.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>봇이 많은 그룹</h3>
+      <p>패널의 폭에 들어가는 만큼만 레인을 그리고 나머지 봇은 레인 하나로 모읍니다. 작업 중인 봇이 아홉 개 이상이면 카드는 한 줄로 접힙니다.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/crowd-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/crowd-ko-light.webp" width="100%" alt="봇 20개가 작업 중인 그룹. 봇 10개는 자기 레인이 있고 나머지 10개는 +10 레인에 모여 있습니다. 카드는 봇마다 한 줄입니다.">
+      </picture>
+    </td>
+    <td width="50%" valign="top">
+      <h3>질문 대기열</h3>
+      <p>내 답이 필요한 질문이 스크롤로 화면을 벗어나면 아래쪽에 버튼이 뜹니다. 버튼을 클릭하면 질문 목록이 펼쳐집니다.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/ask-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/ask-ko-light.webp" width="100%" alt="스크롤을 내린 화면의 아래쪽에 내 답을 기다리는 질문 두 건이 펼쳐져 있습니다.">
       </picture>
     </td>
   </tr>
