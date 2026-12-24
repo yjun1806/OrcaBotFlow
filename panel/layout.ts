@@ -14,6 +14,12 @@ const AXIS = 40, TEXT = 52, ALONE = 36
 const RAIL = 18 // 카드 안의 줄은 글에서 이만큼 왼쪽이고, 얼굴의 가운데에서 내려온다
 export const FACE = 20, EDGE = 3 // 얼굴의 크기, 얼굴의 가장자리에서 얼굴을 감싸는 테두리까지
 const TIGHT = 32 // 칸이 이보다 좁으면 얼굴을 줄여 옆 봇의 테두리와 겹치지 않게 한다
+// 줄 하나에 필요한 가장 좁은 칸, 넓은 화면에서 줄마다 둘 여유, 폭과 상관없이 둘 수 있는 줄의 수. 봇이 이보다 많으면 마지막 줄 하나에 나머지를 모은다.
+const SLIM = 26, WIDE = 44, LANES = 11
+const LEADS = 3 // 일을 많이 나눠 준 봇 가운데 언제나 줄을 갖는 수
+const ROOMY = 8, CARDS = 10, ALONES = 3 // 일하는 봇이 이보다 많으면 카드를 한 줄로 접는다. 접은 카드를 늘어놓는 수와, 그중 혼자 일하는 봇의 몫
+/** 줄을 따로 두지 않은 봇을 모은 줄의 이름. */
+export const MORE = 'more'
 export const TRUNK = 8 // 「지금」에서 모든 봇의 줄이 모여 카드로 내려가는 줄기의 자리
 const MINUTE = 60_000
 // 일이 시작된 줄이 이보다 많으면 묶는 시간을 한 단계씩 넓힌다. 처음에는 같은 분의 것만 묶는다.
@@ -26,10 +32,13 @@ type Passed = { type: 'pass'; id: string; bot: string; at: number; pass: Pass }
 export type Past = Told | Start | Passed
 export type Row = { key: string; id: string; type: Past['type']; at: number; events: readonly [Past, ...Past[]] }
 /** 「지금」 선 위에 그리는 봇의 세로줄. 얼굴의 가운데에서 내려온다. */
-export type Lane = { id: string; x: number; jobs: readonly Work[] }
+export type Lane = { id: string; bots: readonly string[]; x: number; jobs: readonly Work[] }
 export type Solo = Pick<Lane, 'id' | 'jobs'>
+/** 카드를 따로 두지 않은 봇. joined는 그래프에 이어진 봇이라 줄기에서 갈라져 나온다. */
+export type Folded = Solo & { joined: boolean }
 export type Layout = {
   events: readonly Past[]; rows: readonly Row[]; rowOf: ReadonlyMap<string, string>; lanes: readonly Lane[]; alone: readonly Solo[]
+  folded: readonly Folded[]; compact: boolean
   col: number; face: number; text: number; rail: number; lane: (id: string) => Lane | undefined; width: number
 }
 // 대화는 시작 시각이 남지 않아 맨 뒤에 둔다.
@@ -55,8 +64,8 @@ const rowsOf = (events: readonly Past[]) => {
   return SPANS.reduce<readonly Row[]>((rows, span) => (few(rows) ? rows : gather(events, span)), gather(events, MINUTE))
 }
 
-/** 그 봇의 작업이 시작된 줄. 한 줄에서 여럿이 시작해도 시작점은 하나다. */
-export const startsOf = (rows: readonly Row[], bot: string): Row[] => rows.filter((row) => row.events.some((event) => event.type === 'start' && event.bot === bot))
+/** 그 봇(들)의 작업이 시작된 줄. 한 줄에서 여럿이 시작해도 시작점은 하나다. */
+export const startsOf = (rows: readonly Row[], ...bots: readonly string[]): Row[] => rows.filter((row) => row.events.some((event) => event.type === 'start' && bots.includes(event.bot)))
 
 export const widthOf = (word: string) => [...word].reduce((sum, char) => sum + (/[ᄀ-ᇿ⺀-힯豈-﫿＀-￯]/.test(char) ? 11.5 : 7), 0)
 
@@ -66,14 +75,26 @@ const linkedIn = (group: GroupFlow) => {
   return new Set([...given, ...group.handoffs.filter((item) => known.has(item.from)).flatMap((item) => [item.from, item.to])])
 }
 
-/** 봇마다 줄은 하나다. 위에서는 전체 폭을 고르게 나눠 갖고, 「지금」에서 한 줄기로 모였다가 카드마다 갈라진다. 순서는 사용자가 고른 순서다. */
+/** 줄이 모자랄 때 줄을 가질 봇. 일을 많이 나눠 준 봇과 내가 말한 봇이 먼저고, 나머지 자리는 가장 최근에 일이나 맥락을 주고받은 봇의 것이다. 놓이는 순서는 사용자가 고른 순서 그대로다. */
+const leading = (ids: readonly string[], events: readonly Past[], room: number): readonly string[] => {
+  if (ids.length <= room) return ids
+  const ranked = ids.map((id) => ({ id, lead: events.filter((event) => event.pass?.from === id || (event.type === 'told' && event.bot === id)).length, at: Math.max(0, ...events.filter((event) => event.bot === id || event.pass?.from === id).map((event) => event.at)) }))
+  const leads = ranked.filter(({ lead }) => lead > 1).sort((a, b) => b.lead - a.lead || b.at - a.at).slice(0, LEADS), late = ranked.filter((item) => !leads.includes(item)).sort((a, b) => b.at - a.at).slice(0, room - 1 - leads.length)
+  const kept = new Set([...leads, ...late].map(({ id }) => id))
+  return ids.filter((id) => kept.has(id))
+}
+
+/** 봇마다 줄은 하나다. 폭에 들어가지 않는 봇은 마지막 줄 하나에 모은다. 위에서는 전체 폭을 고르게 나눠 갖고, 「지금」에서 한 줄기로 모였다가 카드마다 갈라진다. 순서는 사용자가 고른 순서다. */
 export const layoutOf = (group: GroupFlow, width: number): Layout => {
   const linked = linkedIn(group), events = eventsOf(group).filter((event) => linked.has(event.bot)), works = new Map(group.bots.map((bot) => [bot.id, bot.work.filter(moving).sort(byStart)])), jobs = (id: string) => works.get(id) ?? []
   const seen = new Set(events.flatMap((event) => (event.pass ? [event.bot, event.pass.from] : [event.bot])))
   const ids = group.bots.map((bot) => bot.id).filter((id) => linked.has(id) && (seen.has(id) || jobs(id).length))
-  const col = (width - AXIS) / Math.max(1, ids.length), face = col < TIGHT ? Math.max(8, Math.min(16, Math.floor(col - 12))) : FACE
-  const lanes = ids.map((id, i) => ({ id, x: AXIS + col * (i + 0.5), jobs: jobs(id) }))
+  const room = Math.min(Math.floor((width - AXIS) / SLIM), Math.max(LANES, Math.floor((width - AXIS) / WIDE))), own = leading(ids, events, Math.max(2, room)), others = ids.filter((id) => !own.includes(id))
+  const col = (width - AXIS) / Math.max(1, own.length + (others.length ? 1 : 0)), face = col < TIGHT ? Math.max(8, Math.min(16, Math.floor(col - 12))) : FACE
+  const lanes = [...own.map((id) => ({ id, bots: [id], jobs: jobs(id) })), ...(others.length ? [{ id: MORE, bots: others, jobs: others.flatMap(jobs) }] : [])].map((lane, i): Lane => ({ ...lane, x: AXIS + col * (i + 0.5) }))
   const rows = rowsOf(events), rowOf = new Map(rows.flatMap((row) => row.events.map((event) => [event.id, row.id])))
-  const alone = group.bots.filter((bot) => !linked.has(bot.id) && jobs(bot.id).length).map(({ id }) => ({ id, jobs: jobs(id) })), text = ids.length ? TEXT : ALONE
-  return { width, events, rows, rowOf, lanes, alone, col, face, text, rail: text - RAIL, lane: (id) => lanes.find((lane) => lane.id === id) }
+  const solo = (id: string): Solo => ({ id, jobs: jobs(id) }), free = group.bots.map((bot) => bot.id).filter((id) => !linked.has(id) && jobs(id).length).map(solo), text = ids.length ? TEXT : ALONE
+  const cards = own.filter((id) => jobs(id).length).length, share = Math.max(ALONES, CARDS - cards), kept = free.length > share + 1 ? share : free.length // 하나만 남기고 접으면 줄이 줄지 않는다
+  const folded = [...others.filter((id) => jobs(id).length).map((id) => ({ ...solo(id), joined: true })), ...free.slice(kept).map((item) => ({ ...item, joined: false }))], alone = free.slice(0, kept)
+  return { width, events, rows, rowOf, lanes, alone, folded, compact: cards + alone.length + folded.length > ROOMY, col, face, text, rail: text - RAIL, lane: (id) => lanes.find((lane) => lane.bots.includes(id)) }
 }

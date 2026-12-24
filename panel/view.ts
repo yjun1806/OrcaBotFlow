@@ -1,8 +1,9 @@
 import type { GroupFlow, Work } from '../src/types.ts'
 import { askBox } from './asks.ts'
 import { botCard } from './cards.ts'
+import { isOpen, restRow } from './fold.ts'
 import { heads } from './heads.ts'
-import { type Layout, moving } from './layout.ts'
+import { type Layout, MORE, moving, type Solo } from './layout.ts'
 import { pastRows } from './past.ts'
 import { relatedTo } from './related.ts'
 import type { State } from './state.ts'
@@ -21,14 +22,17 @@ export const summary = (groups: readonly GroupFlow[]): { bots: number; run: numb
 
 /** 그룹 하나의 타임라인. 위는 내가 무엇을 시켰고 언제 누구에게서 갈라졌는지, 「지금」 아래는 실행 중인 봇과 지금 하는 일이다. */
 const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) => {
-  const { lanes, alone, rows, rowOf } = layout, picked = relatedTo(group, state.open), busy = lanes.filter((lane) => lane.jobs.length) // 카드는 위의 얼굴과 같은 순서로 놓인다
+  const { lanes, alone, folded, compact, rows, rowOf } = layout, picked = relatedTo(group, state.open), busy = lanes.filter((lane) => lane.jobs.length && lane.id !== MORE) // 카드는 위의 얼굴과 같은 순서로 놓인다
   const inBubble = ({ id, asked }: Work) => asked?.kind === 'direct' && rows.some(({ events }) => events.some((event) => event.type === 'told' && event.chat === id && event.text === asked.text))
-  return `${heads(layout, state, now)}
+  // 줄이 없는 봇은 나머지 줄 아래에 놓인다. 접혀 있어도 그 봇의 일을 누른 동안에는 그 카드만 나온다.
+  const all = state.more.includes(group.id), others = all ? folded : folded.filter((item) => isOpen(item, state)), card = (item: Solo, order: number, linked: boolean) => botCard(item, tone(item.id), compact, state, now, linked ? (work) => inBubble(work) || (!work.asked && rowOf.has(work.id)) : () => false, picked, order)
+  return `${heads(group.id, layout, state, now)}
     <svg class="under" aria-hidden="true" data-key="under" data-keep></svg><div class="flows" aria-hidden="true" data-key="flows" data-keep></div><svg class="wires" aria-hidden="true" data-key="wires" data-keep></svg>
     ${pastRows(layout, group, state, !!picked)}
     ${lanes.length ? `<p class="now-line" data-key="now-line"><b>${t.now}</b></p>` : ''}
-    ${busy.map((lane, i) => botCard(lane, tone(lane.id), state, now, (work) => inBubble(work) || (!work.asked && rowOf.has(work.id)), picked, i)).join('')}
-    ${alone.map((lane, i) => botCard(lane, tone(lane.id), state, now, () => false, picked, busy.length + i)).join('')}
+    ${busy.map((lane, i) => card(lane, i, true)).join('')}
+    ${alone.map((lane, i) => card(lane, busy.length + i, false)).join('')}
+    ${folded.length ? restRow(group.id, layout, all, busy.length + alone.length) : ''}${others.map((item) => card(item, 0, item.joined)).join('')}${all && folded.length ? `<button class="more end" data-key="more-end" data-more="${esc(group.id)}" aria-expanded="true">${t.less}${icon('chevron', 'chev')}</button>` : ''}
     ${stillPart(group, state, now)}`
 }
 const headingOf = (group: GroupFlow, title: string, folded: boolean) => {

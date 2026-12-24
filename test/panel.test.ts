@@ -5,7 +5,7 @@ import { agentIcon } from '../panel/agents.ts'
 import { floatView } from '../panel/asks.ts'
 import { know } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
-import { layoutOf, startsOf } from '../panel/layout.ts'
+import { layoutOf, MORE, startsOf } from '../panel/layout.ts'
 import { headline, subline } from '../panel/head.ts'
 import { isFresh, nextStale, sightsOf } from '../panel/fresh.ts'
 import { botKey, relatedTo } from '../panel/related.ts'
@@ -256,4 +256,28 @@ test('얼굴을 누르면 그 봇이 하는 일과 넘긴 일만 남는다', () 
   const item = group([bot('1', work('a')), bot('2', work('b', { at: AT, by: pass('1', '2') })), bot('3', work('c', { at: AT, by: pass('2', '3') }))])
   assert.deepEqual([relatedTo(item, botKey('1')), relatedTo(item, botKey('3'))], [{ bot: '1', own: ['a'], handed: ['b'] }, { bot: '3', own: ['c'], handed: [] }])
   assert.equal(relatedTo(group([bot('1'), bot('2', work('b'))]), botKey('1')), null)
+})
+
+/** 앞의 봇 하나가 나머지에게 일을 하나씩 준 그룹. 번호가 클수록 나중에 받았다. */
+const crowd = (size: number) => group(Array.from({ length: size }, (_, i) => bot(`${i + 1}`, ...(i ? [work(`w${i + 1}`, { at: AT + i, by: pass('1', `${i + 1}`, { at: AT + i }) })] : []))))
+test('줄이 다 들어가지 않으면 일을 나눠 준 봇과 방금 일을 받은 봇만 줄을 갖고, 나머지는 마지막 줄에 모인다', () => {
+  const few = layoutOf(crowd(11), 400), many = layoutOf(crowd(30), 400), last = many.lanes.at(-1)
+  assert.deepEqual([few.lanes.length, few.folded.length, few.lanes.some((lane) => lane.id === MORE)], [11, 0, false])
+  assert.deepEqual(many.lanes.map((lane) => lane.id), ['1', '22', '23', '24', '25', '26', '27', '28', '29', '30', MORE])
+  assert.deepEqual([last?.bots.length, last?.jobs.length, many.folded.length], [20, 20, 20])
+  assert.equal(many.lane('5')?.id, MORE)
+  assert.ok(layoutOf(crowd(30), 260).lanes.length < 11)
+})
+test('봇이 많으면 카드가 한 줄로 접히고, 누른 봇의 일만 펼쳐진다', () => {
+  const item = crowd(30), html = (more = {}) => flowView([{ group: item, title: '', layout: layout(item) }], { ...START, ...more }, AT + 60_000), tips = (page: string) => [...page.matchAll(/data-tip="(\w+)"/g)].map(([, id]) => id), cards = (page: string) => [...page.matchAll(/data-lane="(\w+)"/g)].length
+  assert.deepEqual([tips(html()), cards(html())], [[], 10])
+  assert.deepEqual([tips(html({ card: '30' })), tips(html({ open: botKey('29') })), tips(html({ job: 'w28' }))], [['w30'], ['w29'], ['w28']])
+  assert.deepEqual([tips(html({ job: 'w5' })), cards(html({ job: 'w5' })), cards(html({ more: ['g'] }))], [['w5'], 11, 30]) // 나머지에 든 봇도 그 일을 누르면 나온다
+  const small = crowd(8)
+  assert.equal(tips(flowView([{ group: small, title: '', layout: layout(small) }], START, AT)).length, 7)
+})
+test('혼자 일하는 봇이 많아도 카드를 한없이 늘어놓지 않는다', () => {
+  const item = group(Array.from({ length: 30 }, (_, i) => bot(`${i + 1}`, work(`w${i + 1}`)))), { lanes, alone, folded, compact } = layout(item), near = layout(group(item.bots.slice(0, 11)))
+  assert.deepEqual([lanes.length, alone.length, folded.length, compact], [0, 10, 20, true])
+  assert.deepEqual([near.alone.length, near.folded.length], [11, 0]) // 하나만 남기고 접지 않는다
 })

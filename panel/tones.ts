@@ -1,3 +1,4 @@
+import { MORE } from './layout.ts'
 // 줄의 색은 봇의 얼굴에서 가장 눈에 띄는 색이다. 얼굴이 곧 범례라, 선만 보아도 어느 봇의 일인지 안다.
 /** OKLCH 색. h는 도(°)로 적는다. */
 export type Shade = { l: number; c: number; h: number }
@@ -59,8 +60,8 @@ export const share = (ids: readonly string[], shades: ReadonlyMap<string, readon
 }, new Map())
 
 const nameOf = (id: string) => `--tone-${id.replace(/[^\w-]/g, '_')}`
-/** 얼굴을 아직 받지 못한 봇은 회색이다. 받으면 화면을 다시 그리지 않아도 색이 바뀐다. */
-export const tone = (id: string): string => `var(${nameOf(id)}, var(--pass))`
+/** 얼굴을 아직 받지 못한 봇은 회색이다. 여러 봇을 모은 줄은 줄기와 같은 색이다. 받으면 화면을 다시 그리지 않아도 색이 바뀐다. */
+export const tone = (id: string): string => id === MORE ? 'var(--trunk)' : `var(${nameOf(id)}, var(--pass))`
 /** 두 테마의 색을 적은 스타일. */
 export const rulesOf = (given: ReadonlyMap<string, Shade>): string => {
   const list = (dark: boolean) => [...given].map(([id, shade]) => { const { l, c, h } = fit(shade, dark); return `${nameOf(id)}:oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h.toFixed(1)})` }).join(';')

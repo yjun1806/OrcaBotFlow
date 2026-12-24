@@ -225,6 +225,8 @@ let typing = 0
 const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
   open: (id) => set({ open: state.open === id ? '' : id }),
   job: (id) => set({ job: state.job === id ? '' : id, open: '' }), // 접은 작업의 원문이 강조로 남지 않게 한다
+  card: (id) => set({ card: id, open: '', job: '' }), // 카드를 닫으면 그 안에서 펼친 작업도 접는다
+  more: (id) => set({ more: flip(state.more, id) }),
   waiting: (id) => set({ waiting: flip(state.waiting, id) }),
   asks: (id) => set({ asks: flip(state.asks, id) }),
   stops: (id) => set({ stops: flip(state.stops, id) }),
@@ -240,9 +242,9 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
 const closest = (target: EventTarget | null, name: string) => (target instanceof Element ? target.closest<HTMLElement>(`[data-${name}]`)?.dataset : undefined)
 /** 펼친 글 안의 단추로 그 글을 닫으면 초점이 단추와 함께 사라진다. 그때는 펼친 자리로 돌려보낸다. */
 const returning = (run: () => void) => {
-  const box = document.activeElement?.closest('.story, .passed'), { open, job, why } = state
+  const box = document.activeElement?.closest('.story, .passed'), { open, job, card, why } = state
   run()
-  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : why && !state.why ? ['why', why] : []
+  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : card && !state.card ? ['card', card] : why && !state.why ? ['why', why] : []
   if (box && id) [...flow.querySelectorAll<HTMLElement>(`[data-${name}="${CSS.escape(id)}"]`)].find((node) => !box.contains(node))?.focus({ preventScroll: true })
 }
 /** 펼친 것과 켜 둔 것을 닫는다. 떠 있는 질문을 먼저 닫고, 메시지, 작업의 순서로 접는다. */
@@ -253,8 +255,8 @@ const shut = (all: boolean) => {
     if (inside) $('float').querySelector<HTMLElement>('[data-float]')?.focus({ preventScroll: true })
     if (!all) return
   }
-  if (state.editing || (!state.open && !state.job && !state.why)) return
-  returning(() => set(all || !state.open ? { open: '', job: '', why: '' } : { open: '' }))
+  if (state.editing || (!state.open && !state.job && !state.card && !state.why)) return
+  returning(() => set(all || !state.open ? { open: '', job: '', card: '', why: '' } : { open: '' }))
 }
 document.addEventListener('click', ({ target }) => {
   const to = closest(target, 'talk')

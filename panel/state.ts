@@ -16,6 +16,9 @@ export type State = {
   /** 펼친 메시지, 펼친 작업, 기다리는 작업을 펼친 그룹, 질문을 모두 펼친 그룹. */
   readonly open: string
   readonly job: string
+  /** 봇이 많은 그룹에서 펼친 카드와, 나머지 봇까지 펼친 그룹. */
+  readonly card: string
+  readonly more: readonly string[]
   readonly waiting: readonly string[]
   readonly asks: readonly string[]
   /** 질문이 화면 밖에 있는 그룹과, 떠 있는 알약을 펼쳤는지. */
@@ -31,5 +34,5 @@ export type State = {
   readonly flash: string
   readonly paused: boolean
 }
-export const START: State = { groups: null, folded: [], notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
+export const START: State = { groups: null, folded: [], notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', card: '', more: [], waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])

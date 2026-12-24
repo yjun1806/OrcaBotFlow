@@ -255,6 +255,33 @@ time { color: var(--muted); font-size: var(--f1); }
 .bot > h3 > .avatar + span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .where { display: inline-flex; flex: none; color: var(--muted); }
 .where .icon { width: var(--i1); height: var(--i1); }
+/* 봇이 많은 그룹의 카드. 누르기 전에는 한 줄이다: 얼굴, 이름, 마지막에 시작한 일, 하는 일마다 상태 하나. */
+.bot.slim > h3 { position: relative; }
+.bot.slim > h3 > :not(.cover, .talk) { pointer-events: none; }
+.bot.slim > h3 > .talk { position: relative; }
+.bot.lean { margin-bottom: var(--s0); padding-block: 0; }
+.bot.lean > h3 { min-height: 36px; margin-bottom: 0; }
+.bot.lean > h3 > .avatar + span { flex: 0 0 auto; max-width: 45%; font-size: var(--f2); }
+.cover { position: absolute; inset: calc(var(--s2) * -1) calc(var(--s3) * -1) calc(var(--s0) * -1) calc(var(--s2) * -1); border-radius: var(--r3); }
+.lean .cover { inset-block: 0; }
+.cover:hover { background: var(--hover); }
+.cover:active { background: var(--press); }
+.brief { flex: 1; min-width: 0; margin-left: var(--s1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f1); font-weight: var(--w1); color: var(--muted); }
+.marks, .tally { display: flex; align-items: center; flex: none; gap: var(--s0); font-size: var(--f1); font-weight: var(--w1); color: var(--muted); }
+.marks > i { display: grid; place-items: center; width: var(--l1); height: var(--l1); border-radius: 50%; background: color-mix(in srgb, var(--tone) 18%, transparent); color: color-mix(in oklab, var(--tone) 78%, var(--ink)); transition: opacity var(--t2) var(--ease), scale var(--t2) var(--pop); }
+@starting-style { .marks > i { opacity: 0; scale: .5; } }
+.marks > i.held { background: var(--hover); color: var(--muted); }
+.marks .icon { width: 12px; height: 12px; stroke-width: 1.7; }
+.marks > .held .icon { stroke-width: 2.6; stroke-linecap: butt; }
+.marks > small { padding-right: var(--s0); font-size: var(--f0); }
+.avatar.plus { background: none; overflow: visible; font-size: var(--f0); font-weight: var(--w3); letter-spacing: -.02em; color: var(--muted); }
+.others > h3 > .avatar + span { font-weight: var(--w2); color: var(--muted); }
+.tally { gap: var(--s2); margin-left: auto; }
+.tally > span { display: inline-flex; align-items: center; gap: var(--s0); }
+.tally .icon { width: 12px; height: 12px; }
+.others .chev { margin-left: var(--s1); color: var(--muted); }
+.cover[aria-expanded=true] ~ .chev { transform: rotate(180deg); }
+.more.end { display: flex; margin: var(--s1) auto; }
 /* 말풍선: 그 봇의 대화를 연다. 아이콘의 오른쪽 끝이 시각의 오른쪽 끝과 맞는다. */
 .talk { width: var(--h2); height: var(--h2); margin: calc((var(--l2) - var(--h2)) / 2) calc(var(--s2) * -1) calc((var(--l2) - var(--h2)) / 2) auto; }
 /* 작업 하나는 두 줄이다. 윗줄은 무엇을(제목)과 지금 어떻게(상태), 아랫줄은 마지막에 한 말 한 줄. 누르면 다 나온다. */

@@ -1,11 +1,12 @@
 import type { Work } from '../src/types.ts'
 import { avatar, hostIcon, nameOf, whereOf } from './bots.ts'
+import { brief, cover, isOpen } from './fold.ts'
 import { isFresh } from './fresh.ts'
 import { blocked, held, type Solo } from './layout.ts'
 import type { State } from './state.ts'
 import type { Related } from './related.ts'
 import { story } from './steps.ts'
-import { heading, kindOf, origin, saying, talkTo, wordsOf } from './story.ts'
+import { heading, kindOf, newMark, origin, saying, talkTo, wordsOf } from './story.ts'
 import { ASKED, DOING, icon, type Icon, LETTER, sign } from './icons.ts'
 import { esc } from './text.ts'
 import { t } from './words.ts'
@@ -36,10 +37,10 @@ const jobNow = (work: Work, bot: string, state: State, now: number, drawn: boole
     <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, null, now, { fresh: isFresh(work, state.sights, now), marked: true })}${open ? '' : short}</button>
     ${open ? story(work, bot, state, now) : ''}</article>`
 }
-/** 지금 일하는 봇의 카드. 하는 일이 모두 이 안에 모인다. 내가 한 말을 눌렀으면(picked) 그 말로 이어지지 않은 일은 흐려진다. */
-export const botCard = ({ id, jobs }: Solo, color: string, state: State, now: number, drawn: (work: Work) => boolean, picked: Related | null, order = 0): string => {
-  const where = whereOf(id), open = esc(t.openChat(nameOf(id))), off = (work: Work) => !!picked && !picked.own.includes(work.id) && !picked.handed.includes(work.id), dim = !!picked && jobs.every(off)
-  return `<section class="bot fade ${dim ? 'dim' : ''}" data-key="bot-${esc(id)}" data-lane="${esc(id)}" style="--tone:${color};--i:${order}"><h3>${avatar(id)}<span>${esc(nameOf(id))}</span>${where == null ? '' : hostIcon(where)}<button class="icon-button talk" ${talkTo(state, id)} aria-label="${open}" title="${open}">${icon('chat')}</button></h3>${jobs.map((work) => jobNow(work, id, state, now, drawn(work), !dim && off(work))).join('')}</section>`
+/** 지금 일하는 봇의 카드. 하는 일이 모두 이 안에 모인다. 내가 한 말을 눌렀으면(picked) 그 말로 이어지지 않은 일은 흐려진다. 봇이 많은 그룹(compact)에서는 누르기 전까지 한 줄로 접혀 있다. */
+export const botCard = ({ id, jobs }: Solo, color: string, compact: boolean, state: State, now: number, drawn: (work: Work) => boolean, picked: Related | null, order = 0): string => {
+  const where = whereOf(id), open = esc(t.openChat(nameOf(id))), off = (work: Work) => !!picked && !picked.own.includes(work.id) && !picked.handed.includes(work.id), dim = !!picked && jobs.every(off), shown = !compact || isOpen({ id, jobs }, state), fresh = !shown && jobs.some((work) => isFresh(work, state.sights, now))
+  return `<section class="bot fade ${compact ? `slim ${shown ? '' : 'lean'}` : ''} ${dim ? 'dim' : ''}" data-key="bot-${esc(id)}" data-lane="${esc(id)}" style="--tone:${color};--i:${order}"><h3>${compact ? cover(id, nameOf(id), jobs, shown) : ''}${avatar(id)}<span>${esc(nameOf(id))}</span>${where == null ? '' : hostIcon(where)}${fresh ? newMark() : ''}${shown ? `<button class="icon-button talk" ${talkTo(state, id)} aria-label="${open}" title="${open}">${icon('chat')}</button>` : brief(jobs)}</h3>${shown ? jobs.map((work) => jobNow(work, id, state, now, drawn(work), !dim && off(work))).join('') : ''}</section>`
 }
 /** 멈추거나 막힌 작업 한 줄. 멈춘 봇을 펼친 자리에서는 누구의 일인지 이미 적혀 있어 얼굴(face)을 두지 않는다. */
 export const stillRow = (work: Work, face: string | null, bot: string, state: State, now: number): string => {
