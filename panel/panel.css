@@ -176,6 +176,9 @@ time { color: var(--muted); font-size: var(--f1); }
 .told > button::after { content: ''; position: absolute; bottom: calc(var(--s1) * -1); left: calc(var(--to) - var(--axis) - var(--s1)); width: var(--s2); height: var(--s2); border-radius: 0 0 var(--s0) 0; background: inherit; transform: rotate(45deg); }
 .told .icon { width: var(--i1); height: var(--l1); }
 .told .subject { flex: 1; }
+.pictures { display: inline-flex; flex: none; align-items: center; gap: var(--s0); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.told .subject:empty { display: none; }
+.pictures .icon { width: var(--i1); height: var(--l1); }
 .told [aria-expanded=true] > .subject { white-space: pre-line; }
 /* 그래프에 줄이 없는 봇은 카드에 「내가 시킴」이라고 적는다. */
 .act > .by-me { display: inline-flex; align-items: center; color: var(--ink); font-weight: var(--w2); }

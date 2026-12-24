@@ -29,5 +29,5 @@ export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { 
   const title = asked && (chat.home || asked.kind === 'schedule') ? asked.title : chat.home ? '' : mask(chat.title)
   const live: Live = read ? liveChat(read, session.updatedAt, lang) : { run: null, doing: null, now: null, before: null }
   const sure = asked && (!asked.long || at !== null) // 긴 말은 지켜보던 중에 들어온 것만 사람이 시킨 일로 본다
-  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked) } : null }
+  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...(asked.pictures ? { pictures: asked.pictures } : {}) } : null }
 }

@@ -10,6 +10,8 @@ export const wordsOf = (doing: Doing | null) => (doing ? t.doing[doing.kind] : t
 export const titleOf = (work: Work): string => work.title || (work.home ? t.homeChat : t.untitled)
 export const kindOf = (item: { kind: LetterKind }): string => t.kinds[item.kind]
 export const who = (id: string): string => `<span class="who">${avatar(id, { size: 'tiny' })}<b>${esc(nameOf(id))}</b></span>`
+/** 말에 붙인 그림의 수. 글이 없으면 「그림 2장」이라고 적어 자리가 비지 않게 한다. */
+export const pictured = (count: number, text: string): string => (count ? `<span class="pictures" role="img" aria-label="${t.pictures(count)}" title="${t.pictures(count)}">${icon('picture')}${text ? count : t.pictures(count)}</span>` : '')
 /** 여는 중인 자리의 이름. 같은 대화에서 나온 질문이 둘이어도 누른 것만 흐려진다. */
 export const openingOf = (bot: string, chat: string | null, item: number | null): string => `${bot} ${chat ?? ''} ${item ?? ''}`
 /** 누르면 그 봇의 대화가 열리는 자리. 여는 동안은 그 자리만 흐려진다. */

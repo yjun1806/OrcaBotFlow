@@ -2,7 +2,7 @@ import type { Pass } from '../src/types.ts'
 import { nameOf } from './bots.ts'
 import type { Layout, Past, Row } from './layout.ts'
 import type { State } from './state.ts'
-import { kindOf, who } from './story.ts'
+import { kindOf, pictured, who } from './story.ts'
 import { icon, LETTER } from './icons.ts'
 import { clock, esc } from './text.ts'
 import { t } from './words.ts'
@@ -14,7 +14,7 @@ const timesOf = (rows: readonly Row[]) => rows.reduce<{ times: readonly string[]
 }, { times: [], last: '' }).times
 
 /** 내가 봇에게 한 말. 말풍선의 꼬리가 그 말을 받은 봇의 줄을 가리킨다. 누르면 전문이 나온다. */
-const toldRow = ({ id, bot, text, body }: Extract<Past, { type: 'told' }>, time: string, layout: Layout, state: State, dim: boolean) => `<article class="told fade ${dim ? 'dim' : ''}" data-told="${esc(id)}" data-pass="${esc(id)}" data-key="told-${esc(id)}" style="--to:${layout.lane(bot)?.x ?? 0}px"><time>${time}</time><button data-open="${esc(id)}" aria-expanded="${state.open === id}" title="${esc(`${t.told(nameOf(bot))}: ${text}`)}">${icon('person')}<span class="subject">${esc(state.open === id ? body ?? text : text)}</span></button></article>`
+const toldRow = ({ id, bot, text, body, pictures }: Extract<Past, { type: 'told' }>, time: string, layout: Layout, state: State, dim: boolean) => `<article class="told fade ${dim ? 'dim' : ''}" data-told="${esc(id)}" data-pass="${esc(id)}" data-key="told-${esc(id)}" style="--to:${layout.lane(bot)?.x ?? 0}px"><time>${time}</time><button data-open="${esc(id)}" aria-expanded="${state.open === id}" title="${esc(`${t.told(nameOf(bot))}: ${text || t.pictures(pictures)}`)}">${icon('person')}<span class="subject">${esc(state.open === id ? body ?? text : text)}</span>${pictured(pictures, text)}</button></article>`
 
 const passed = (pass: Pass) => `<p class="route">${who(pass.from)}<i>→</i>${who(pass.to)}<i>${icon(LETTER[pass.kind])}${kindOf(pass)}</i></p><p><b>${esc(pass.title)}</b></p>${pass.body && pass.body !== pass.title ? `<p class="text">${esc(pass.body)}</p>` : ''}`
 const labelOf = ({ type, bot, pass }: Past) => (type !== 'start' && pass ? `${nameOf(pass.from)} → ${nameOf(bot)}: ${pass.title}` : pass ? t.startedBy(nameOf(pass.from), nameOf(bot)) : t.started(nameOf(bot)))

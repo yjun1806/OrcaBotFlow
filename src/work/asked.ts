@@ -9,7 +9,9 @@ export type Run = { plan: string; chat: string; at: number }
 const MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm
 const BUNDLE = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/ // 메시지 여럿을 한 번에 받은 것
 const AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/ // 명령, Orca와 에이전트의 자동 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
-const PICTURE = /\[image(?: #\d+)?\]/gi
+const PICTURE = /\[image(?: #\d+)?\]/gi // 글 안의 자리는 번호와 함께, 붙인 그림은 번호 없이 끝에 한 번 더 적힌다
+/** 붙인 그림의 수. Orca는 그림 대신 자리만 알려 준다. */
+const picturesIn = (text: string): number => { const found = text.match(PICTURE) ?? [], numbered = new Set(found.filter((item) => item.includes('#')).map((item) => item.toLowerCase())).size; return Math.max(numbered, found.filter((item) => !item.includes('#')).length) }
 const OUTSIDE = /^(\[Orca: [^\n]*)[\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/ // 누가 썼는지는 첫 줄에만 있다. <<< 안은 남이 쓴 글이라 믿지 않는다
 const LONG = 250 // 사람이 채팅에 직접 쓰는 말은 대부분 이보다 짧다
 const SIGN = 180 // Orca가 목록에 적어 주는 마지막 말은 줄바꿈 없이 앞 200자뿐이다
@@ -22,7 +24,7 @@ const firstLine = (text: string) => mask(text.trim().split('\n')[0], 60)
 const said = (kind: AskedKind, text: string): Omit<Asked, 'sign'> => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...(kind === 'direct' ? { body: bodyOf(text) } : {}), ...(kind === 'direct' && text.length > LONG ? { long: true } : {}) })
 
 /** 사람이 입력 칸에 쓴 말. 그림을 붙인 것은 길어도 사람이 쓴 것이 분명하다. */
-const typed = (text: string) => { const words = text.replace(PICTURE, ' ').trim(), { long, ...asked } = said('direct', words || text); return long && words === text.trim() ? { ...asked, long } : asked }
+const typed = (text: string): Omit<Asked, 'sign'> => { const pictures = picturesIn(text), words = text.replace(PICTURE, ' ').trim(), { long, ...asked } = said('direct', words); return pictures ? { ...asked, pictures } : long ? { ...asked, long } : asked }
 
 type Heard = { texts: readonly (string | null | undefined)[]; bot: string; chat: string; plans: readonly Plan[]; runs: readonly Run[] }
 /** texts는 봇이 받은 말로, 새것이 앞이다. 누가 시킨 일이 아닌 것은 건너뛴다. */

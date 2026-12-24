@@ -2,12 +2,12 @@ import type { Pass, Said, Work } from '../src/types.ts'
 import { nameOf } from './bots.ts'
 import { ASKED, DOING, icon, LETTER, type Icon } from './icons.ts'
 import type { State } from './state.ts'
-import { kindOf, saying, talkTo, who, wordsOf } from './story.ts'
+import { kindOf, pictured, saying, talkTo, who, wordsOf } from './story.ts'
 import { clock, duration, esc } from './text.ts'
 import { t } from './words.ts'
 
 /** 지금에 이르기까지의 한 걸음. mark는 무슨 일인지 알리는 아이콘이고, 봇이 스스로 한 말은 점으로 둔다. */
-type Step = { key: string; at: number; mark: Icon | null; label: string; text: string; id?: string; body?: string | null }
+type Step = { key: string; at: number; mark: Icon | null; label: string; text: string; id?: string; body?: string | null; pictures?: number }
 
 const LONG = 44 // 이보다 긴 말은 두 줄만 보이고, 누르면 다 나온다
 const widthOf = (text: string) => [...text].reduce((sum, char) => sum + (char > '\u1100' ? 1 : 0.55), 0)
@@ -16,7 +16,7 @@ const agoOf = (at: number | null, now: number) => (at ? ` <span class="ago" data
 /** 시작: 누가 언제 무엇을 시켰는지. 넘겨받은 일이면 그 메시지, 대화면 내가 한 말이나 예약이다. */
 const beginning = ({ id, by, asked, at }: Work, bot: string, now: number): Step[] => {
   if (by) return [{ key: 'by', at: by.at, mark: 'given', label: `${t.from(by.from === bot ? '' : who(by.from), t.given)}${agoOf(at ?? by.at, now)}`, text: by.title, id: by.id, body: by.body }]
-  if (asked) return [{ key: 'asked', at: at ?? 0, mark: ASKED[asked.kind], label: `${t.asked[asked.kind]}${agoOf(at, now)}`, text: asked.text, ...(asked.body ? { id: `asked ${id}`, body: asked.body } : {}) }]
+  if (asked) return [{ key: 'asked', at: at ?? 0, mark: ASKED[asked.kind], label: `${t.asked[asked.kind]}${agoOf(at, now)}`, text: asked.text, pictures: asked.pictures ?? 0, ...(asked.body ? { id: `asked ${id}`, body: asked.body } : {}) }]
   return at ? [{ key: 'begin', at, mark: 'begin', label: `${t.begun}${agoOf(at, now)}`, text: '' }] : []
 }
 const received = (item: Pass, bot: string): Step => ({ key: item.id, at: item.at, mark: LETTER[item.kind], label: t.from(item.from === bot ? '' : who(item.from), kindOf(item)), text: item.title, id: item.id, body: item.body })
@@ -27,9 +27,9 @@ const stepsOf = (work: Work, bot: string, now: number): Step[] => {
   return [...beginning(work, bot, now), ...[...got.map((item) => received(item, bot)), ...words].sort((a, b) => a.at - b.at)]
 }
 
-const lineOf = ({ key, at, mark, label, text, id, body }: Step, work: Work, state: State): string => {
+const lineOf = ({ key, at, mark, label, text, id, body, pictures = 0 }: Step, work: Work, state: State): string => {
   const fold = id ?? (widthOf(text) > LONG ? `${key} ${work.id}` : ''), open = !!fold && state.open === fold
-  const inner = `<time>${at ? clock(at) : ''}</time><span class="what">${label ? `<span class="label">${label}</span> ` : ''}<span class="subject">${esc(text)}</span></span>`
+  const inner = `<time>${at ? clock(at) : ''}</time><span class="what">${label ? `<span class="label">${label}</span> ` : ''}<span class="subject">${esc(text)}</span>${pictures ? ` ${pictured(pictures, text)}` : ''}</span>`
   return `<li data-key="step-${esc(key)}"><i class="mark">${mark ? icon(mark) : ''}</i>${fold ? `<button class="row" data-open="${esc(fold)}" aria-expanded="${open}">${inner}</button>` : `<p class="row">${inner}</p>`}${open && id ? `<p class="body fade" data-key="body">${esc(body) || t.noBody}</p>` : ''}</li>`
 }
 

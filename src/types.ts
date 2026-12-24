@@ -14,7 +14,7 @@ export type Pass = Letter & { job: string | null }
 
 export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
 /** sign은 같은 말인지 맞춰 볼 때 쓰는 앞머리다. long은 직접 한 말치고 길다는 뜻이다. 봇이 스스로 걸어 둔 한 번짜리 예약일 수 있다. */
-export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; at: number | null; long?: boolean; sign?: string }
+export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; sign?: string }
 
 /** 사람의 답을 기다리는 일. */
 export type Ask = { id: string; number: number | null; title: string; text: string; at: number | null; chat: string | null }
@@ -32,7 +32,7 @@ export type Work = Omit<Live, 'run'> & {
   state: string
   at: number | null
   home?: boolean
-  asked?: Pick<Asked, 'kind' | 'text' | 'body'> | null
+  asked?: Pick<Asked, 'kind' | 'text' | 'body' | 'pictures'> | null
   by: Pass | null
   got: Pass[]
 }
@@ -43,7 +43,7 @@ export type Machine = { id: string; name?: string; os?: string }
 export type Face = { image: string | null; emoji: string | null }
 
 /** 사람이 봇에게 직접 한 말. Orca에는 말한 때가 남지 않아, 지켜보던 중에 들은 것만 exact다. 나머지의 at은 앞뒤로 받은 메시지에서 짐작한 자리다. */
-export type Told = { id: string; bot: string; chat: string; text: string; body?: string | null; at: number; exact: boolean }
+export type Told = { id: string; bot: string; chat: string; text: string; body?: string | null; pictures?: number; at: number; exact: boolean }
 
 export type BotFlow = { id: string; seen: number | null; asks: Ask[]; next: Next | null; work: Work[] }
 /** unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. */

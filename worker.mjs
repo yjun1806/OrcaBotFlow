@@ -2346,6 +2346,10 @@ var MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm;
 var BUNDLE2 = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/;
 var AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/;
 var PICTURE2 = /\[image(?: #\d+)?\]/gi;
+var picturesIn = (text) => {
+  const found = text.match(PICTURE2) ?? [], numbered = new Set(found.filter((item) => item.includes("#")).map((item) => item.toLowerCase())).size;
+  return Math.max(numbered, found.filter((item) => !item.includes("#")).length);
+};
 var OUTSIDE = /^(\[Orca: [^\n]*)[\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/;
 var LONG = 250;
 var SIGN = 180;
@@ -2356,8 +2360,8 @@ var firstLine = (text) => mask(text.trim().split(`
 `)[0], 60);
 var said = (kind, text) => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...kind === "direct" ? { body: bodyOf(text) } : {}, ...kind === "direct" && text.length > LONG ? { long: true } : {} });
 var typed = (text) => {
-  const words = text.replace(PICTURE2, " ").trim(), { long, ...asked } = said("direct", words || text);
-  return long && words === text.trim() ? { ...asked, long } : asked;
+  const pictures = picturesIn(text), words = text.replace(PICTURE2, " ").trim(), { long, ...asked } = said("direct", words);
+  return pictures ? { ...asked, pictures } : long ? { ...asked, long } : asked;
 };
 var askedOf = ({ texts, ...where }) => {
   const text = texts.find((item) => item?.trim() && !AUTO.test(item.trim()));
@@ -2424,10 +2428,10 @@ var markLines = (lines, letters) => {
 var times = (values) => values.filter((value) => value != null);
 var heardIn = (lines, bot, chat) => lines.flatMap(({ asked, since, by }, i) => {
   const at = by !== null && since !== null && by - since < CLOSE ? by : null;
-  if (asked?.kind !== "direct" || !asked.text || asked.long && at === null)
+  if (asked?.kind !== "direct" || !(asked.text || asked.pictures) || asked.long && at === null)
     return [];
   const after = Math.max(0, ...times([since, ...lines.slice(0, i).map((line) => line.mark)])), before = Math.min(Infinity, ...times([by, ...lines.slice(i + 1).map((line) => line.mark)]).filter((time) => time > after));
-  return [{ id: `${chat} ${asked.text.slice(0, 60)}`, bot, chat, sign: asked.sign ?? "", text: asked.text, body: moreOf(asked), at, after: after || null, before: before === Infinity ? null : before }];
+  return [{ id: `${chat} ${asked.text.slice(0, 60)}`, bot, chat, sign: asked.sign ?? "", text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {}, at, after: after || null, before: before === Infinity ? null : before }];
 });
 var linkedIn = ({ works, handoffs, members }) => {
   const pairs = [...works.flatMap(({ bot, by }) => by ? [[by.from, bot]] : []), ...handoffs.map((item) => [item.from, item.to])].filter(([from, to]) => from !== to && members.includes(from));
@@ -2436,7 +2440,7 @@ var linkedIn = ({ works, handoffs, members }) => {
 var MOST2 = 5;
 var RECENT = 30 * 60000;
 var FAR = 12 * 3600000;
-var show = ({ id, bot, chat, text, body, at, after, before }, until) => ({ id, bot, chat, text, body, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) });
+var show = ({ id, bot, chat, text, body, pictures, at, after, before }, until) => ({ id, bot, chat, text, body, ...pictures ? { pictures } : {}, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) });
 var recentIn = (heard, now) => heard.filter((item) => now - (item.at ?? item.after ?? 0) < RECENT).map((item) => ({ ...show(item, now), at: Math.min(item.at ?? item.before ?? now, now) }));
 var inOrder2 = (told, heard) => {
   const places = new Map([...heard.values()].flatMap((items) => items.map((item, i) => [item.id, i]))), place = (item) => places.get(item.id) ?? 0;
@@ -2751,7 +2755,7 @@ var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () =
   const title = asked && (chat.home || asked.kind === "schedule") ? asked.title : chat.home ? "" : mask(chat.title);
   const live = read ? liveChat(read, session.updatedAt, lang) : { run: null, doing: null, now: null, before: null };
   const sure = asked && (!asked.long || at !== null);
-  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: "chat", title, home: !!chat.home, agent: session.agent ?? "", where: "", state: "working", at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked) } : null };
+  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: "chat", title, home: !!chat.home, agent: session.agent ?? "", where: "", state: "working", at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {} } : null };
 };
 
 // src/work/jobs.ts

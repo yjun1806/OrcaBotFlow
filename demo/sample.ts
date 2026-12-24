@@ -38,7 +38,7 @@ export const sample = (lang: Lang, now: number) => {
   }
   const told: Told[] = [
     { id: 't1', bot: 'maple', chat: 'home', text: say(['Carts should follow people from phone to laptop. Ship it this week.', '휴대폰에서 담은 장바구니가 노트북에서도 보이게 해 줘. 이번 주에 내보내자.']), at: ago(76), exact: true },
-    { id: 't2', bot: 'maple', chat: 'home', text: say(['The checkout design is approved. Start building it.', '결제 화면 디자인 확정됐어. 만들기 시작해 줘.']), at: ago(53), exact: true }
+    { id: 't2', bot: 'maple', chat: 'home', text: say(['The checkout design is approved. Start building it.', '결제 화면 디자인 확정됐어. 만들기 시작해 줘.']), pictures: 2, at: ago(53), exact: true }
   ]
   const news = pass('n1', 'river', 'wren', 9, 'news', ['Cart totals now include shipping', '장바구니 합계에 배송비가 들어감'])
   const work: Partial<Record<BotId, Work[]>> = {

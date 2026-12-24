@@ -163,3 +163,9 @@ test('답을 기다리는 일을 누르면 그 질문의 번호로 열고, 번�
   assert.deepEqual(rows(), [['7', 'false'], ['8', 'false'], [undefined, 'false']])
   assert.deepEqual(rows(openingOf('a', 'c', 8)).map(([, busy]) => busy), ['false', 'true', 'false']) // 같은 대화의 질문이어도 누른 것만 흐려진다
 })
+test('그림을 붙인 말에는 그림 수가, 그림만 보낸 말에는 장수가 나온다', () => {
+  const told = (id: string, text: string, pictures?: number): Told => ({ id, bot: 'a', chat: 'c', text, at: 5, exact: true, ...(pictures ? { pictures } : {}) })
+  const home = group([bot('a', work('1', { by: pass('b', 'a') })), bot('b')], { told: [told('x', '이거 봐', 2), told('y', '', 1), told('z', '글만')] })
+  const found = [...flowView([{ group: home, title: '', layout: layout(home) }], START, 10).matchAll(/<article class="told[\s\S]*?<\/article>/g)].map(([row]) => /class="pictures"[^>]*>.*<\/svg>([^<]*)</.exec(row)?.[1])
+  assert.deepEqual(found, ['2', '그림 1장', undefined])
+})

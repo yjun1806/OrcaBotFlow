@@ -21,7 +21,8 @@ test('사람이 시키지 않은 말은 사람이 한 말로 보지 않는다', 
   const bundle = kind(`[Orca: 2 messages, oldest first; a later message may supersede.]\n${mail('앞의 것')}\n\n${mail('뒤의 것', 'worker_done')}`)
   assert.deepEqual([bundle?.kind, bundle?.title], ['report', '뒤의 것'])
   assert.equal(kind('[Image #1] 여기 공백은 뭐야? [image]')?.text, '여기 공백은 뭐야?')
-  assert.deepEqual([kind('[image]')?.kind, kind('[image]')?.text], ['direct', '[image]'])
+  assert.deepEqual([kind('[image]')?.kind, kind('[image]')?.text, kind('[image]')?.pictures], ['direct', '', 1])
+  assert.deepEqual([kind('[Image #1] [Image #2]  너비가 틀어져.\n[image]\n[image]')?.pictures, kind('[Image #1] [Image #2] 끝이 잘린 말')?.pictures, kind('그림 없는 말')?.pictures], [2, 2, undefined])
 })
 test('사람이 한 말만 고르고, 앞뒤로 받은 메시지로 자리를 좁힌다', () => {
   const found = heardIn(markLines(lines('맨 처음 한 말', mail('첫 보고'), '가운데 한 말', mail('겹친 제목'), mail('남의 보고'), mail('둘째 보고'), mail('셋째 보고'), '마지막 말', '/compact'), letters), 'a', 'c')
@@ -87,6 +88,9 @@ test('그림을 붙인 말은 길어도 사람의 말이고, 여러 문단이면
   assert.deepEqual([picture?.asked?.long, plain?.asked?.long], [undefined, true])
   assert.deepEqual(heardIn(parts ? [parts] : [], 'a', 'c').map((item) => [item.text, item.body]), [['1. 너비를 맞춰 줘.', '1. 너비를 맞춰 줘.\n\n2. 달력도 넣어 줘.']])
   assert.deepEqual(heardIn(lines('한 문단'), 'a', 'c').map((item) => item.body), [null])
+})
+test('글 없이 그림만 보낸 말도 사람이 한 말로 남긴다', () => {
+  assert.deepEqual(heardIn(lines('[Image #1]\n[image]'), 'a', 'c').map(({ text, pictures }) => [text, pictures]), [['', 1]])
 })
 test('혼자 일하는 봇과 예약으로 도는 일에는 붙이지 않는다', () => {
   const said = new Map([['a', [heard('a', '한 말', { after: at(60) })]]])
