@@ -5,6 +5,8 @@ export const esc = (value: string | null | undefined): string => (value ?? '').r
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const clock = (time: number): string => { const d = new Date(time); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
+/** 앞으로 올 때. 오늘이 아니면 날짜도 적는다. 한 주짜리 한도는 며칠 뒤에 풀린다. */
+export const moment = (time: number, now: number): string => { const d = new Date(time); return d.toDateString() === new Date(now).toDateString() ? clock(time) : t.onDay(d.getMonth(), d.getDate(), clock(time)) }
 
 export const duration = (ms: number): string => {
   const minutes = Math.floor(ms / 60_000)

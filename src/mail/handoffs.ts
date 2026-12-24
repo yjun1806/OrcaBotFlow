@@ -1,6 +1,7 @@
 import type { RawLetter } from '../orca/shapes.ts'
 import type { Bot, Letter, LetterKind, Pass } from '../types.ts'
 import { bodyOf, subject } from '../util/text.ts'
+import { limitNotice } from './notices.ts'
 import { type Aliases, type Origin, originsOf } from './origin.ts'
 
 /** 메시지의 주소를 봇으로 바꾸는 데 쓰는 작업. */
@@ -11,7 +12,10 @@ const KINDS: Readonly<Record<string, LetterKind>> = { question: 'question', hand
 const kindOf = (message: RawLetter): LetterKind => (/^\s*Re:/i.test(message.subject ?? '') ? 'answer' : KINDS[message.type] ?? 'news')
 
 /** 메시지 하나에서 달라지지 않는 것은 받을 때 한 번만 뽑아 둔다. */
-export const letterOf = (message: RawLetter): Letter => ({ id: message.id, from: message.from_handle, to: message.to_handle, run: message.run_id ?? null, kind: kindOf(message), title: subject(message.subject), body: message.body ?? null, at: Date.parse(message.created_at) })
+export const letterOf = (message: RawLetter): Letter => {
+  const limited = limitNotice(message.subject, message.body)
+  return { id: message.id, from: message.from_handle, to: message.to_handle, run: message.run_id ?? null, kind: kindOf(message), at: Date.parse(message.created_at), ...(limited === null ? { title: subject(message.subject), body: message.body ?? null } : { title: limited, body: null, limited: true }) }
+}
 
 type Sessions = ReadonlyMap<string, string>
 /** 보낸 쪽과 받은 쪽 주소를 봇과 작업으로 바꾼다. */
@@ -52,9 +56,10 @@ export type Handoffs = { between(group: readonly string[], active: readonly stri
 /** 메시지에서 봇끼리 넘긴 맥락과, 작업마다 그 일을 시킨 메시지를 찾는다. */
 export const handoffs = ({ messages, jobs, sessionBot, aliases, now }: Known): Handoffs => {
   const resolve = resolver(messages, jobs, sessionBot)
+  // 한도에 걸렸다는 안내는 그 작업에 이미 표시되므로, 봇이 넘긴 맥락으로도 일을 시킨 메시지로도 보지 않는다.
   const all = messages.flatMap((message): Pass[] => {
     const from = resolve(message.from, message.run), to = resolve(message.to, message.run)
-    return from.bot && to.bot && message.title ? [{ ...message, from: from.bot, to: to.bot, job: to.job }] : []
+    return from.bot && to.bot && message.title && !message.limited ? [{ ...message, from: from.bot, to: to.bot, job: to.job }] : []
   }).sort((a, b) => a.at - b.at)
   const origins = originsOf(jobs, all, aliases), started = new Set([...origins.values()].map((item) => item.id))
   const between = newestPer(all.filter((item) => !started.has(item.id) && item.from !== item.to && now - item.at < HOUR), (item) => `${[item.from, item.to].sort().join()} ${item.title}`)

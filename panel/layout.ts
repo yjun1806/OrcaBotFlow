@@ -1,7 +1,7 @@
 import type { GroupFlow, Pass, Work } from '../src/types.ts'
 
-/** 작업의 상태. 기다리거나 막힌 것은 지금 선까지 이어지는 막대로 그리지 않는다. */
-const STILL = new Set(['wait', 'gone', 'blocked'])
+/** 작업의 상태. 기다리거나 막히거나 사용 한도에 걸린 것은 지금 선까지 이어지는 막대로 그리지 않는다. */
+const STILL = new Set(['wait', 'gone', 'blocked', 'limit'])
 export const moving = (work: Work): boolean => !!work.doing && !STILL.has(work.doing.kind)
 export const blocked = (work: Work): boolean => work.doing?.kind === 'blocked'
 /** 뒤에서 돌린 명령이나 맡긴 하위 작업의 결과를 기다리는 일. 카드의 표시와 줄이 멈춘 모양이 된다. */

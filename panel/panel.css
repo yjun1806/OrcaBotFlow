@@ -154,6 +154,10 @@ h2 .chev, .fold .chev { margin-left: auto; align-self: center; }
 .head:is(:hover, :focus-visible) > .avatar { translate: 0 calc(var(--s0) * -1); scale: 1.18; }
 .head:is(:hover, :focus-visible, [aria-pressed=true]) > .avatar { box-shadow: 0 0 0 var(--s0) var(--bg), 0 0 0 calc(var(--s0) * 2) var(--tone); }
 .head:active > .avatar { translate: 0 0; scale: .94; }
+/* 사용 한도에 걸려 멈춘 봇: 얼굴이 옅어지고 아래쪽 모서리에 표시가 붙는다. 내 차례가 아니라 기다리면 풀리는 것이라 회색이다. */
+.head > .limit { position: absolute; top: calc(6px + var(--size) - 9px); left: calc(50% + var(--size) / 2 - 7px); display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); color: var(--ink); pointer-events: none; }
+.head > .limit > .icon { width: 11px; height: 11px; stroke-width: 1.8; }
+.head:has(> .limit) > .avatar { opacity: .55; }
 .head.hop > .avatar { animation: hop .7s var(--ease) .15s; }
 .plate { position: absolute; top: calc(100% - var(--s0)); left: 50%; z-index: 1; padding: var(--s0) var(--s2); border: 1px solid var(--line); border-radius: var(--r1); background: var(--bg); box-shadow: 0 var(--s0) var(--s2) rgb(0 0 0 / .12); font-size: var(--f1); line-height: var(--l0); font-weight: var(--w2); white-space: nowrap; pointer-events: none; opacity: 0; translate: calc(-50% + var(--shift)) calc(var(--s1) * -1); transition: opacity var(--t1) var(--ease), translate var(--t2) var(--pop); }
 .head:is(:hover, :focus-visible) > .plate { opacity: 1; translate: calc(-50% + var(--shift)) 0; }
@@ -389,6 +393,11 @@ footer > * { grid-column: 1 / -1; }
 .stop .name > time { line-height: var(--l1); }
 .stop .act { padding-left: calc(var(--a1) + var(--s1)); line-height: var(--l0); }
 .stop .said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop .act > .icon { width: var(--i1); height: var(--i1); margin: 0 var(--s1) 0 0; align-self: center; }
+/* 사용 한도에 함께 걸린 봇들: 윗줄은 언제 풀리는지, 아랫줄은 누구인지다. 얼굴을 누르면 그 봇의 남은 일이 펼쳐진다. */
+.stop.many .icon:first-child { width: var(--a1); padding: 1px; box-sizing: border-box; color: var(--muted); }
+.stop.many .faces { gap: 0 var(--s1); padding-left: var(--a1); font-size: var(--f1); line-height: var(--l1); color: var(--muted); }
+.stop.many .face[aria-expanded=true] { background: var(--fill); color: var(--ink); }
 .stop > .story { padding: 0 0 var(--s2) calc(var(--a1) + var(--s1)); }
 .row.wide { grid-template-columns: minmax(0, 1fr); }
 .row .ago { color: var(--muted); }
@@ -397,6 +406,7 @@ footer > * { grid-column: 1 / -1; }
 :is(.fold, .idle) > .label { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; font-weight: var(--w2); }
 .unread .avatar { opacity: .5; }
 .count { padding: 0 var(--s1); }
+.fold.wide { grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2); }
 .faces { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s0) var(--s2); min-width: 0; }
 /* 쉬는 봇의 얼굴: 누르면 대화가 열린다. 얼굴은 16px이고 누르는 자리는 24px이다. 맡긴 일이 돌거나 예약이 있으면 옆에 적는다. */
 .idle .faces { gap: var(--s0) 0; margin-left: calc(var(--s1) * -1); }

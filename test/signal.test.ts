@@ -12,7 +12,7 @@ const all = (...sessions: unknown[]) => ({ type: 'snapshot', sessions }), one = 
 /** 소식을 차례로 반영한 상태. */
 const after = (...news: unknown[]) => news.reduce<ReturnType<typeof heard>>((state, item) => (state === undefined ? state : heard(state, item)), null)
 const full = (state: ReturnType<typeof heard>) => { assert.ok(state); return state }
-const signal = (rev: number, turn = rev, since = 0): Signal => ({ rev, since, turn, of: () => ({ rev, since }), at: () => null })
+const signal = (rev: number, turn = rev, since = 0): Signal => ({ rev, since, turn, of: () => ({ rev, since }), at: () => null, busy: () => false, limit: () => null })
 /** 정해 둔 답을 주고, 무엇을 물었는지 적는다. */
 const reader = (answers: Record<string, unknown>) => { const asked: string[] = []; return { asked, read: (async ({ method }) => { asked.push(method); const answer = answers[method]; if (answer instanceof Error) throw answer; return answer }) as Reader } }
 

@@ -1,4 +1,5 @@
 import type { Asked, AskedKind, Next } from '../types.ts'
+import { limitNotice } from '../mail/notices.ts'
 import { put } from '../util/maps.ts'
 import { bodyOf, mask, spoken, subject } from '../util/text.ts'
 
@@ -44,7 +45,7 @@ const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>)
   const words = flat(text), plan = plans.find((item) => { const head = item.bot === bot ? headOf(item) : ''; return head && words.startsWith(head) })
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
-  if (mail) { const title = subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null } }
+  if (mail) { const title = limitNotice(mail[2], letter.slice(mail.index)) ?? subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null } }
   const outside = text.match(OUTSIDE)
   return outside ? said(outside[1]?.includes('(your owner)') ? 'direct' : 'message', outside[2] ?? '') : typed(text)
 }

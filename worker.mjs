@@ -2197,7 +2197,7 @@ var SHAPES = {
       role: s,
       timestamp: n,
       completedAt: n,
-      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null) })
+      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null), failure: _catch(maybe({ kind: text, usageLimit: _catch(maybe({ resetsAt: n }), null) }), null) })
     }) })
   }),
   chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
@@ -2434,11 +2434,26 @@ var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" 
 var HANDLES = /\s*\((?:(?:dispatch|run|task|orca_session_id):[\w-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\)/gi;
 var waitsOf = ({ items }, now) => items.filter((item) => item.status === "waiting" && item.wait?.text?.trim()).map((item) => ({ id: item.uid, title: mask(item.title), text: spoken((item.wait?.text ?? "").replace(HANDLES, ""), 240), at: item.wait?.at ?? null, wakes: (item.links ?? []).filter((link) => link.active && (link.wakesAt ?? 0) > now).map((link) => link.wakesAt ?? 0).sort((a, b) => a - b)[0] ?? null })).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 
+// src/orca/limits.ts
+var LIMIT = object({ resetsAt: number2(), continueAt: nullish2(number2()), state: nullish2(string2()) });
+var LATE_MS = 600000;
+var limitIn = (value) => {
+  const { data } = value ? LIMIT.safeParse(value) : { data: undefined };
+  return data ? { at: data.continueAt ?? data.resetsAt, auto: data.state === "scheduled" } : null;
+};
+var inForce = ({ at, auto }, now) => at + (auto ? LATE_MS : 0) > now;
+
 // src/orca/signal.ts
 var count = 0;
 var change = () => ({ rev: count += 1, since: Date.now() });
-var signalOf = ({ rev, since, turn, marks }) => ({ rev, since, turn, of: (key) => marks.get(key ?? "") ?? null, at: (key) => marks.get(key ?? "")?.at ?? null });
-var markOf = (row, now) => ({ ...now, phase: JSON.stringify([row.status ?? row.state, row.children, row.backgroundTasks]), at: typeof row.updatedAt === "number" ? row.updatedAt : null });
+var signalOf = ({ rev, since, turn, marks }) => {
+  const of = (key) => marks.get(key ?? "") ?? null;
+  return { rev, since, turn, of, at: (key) => of(key)?.at ?? null, busy: (key) => !!of(key)?.busy, limit: (key, now) => {
+    const mark = of(key);
+    return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null;
+  } };
+};
+var markOf = (row, now) => ({ ...now, phase: JSON.stringify([row.status ?? row.state, row.children, row.backgroundTasks]), at: typeof row.updatedAt === "number" ? row.updatedAt : null, busy: row.status === "working", limit: limitIn(row.usageLimitContinue) });
 var SESSION = looseObject({ sessionId: string2() });
 var NEWS = union([
   object({ type: literal("snapshot"), sessions: array(SESSION), namingActiveSessionIds: optional(unknown()) }),
@@ -2768,6 +2783,11 @@ var watchAsks = (orca) => {
   } };
 };
 
+// src/mail/notices.ts
+var LIMIT2 = "Worker hit its usage limit";
+var TASK = /while running task "(.+?)(?:" \(task_|$)/m;
+var limitNotice = (title, body) => title?.trim() === LIMIT2 ? subject(TASK.exec(body ?? "")?.[1] ?? "") : null;
+
 // src/work/asked.ts
 var MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm;
 var BUNDLE2 = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/;
@@ -2810,7 +2830,7 @@ var sortOut = (text, { bot, chat, plans, runs }) => {
     return { kind: "schedule", title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null };
   const letter = text.replace(BUNDLE2, ""), mail = letter.startsWith("─") ? [...letter.matchAll(MAIL)].at(-1) : null;
   if (mail) {
-    const title = subject(ITEM2.exec(mail[0])?.[1] ?? mail[2]);
+    const title = limitNotice(mail[2], letter.slice(mail.index)) ?? subject(ITEM2.exec(mail[0])?.[1] ?? mail[2]);
     return { kind: mail[1] === "worker_done" ? "report" : "message", title, text: title, at: null };
   }
   const outside = text.match(OUTSIDE);
@@ -2949,7 +2969,7 @@ var readPlans = async (host, signal = null) => {
 };
 
 // src/flow/told.ts
-var LIMIT = 100;
+var LIMIT3 = 100;
 var CHATS = 3;
 var REST_MS = 6000;
 var STALE_MS = 300000;
@@ -2978,7 +2998,7 @@ var readPage = async ({ bot, host, planned }, chat, now, read) => {
   if (!planned.ok || old && now - old.read < REST_MS)
     return;
   try {
-    const last = (old?.moved === moved ? old.read : old?.checked) ?? null, fresh = linesOf(await read(READS.chat(chat.id, LIMIT), host), { bot, chat: chat.id, plans: planned.known, runs: planned.runs });
+    const last = (old?.moved === moved ? old.read : old?.checked) ?? null, fresh = linesOf(await read(READS.chat(chat.id, LIMIT3), host), { bot, chat: chat.id, plans: planned.known, runs: planned.runs });
     store(chat.id, { read: now, checked: now, moved, marked: "", lines: joinLines(old?.lines ?? [], fresh, last, now) }, now);
   } catch (error) {
     console.error("봇이 들은 말을 읽지 못했습니다:", messageOf(error));
@@ -3059,7 +3079,10 @@ var originsOf = (jobs, messages, aliases = new Map) => {
 var HOUR = 3600000;
 var KINDS = { question: "question", handoff: "handoff", escalation: "trouble", worker_done: "done" };
 var kindOf = (message) => /^\s*Re:/i.test(message.subject ?? "") ? "answer" : KINDS[message.type] ?? "news";
-var letterOf = (message) => ({ id: message.id, from: message.from_handle, to: message.to_handle, run: message.run_id ?? null, kind: kindOf(message), title: subject(message.subject), body: message.body ?? null, at: Date.parse(message.created_at) });
+var letterOf = (message) => {
+  const limited = limitNotice(message.subject, message.body);
+  return { id: message.id, from: message.from_handle, to: message.to_handle, run: message.run_id ?? null, kind: kindOf(message), at: Date.parse(message.created_at), ...limited === null ? { title: subject(message.subject), body: message.body ?? null } : { title: limited, body: null, limited: true } };
+};
 var resolver = (messages, jobs, sessionBot) => {
   const byDispatch = new Map(jobs.flatMap((job) => job.dispatch ? [[job.dispatch, job]] : []));
   const runs = new Map(jobs.flatMap((job) => job.run ? [[job.run, job.bot]] : []));
@@ -3095,7 +3118,7 @@ var handoffs = ({ messages, jobs, sessionBot, aliases, now }) => {
   const resolve = resolver(messages, jobs, sessionBot);
   const all = messages.flatMap((message) => {
     const from = resolve(message.from, message.run), to = resolve(message.to, message.run);
-    return from.bot && to.bot && message.title ? [{ ...message, from: from.bot, to: to.bot, job: to.job }] : [];
+    return from.bot && to.bot && message.title && !message.limited ? [{ ...message, from: from.bot, to: to.bot, job: to.job }] : [];
   }).sort((a, b) => a.at - b.at);
   const origins = originsOf(jobs, all, aliases), started = new Set([...origins.values()].map((item) => item.id));
   const between = newestPer(all.filter((item) => !started.has(item.id) && item.from !== item.to && now - item.at < HOUR), (item) => `${[item.from, item.to].sort().join()} ${item.title}`);
@@ -3190,6 +3213,9 @@ var doingOf = ({ stage, liveness }, messages, lang) => {
     return { kind: "gone", since };
   if (!last)
     return null;
+  const stop = last.blocks.find(({ failure }) => failure?.kind === "usageLimitReached")?.failure, resets = stop?.usageLimit?.resetsAt;
+  if (stop)
+    return { kind: "limit", since, ...resets ? { limit: { at: resets, auto: false } } : {} };
   if (activity && activity !== "working")
     return { kind: "wait", since };
   const tool = last.blocks.find((block) => block.type === "tool-call" && block.state === "running");
@@ -3198,6 +3224,15 @@ var doingOf = ({ stage, liveness }, messages, lang) => {
   if (held)
     return { kind: "background", since: held.since ?? since, note: waitedFor(held, lang) };
   return { kind: talks(last) && behind(messages) ? "background" : "think", since };
+};
+var settled2 = (doing, { limit, busy, at }, now) => {
+  if (limit && doing?.kind !== "gone")
+    return { kind: "limit", since: doing?.since ?? at, limit };
+  if (doing?.kind !== "limit")
+    return doing;
+  if (busy)
+    return { kind: "think", since: at };
+  return doing.limit && doing.limit.at <= now ? { kind: "wait", since: doing.since } : doing;
 };
 var liveOf = ({ projection, transcript }, startedAt = 0, lang = "ko", earlier = []) => {
   const messages = transcript?.messages ?? [];
@@ -3277,8 +3312,9 @@ var readJob = async (job, lang, signal = null) => {
     return { ...job, ...STILL, kind: "job", doing: { kind: "blocked", since: null } };
   if (job.state === "unverifiable")
     return { ...job, ...STILL, kind: "job" };
-  const live = job.dispatch && job.state !== "waiting" ? await readOutput(job.id, job.dispatch, job, lang, signal).catch(() => null) : null;
-  return { ...job, ...live ?? STILL, kind: "job" };
+  const { dispatch, host } = job, live = (dispatch && job.state !== "waiting" ? await readOutput(job.id, dispatch, job, lang, signal).catch(() => null) : null) ?? STILL;
+  const key = signal && dispatch ? await workerOf(dispatch, host) : null, now = Date.now();
+  return { ...job, ...live, doing: settled2(live.doing, { limit: signal?.limit(key, now) ?? null, busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), kind: "job" };
 };
 
 // src/work/sessions.ts
@@ -3320,6 +3356,13 @@ var readLetters = async (host, lists, signal) => {
     await back;
   return mailOf(host);
 };
+var limitsOf = (bots, signal, now) => new Map(bots.map(({ id, chats }) => {
+  const found = chats.flatMap((chat) => {
+    const limit = signal?.limit(chat.id, now);
+    return limit ? [{ ...limit, since: signal?.at(chat.id) ?? null }] : [];
+  });
+  return [id, found.sort((a, b) => a.at - b.at)[0] ?? null];
+}));
 var REST_MS2 = 12000;
 var latest2 = new Map;
 var readHost = async (host, picked, all, lang) => {
@@ -3360,6 +3403,7 @@ var readAll = async (host, picked, all, lang, signal) => {
     truncated,
     work: [...jobs, ...chats],
     next: new Map(bots.map((bot) => [bot.id, nextOf(planned.plans, bot.id, now)])),
+    limits: limitsOf(bots, signal, now),
     sessionBot: [...names.flatMap(({ id, title }) => {
       const bot = byName.get(title ?? "");
       return id && bot ? [[id, bot]] : [];
@@ -3408,7 +3452,7 @@ var readFlow = async (input) => {
   const found = await Promise.all(hosts.map(readOne)), ready = found.filter((item) => typeof item !== "string"), away = found.filter((item) => typeof item === "string");
   if (hosts.length && !ready.length)
     throw new Error("읽은 컴퓨터가 없습니다");
-  const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next]));
+  const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next])), limits = new Map(ready.flatMap((item) => [...item.limits]));
   const { between, byJob, toJob } = trace({ letters: ready.map((item) => item.letters), jobs: [...work.filter((item) => item.kind === "job"), ...ready.flatMap((item) => item.past)], sessionBot: ready.flatMap((item) => item.sessionBot), all });
   const show = ({ run: _run, dispatch: _dispatch, bot: _bot, host: _host, ...item }) => ({ ...item, by: byJob(item.id), got: toJob(item.id) });
   const seen = { read: new Set(bots.keys()), known: new Set(all.map((bot) => bot.id)), away: offline.length > 0 || away.length > 0 };
@@ -3429,7 +3473,7 @@ var readFlow = async (input) => {
       told: toldFor(group, heard, now),
       handoffs: group.handoffs,
       unread: group.unread,
-      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
+      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   };
 };

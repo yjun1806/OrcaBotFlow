@@ -40,7 +40,7 @@ export const SHAPES = {
     }),
     transcript: maybe({ messages: list({
       role: s, timestamp: n, completedAt: n,
-      blocks: list({ type: s, text, name: text, state: text, input: z.catch(maybe({ description: text }), null) })
+      blocks: list({ type: s, text, name: text, state: text, input: z.catch(maybe({ description: text }), null), failure: z.catch(maybe({ kind: text, usageLimit: z.catch(maybe({ resetsAt: n }), null) }), null) })
     }) })
   }),
   chat: z.object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
