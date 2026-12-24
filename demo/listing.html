@@ -1,25 +1,43 @@
 <!doctype html>
-<!-- 플러그인 목록에 올리는 큰 화면 그림. 1600×1000으로 열어 찍는다. 주소에 ?shot=paths&theme=dark 를 붙여 바꾼다. 패널 그림은 media 가지의 것을 받아 쓴다. 글꼴 Geist.woff2는 저장소에 없으니 이 폴더에 두고 찍는다. -->
+<!-- 플러그인 목록에 올리는 큰 화면 그림. 한 장에 장면 하나만 크게 둔다. 목록에서는 가로 430px쯤으로 줄어 보인다. 1600×1000으로 열어 찍고, 주소에 ?shot=now 처럼 장면을 고른다. 오른쪽은 demo/out/index.html을 그대로 띄우고 필요한 자리만 잘라 보인 것이다. 글꼴 Geist.woff2는 저장소에 없으니 이 폴더에 두고 찍는다. -->
 <meta charset="utf-8">
 <title>Bot Flow listing</title>
 <style>
   @font-face { font-family: Geist; src: url(Geist.woff2); font-weight: 100 900; }
-  :root { --bg: #f2f1ee; --ink: #141414; --muted: #63615c; --shade: 0 40px 80px -30px #1414142e; }
-  .dark { --bg: #17181a; --ink: #f3f2ef; --muted: #a5a39e; --shade: 0 40px 80px -30px #000000b0; }
+  :root { --bg: #f2f1ee; --ink: #141414; --muted: #63615c; --edge: #14141422; --shade: 0 40px 80px -30px #1414142e; }
   * { box-sizing: border-box; margin: 0; }
-  body { display: grid; grid-template-columns: 624px 624px; justify-content: center; gap: 0 96px; width: 1600px; height: 1000px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Geist, sans-serif; }
-  section { display: grid; grid-template-rows: 176px 1fr; }
-  header { align-self: end; padding: 0 4px 28px; }
-  h2 { font-size: 40px; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
-  p { margin-top: 6px; font-size: 24px; line-height: 1.35; letter-spacing: -.01em; color: var(--muted); }
-  img { display: block; width: 624px; border-radius: 28px; box-shadow: var(--shade); }
+  body { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 64px; width: 1600px; height: 1000px; padding: 0 72px 0 80px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Geist, sans-serif; }
+  h2 { font-size: 76px; line-height: 1.04; font-weight: 600; letter-spacing: -.045em; text-wrap: balance; }
+  p { margin-top: 28px; font-size: 36px; line-height: 1.32; letter-spacing: -.015em; color: var(--muted); text-wrap: pretty; }
+  .card { padding: 24px 0; border-radius: 32px; background: #fff; box-shadow: 0 0 0 1.5px var(--edge), var(--shade); }
+  .crop { position: relative; overflow: hidden; }
+  iframe { position: absolute; left: 0; width: 416px; height: 1500px; border: 0; transform-origin: 0 0; }
 </style>
+<div><h2></h2><p></p></div>
+<div class="card"><div class="crop"><iframe scrolling="no"></iframe></div></div>
 <script>
-  const query = new URLSearchParams(location.search), theme = query.get('theme') === 'dark' ? 'dark' : 'light'
-  const SHOTS = {
-    paths: [['said', 'Trace an instruction', 'From what you asked to every job it led to'], ['job', 'Inspect a job', 'Who requested it and what it is doing now']],
-    teams: [['stop', 'Find out why a bot stopped', 'What it is waiting for, and for how long'], ['pick', 'Group bots by team', 'Each group gets its own timeline']]
+  // from과 to는 보여 줄 첫 자리와 끝 자리, press는 찍기 전에 누를 것. 옆의 것이 걸리지 않게 딱 맞춰 자르고 여백은 카드가 갖는다
+  const WIDTH = 416, TALL = 830, BIG = 2.2, EDGE = 2
+  const SCENES = {
+    trace: { title: 'Trace every instruction', text: 'Click a bubble to follow it to each job it started', from: '.head', to: '.bot[data-lane=moss]', press: ['.told > button'] },
+    now: { title: 'See what runs now', text: 'Who asked, which agent runs it, and for how long', from: '.now-line > b', to: '.bot[data-lane=moss]' },
+    job: { title: 'Open a job for its history', text: 'The request, the latest messages and the current step', from: '.bot[data-lane=wren]', to: '.bot[data-lane=wren]', press: ['.bot[data-lane=wren] .job > button'] },
+    crowd: { title: 'Follow 20 bots at once', text: 'Large teams fold into one line per bot', query: '&crowd=20', from: '.now-line > b', to: '.others' },
+    groups: { title: 'Group bots by team', text: 'Each group gets its own timeline', press: ['#gear'], from: '.pick', to: '.pick' }
   }
-  document.documentElement.classList.toggle('dark', theme === 'dark')
-  document.write(`<body>${(SHOTS[query.get('shot')] ?? SHOTS.paths).map(([file, title, text]) => `<section><header><h2>${title}</h2><p>${text}</p></header><img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/${file}-${theme}.webp" alt=""></section>`).join('')}`)
+  const scene = SCENES[new URLSearchParams(location.search).get('shot')] ?? SCENES.trace, frame = document.querySelector('iframe'), wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  document.querySelector('h2').textContent = scene.title
+  document.querySelector('p').textContent = scene.text
+  frame.onload = async () => {
+    const page = frame.contentDocument
+    page.documentElement.style.setProperty('--orca-font-sans', 'Geist, sans-serif')
+    page.fonts.add(await new FontFace('Geist', `url(${new URL('Geist.woff2', location.href)})`, { weight: '100 900' }).load())
+    await wait(1200)
+    for (const selector of scene.press ?? []) { page.querySelector(selector).click(); await wait(1200) }
+    const top = page.querySelector(scene.from).getBoundingClientRect().top - EDGE, bottom = [...page.querySelectorAll(scene.to)].at(-1).getBoundingClientRect().bottom + EDGE, zoom = Math.min(BIG, TALL / (bottom - top)), crop = document.querySelector('.crop')
+    Object.assign(crop.style, { width: `${WIDTH * zoom}px`, height: `${(bottom - top) * zoom}px` })
+    Object.assign(frame.style, { transform: `scale(${zoom})`, top: `${-top * zoom}px` })
+    document.documentElement.dataset.ready = `${zoom.toFixed(2)} ${Math.round(bottom - top)}`
+  }
+  frame.src = `out/index.html?lang=en&theme=light${scene.query ?? ''}`
 </script>

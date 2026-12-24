@@ -13,7 +13,7 @@ document.documentElement.classList.add(theme)
 document.documentElement.style.colorScheme = theme
 
 const many = query.has('crowd') ? Number(query.get('crowd')) || 8 : 0
-const { roster, groups, flow } = many ? crowd(Date.now(), many) : sample(lang, Date.now()), faces = many ? Object.fromEntries(crowdOf(many).map(([id, , color], i) => [id, faceOf(color, i)])) : FACES, kept = new Map<string, unknown>(query.has('first') ? [] : [['groups', groups]])
+const { roster, groups, flow } = many ? crowd(Date.now(), many, lang) : sample(lang, Date.now()), faces = many ? Object.fromEntries(crowdOf(many).map(([id, , color], i) => [id, faceOf(color, i)])) : FACES, kept = new Map<string, unknown>(query.has('first') ? [] : [['groups', groups]])
 type Input = { id: string; groups: typeof groups }
 const answers: Record<string, (input: Input) => unknown> = {
   'bots.list': () => roster, 'bots.face': ({ id }) => faces[id] ?? { image: null, emoji: null }, 'flow.last': () => null, 'flow.read': (input) => flow(input.groups), 'chat.open': () => ({ opened: true })
