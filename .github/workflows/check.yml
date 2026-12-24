@@ -3,25 +3,86 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2 # PR에서는 첫 번째 부모가 병합될 main이다
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run check
-      - run: bun run test
       # 저장소에 올린 결과가 소스와 같은지 본다. Orca는 빌드하지 않고 그대로 설치한다.
       - run: bun run build
-      - run: git diff --exit-code
+      - name: Committed build matches the source
+        run: git diff --exit-code || { echo "::error::worker.mjs or index.html is out of date. Run \"bun run build\" with Bun 1.4.5 and commit the result."; exit 1; }
+      - name: Version is one above main
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-version.ts HEAD^1
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+
+  # Orca가 설치할 때 하는 검사를, 지원하는 가장 낮은 Orca로 미리 한다. Orca를 설치하거나 켜지 않고 명령만 꺼내 쓴다.
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 두 줄을 함께 바꾼다. 해시는 그 버전의 latest-linux.yml에 적힌 sha512다.
+      ORCA_VERSION: 1.4.316
+      ORCA_SHA512: rxMziAghAO9rwsMc7VMXLZsIHskHNGUeHWz3U7mYEriP/M+1lLHxazbfgIyY0ayEoL9CSW7f21symS5IyR7I4A==
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Manifest requires this Orca version
+        run: test "$(jq -r .engines.orca orca-plugin.json)" = ">=$ORCA_VERSION"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/orca.deb
+          key: orca-${{ env.ORCA_VERSION }}-amd64
+      - name: Get the orca command
+        run: |
+          deb="$RUNNER_TEMP/orca.deb"
+          [ -f "$deb" ] || curl -fsSL --retry 3 -o "$deb" "https://github.com/stablyai/orca/releases/download/v$ORCA_VERSION/orca-ide_${ORCA_VERSION}_amd64.deb"
+          [ "$(openssl dgst -sha512 -binary "$deb" | base64 -w0)" = "$ORCA_SHA512" ] || { echo "::error::The Orca package does not match ORCA_SHA512."; exit 1; }
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/orca"
+          mkdir "$RUNNER_TEMP/bin"
+          ln -s "$RUNNER_TEMP/orca/opt/Orca/resources/bin/orca-ide" "$RUNNER_TEMP/bin/orca"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: orca plugin validate .
+      - run: orca plugin release-entry .

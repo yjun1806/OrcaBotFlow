@@ -147,14 +147,14 @@ Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 �
 ## 동작 원리
 
 ```mermaid
-flowchart LR
-  panel["패널<br>타임라인 렌더링"]
-  worker["워커 프로세스<br>수집, 연결 추정, 마스킹"]
+flowchart TB
   local["로컬 봇"]
   remote["페어링한 호스트의 봇"]
-  panel <-- "3초 또는 8초 폴링" --> worker
-  worker <-- "Orca 런타임" --> local
-  worker <-- "암호화된 WebSocket" --> remote
+  worker["워커 프로세스<br>수집, 연결 추정, 마스킹"]
+  panel["패널<br>타임라인 렌더링"]
+  local <-- "Orca 런타임" --> worker
+  remote <-- "암호화된 WebSocket" --> worker
+  worker <-- "3초 또는 8초 폴링" --> panel
 ```
 
 - **프로세스 분리.** 데이터 수집은 로컬 호스트의 전용 Node.js 워커 프로세스가 맡고 패널은 렌더링만 합니다.
@@ -166,7 +166,7 @@ flowchart LR
 
 ## 보안과 개인정보
 
-**Bot Flow는 읽기 전용입니다.** 봇에게 메시지를 보내거나 작업을 변경하지 않습니다. 텔레메트리가 없으며 데이터는 내 호스트 사이에서만 오갑니다. 작업과 메시지의 텍스트에 든 링크, 이메일 주소, 전화번호, 자격 증명으로 보이는 문자열은 워커가 패널로 넘기기 전에 마스킹합니다. 패턴으로 찾으므로 일부를 놓칠 수 있습니다.
+**Bot Flow는 읽기 전용입니다.** 봇에게 메시지를 보내거나 작업을 변경하지 않습니다. 텔레메트리가 없으며 데이터는 내 호스트 사이에서만 오갑니다. 작업과 메시지의 텍스트에 든 링크, 이메일 주소, 전화번호, 자격 증명으로 보이는 문자열은 워커가 패널로 넘기기 전에 마스킹합니다. 패턴으로 찾으므로 일부를 놓칠 수 있습니다. 취약점은 [보안 정책](.github/SECURITY.md)에 따라 비공개로 신고해 주세요.
 
 | 권한 | 용도 |
 | --- | --- |
@@ -180,7 +180,7 @@ flowchart LR
 - **핸드오프 연결은 휴리스틱입니다.** 화살표는 Orca의 기록이 아니라 가장 잘 맞는 메시지를 찾은 결과입니다.
 - **지시가 누락되거나 시각이 없을 수 있습니다.** Orca는 대화의 마지막 100개 항목만, 타임스탬프 없이 반환합니다. Bot Flow는 패널이 열려 있는 동안 들어온 지시에만 시각을 표시합니다.
 - **Orca의 내부 API에 의존합니다.** Orca 업데이트로 호환성이 깨지면 공개된 `orca` CLI로 폴백합니다. 이때 아바타는 이름의 첫 글자로 대체됩니다.
-- **macOS에서만 검증했습니다.** Windows와 Linux도 지원하도록 구현했지만 테스트하지 않았습니다.
+- **macOS에서만 검증했습니다.** Windows와 Linux에서는 자동 테스트만 통과했고, 실제 패널은 아직 확인하지 않았습니다.
 
 <details>
 <summary>기술 노트</summary>
@@ -199,16 +199,7 @@ flowchart LR
 
 TypeScript로 작성했습니다. 패널은 `panel/`에, Orca를 읽는 워커는 `src/`에 있습니다. `worker.mjs`와 `index.html`은 빌드 산출물이므로 직접 수정하지 않습니다. zod를 번들에 포함해, 따로 설치할 런타임 의존성이 없습니다.
 
-```sh
-bun install
-bun run check   # 타입 검사
-bun run test
-bun run build
-orca plugin validate .
-bun run bump    # 패치 버전 증가
-```
-
-`bun demo/build.ts`는 예시 데이터를 넣은 패널을 `demo/out/index.html`에 빌드합니다. 이 파일은 브라우저에서 바로 열 수 있습니다. README 맨 위의 히어로 이미지는 `demo/hero.html`을 렌더링한 것입니다.
+개발 환경 준비, 검사, PR 절차는 [CONTRIBUTING.md](.github/CONTRIBUTING.md)(영문)에 있습니다. 이슈와 PR은 한국어나 영어로 쓰면 됩니다.
 
 버전은 `0.0.N` 형식이며 `main`에 변경을 병합할 때마다 N을 1 올립니다.
 
