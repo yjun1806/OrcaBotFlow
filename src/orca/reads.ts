@@ -22,6 +22,8 @@ export const READS = {
   waits: ({ id, name }: Who) => read(SHAPES.waits, 'bots.items.list', { botId: id, statuses: ['waiting'], limit: 5 }, 'bot', 'item', 'list', botArg(name), '--status', 'waiting', '--limit', '5'),
   sessions: () => read(SHAPES.sessions, 'agent.list', {}, 'agent', 'list'),
   working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
+  states: () => read(SHAPES.states, 'worktree.ps', { limit: 10_000 }, 'worktree', 'ps', '--limit', '10000'),
+  worker: (dispatch: string) => read(SHAPES.worker, 'orchestration.workerShow', { dispatch }, 'orchestration', 'worker-show', '--dispatch', dispatch, '--full'),
   inbox: (limit: number) => read(SHAPES.inbox, 'orchestration.inbox', { limit }, 'orchestration', 'inbox', '--full', '--limit', String(limit)),
   output: (dispatch: string, limit: number) => read(SHAPES.output, 'orchestration.workerRead', { dispatch, limit }, 'orchestration', 'worker-read', '--dispatch', dispatch, '--limit', String(limit)),
   chat: (id: string, limit = 12) => read(SHAPES.chat, 'agent.read', { id: `orca_session_id:${id}`, limit }, 'agent', 'read', `orca_session_id:${id}`, '--limit', String(limit)), // 100까지

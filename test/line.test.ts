@@ -18,7 +18,7 @@ const fake = () => {
     Socket, abilities: null, REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES: 1, remoteRuntimeConnectOptions: () => ({}),
     remoteRuntimeUnavailableError: (message = '끊김') => new Error(message), invalidRemoteRuntimeResponseError: (message: string) => new Error(message),
     acceptSealedReady: () => null, remoteRuntimeReadyError: () => null, readSealedFrame: (data: unknown) => data,
-    openSealedText: (_handshake: unknown, text: string) => ({ kind: 'text', text }), parseRemoteRuntimeReplyText: (text: string) => ({ id: text }),
+    openSealedText: (_handshake: unknown, text: string) => ({ kind: 'text', text }), parseRemoteRuntimeReplyText: (text: string) => { const [id, ok, result] = text.split(' '); return { id, ...(ok && { ok: ok === 'ok', result }) } },
     prepareRuntimeSocketRequest: () => {
       if (taken.size >= LIMIT) throw new Error('자리가 없습니다')
       const requestId = `요청${made += 1}`
@@ -38,7 +38,7 @@ const fake = () => {
 }
 
 test('답을 받은 요청은 자리를 돌려주어, 연결 하나로 제한보다 많이 물을 수 있다', async () => {
-  const { taken, sent, emit, open } = fake(), request = await open()
+  const { taken, sent, emit, open } = fake(), { request } = await open()
   for (let i = 0; i < LIMIT * 4; i += 1) {
     const asked = request('읽기', null, 1_000, null), id = sent.at(-1)
     emit('message', id)
@@ -48,14 +48,14 @@ test('답을 받은 요청은 자리를 돌려주어, 연결 하나로 제한보
   emit('close')
 })
 test('연결이 끊기면 기다리던 요청의 자리를 모두 돌려준다', async () => {
-  const { taken, emit, open } = fake(), request = await open(), asked = [1, 2, 3].map(() => request('읽기', null, 1_000, null))
+  const { taken, emit, open } = fake(), { request } = await open(), asked = [1, 2, 3].map(() => request('읽기', null, 1_000, null))
   assert.equal(taken.size, 3)
   emit('close')
   assert.deepEqual((await Promise.allSettled(asked)).map((item) => item.status), ['rejected', 'rejected', 'rejected'])
   assert.equal(taken.size, 0)
 })
 test('보내지 못한 요청은 자리를 돌려주고, 연결은 그대로 쓴다', async () => {
-  const { taken, sent, emit, open } = fake(), request = await open()
+  const { taken, sent, emit, open } = fake(), { request } = await open()
   await assert.rejects(request('읽기', null, 20, null, undefined, { beforeSend: () => { throw new Error('바뀜') } }), { message: '바뀜' })
   assert.equal(taken.size, 0)
   await new Promise((done) => setTimeout(done, 40))
@@ -63,4 +63,28 @@ test('보내지 못한 요청은 자리를 돌려주고, 연결은 그대로 쓴
   emit('message', sent.at(-1))
   await asked
   emit('close')
+})
+test('소식은 한 번 물어 여러 번 받고, 더 오지 않으면 한 번만 알린다', async () => {
+  const { taken, sent, emit, open } = fake(), { request, listen } = await open(), news: unknown[] = []
+  let ended = 0
+  listen('소식', { on: (item) => { news.push(item) }, off: () => { ended += 1 } })
+  const id = sent.at(-1)
+  assert.equal(taken.size, 0, '끝나지 않는 요청이 자리를 쥐고 있지 않는다')
+  emit('message', `${id} ok 하나`)
+  const asked = request('읽기', null, 1_000, null)
+  emit('message', sent.at(-1))
+  await asked
+  emit('message', `${id} ok 둘`)
+  assert.deepEqual([news, ended], [['하나', '둘'], 0])
+  emit('message', `${id} no`); emit('message', `${id} ok 셋`); emit('close')
+  assert.deepEqual([news, ended], [['하나', '둘'], 1])
+})
+test('연결이 끊기면 소식을 받던 쪽에 알리고, 끊긴 연결로는 받기 시작하지 않는다', async () => {
+  const { emit, open } = fake(), { listen } = await open()
+  let ended = 0
+  const listener = { on: () => {}, off: () => { ended += 1 } }
+  listen('소식', listener); emit('close')
+  assert.equal(ended, 1)
+  listen('소식', listener)
+  assert.equal(ended, 2)
 })

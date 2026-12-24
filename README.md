@@ -159,6 +159,7 @@ flowchart TB
 
 - **Process isolation.** A dedicated Node.js worker process on the local host collects the data. The panel only renders it.
 - **Adaptive polling.** The panel refreshes every 3 seconds while jobs are running and every 8 seconds otherwise, and pauses while hidden. In the background, the worker checks for open questions every minute and for new instructions every 10 minutes.
+- **Change detection.** The worker subscribes to the agent status stream on remote hosts and reads every agent state in one request on the local host. It then refetches only the bots and jobs that changed, and rechecks unchanged ones at least once a minute.
 - **Connection reuse.** Each remote host gets one encrypted WebSocket, closed after 20 seconds without requests.
 - **Fault isolation.** One unreachable host does not hold up the others. It is probed in the background and rejoins once it responds.
 - **Handoff correlation.** Orca does not record who requested a job. To infer the requester, Bot Flow takes the messages the bot received in the 45 minutes before the job started and scores each one on word overlap, proximity in time and message type. If no message reaches the threshold, it draws no arrow.
