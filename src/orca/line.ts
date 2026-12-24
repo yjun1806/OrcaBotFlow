@@ -19,7 +19,7 @@ type Socket = { send(data: unknown): void; terminate(): void; on(event: string, 
 type Handshake = { helloText(): string; sealAuth(credential: unknown, options: { clientCapabilities: unknown }): unknown; classifyAuthReply(text: string): { kind: string }; channel: { sealText(text: string): unknown } }
 type Opened = { kind: 'failed'; message: string } | { kind: 'text'; text: string }
 type Shared = { request: Send; socketGeneration: { peek(): number } }
-type Parts = {
+export type Parts = {
   Socket: new (endpoint: string, options: unknown) => Socket
   abilities: unknown
   REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES: number
@@ -33,6 +33,7 @@ type Parts = {
   parseRemoteRuntimeReplyText(text: string): Reply | null
   prepareRuntimeSocketRequest(connection: Connection, method: string, params: unknown, envelope: unknown, prepare: unknown): { requestId: string; pendingRequest: unknown }
   takeRemoteRuntimePreparedRequest(pending: unknown): string
+  releaseRemoteRuntimePreparedRequest(pending: unknown): void
   withRemoteRuntimeFramingFallback<T>(key: string, ways: { attempt(handshake: Handshake): Promise<T>; readStatus(handshake: Handshake): unknown }): Promise<T>
   sendRemoteRuntimeRequestOnOwnSocket(...args: unknown[]): unknown
   setRemoteRuntimeOneLink(host: string, connection: Connection, find: () => Shared | null): void
@@ -48,17 +49,19 @@ const partsOf = (from: string): Parts => {
     surface.STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY, surface.PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
   ]
   if (abilities.some((ability) => !ability)) throw new Error('연결 모듈이 달라졌습니다')
-  const ws = use('ws')
+  const ws = use('ws'), admission = remote('requests', 'remote-runtime-prepared-request-admission.js')
+  if (typeof admission.releaseRemoteRuntimePreparedRequest !== 'function') throw new Error('연결 모듈이 달라졌습니다') // 자리를 돌려주지 못하면 곧 모든 요청이 막힌다
   return {
     Socket: ws.default ?? ws, abilities: remote('remote-runtime-client-capabilities.js').remoteRuntimeClientCapabilities(abilities),
     ...remote('control', 'remote-runtime-one-link.js'), ...remote('remote-runtime-client-framing.js'), ...remote('remote-runtime-sealed-frame.js'), ...remote('remote-runtime-connect-bound.js'), ...remote('remote-runtime-memory-limits.js'),
-    ...remote('requests', 'remote-runtime-request-frames.js'), ...remote('requests', 'remote-runtime-request-preparation.js'), ...remote('requests', 'remote-runtime-prepared-request-admission.js'), ...remote('requests', 'remote-runtime-request-own-socket.js')
+    ...remote('requests', 'remote-runtime-request-frames.js'), ...remote('requests', 'remote-runtime-request-preparation.js'), ...admission, ...remote('requests', 'remote-runtime-request-own-socket.js')
   }
 }
 
-type Waiting = { resolve: (reply: Reply) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
+/** free는 요청이 차지한 자리를 돌려준다. 연결 모듈은 한 프로세스에서 답을 기다리는 요청을 512개까지만 받으므로, 끝난 요청이 자리를 쥐고 있으면 그 뒤로는 모두 거절된다. */
+type Waiting = { resolve: (reply: Reply) => void; reject: (error: Error) => void; free: () => void; timer: NodeJS.Timeout }
 /** 암호화 연결을 맺고, 준비되면 요청을 보내는 함수를 돌려준다. */
-const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd: () => void) => new Promise<Send>((ready, fail) => {
+export const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd: () => void) => new Promise<Send>((ready, fail) => {
   const socket = new parts.Socket(connection.endpoint, parts.remoteRuntimeConnectOptions({ maxPayload: parts.REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES }))
   let stage: 'hello' | 'auth' | 'open' | 'ended' = 'hello', waiting: ReadonlyMap<string, Waiting> = new Map(), idle: NodeJS.Timeout | undefined
   const end = (error: Error) => {
@@ -66,7 +69,7 @@ const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd:
     stage = 'ended'
     clearTimeout(idle)
     clearTimeout(greeting)
-    for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(error) }
+    for (const { reject, free, timer } of waiting.values()) { clearTimeout(timer); free(); reject(error) }
     waiting = new Map()
     socket.terminate()
     onEnd()
@@ -74,14 +77,19 @@ const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd:
   }
   const greeting = setTimeout(() => end(parts.remoteRuntimeUnavailableError('인사에 답이 없습니다')), GREET_MS)
   const rest = () => { clearTimeout(idle); idle = setTimeout(() => end(parts.remoteRuntimeUnavailableError()), IDLE_MS); idle.unref() }
-  const settle = (id: string) => { const item = waiting.get(id); clearTimeout(item?.timer); waiting = forget(waiting, id); return item }
+  const settle = (id: string) => { const item = waiting.get(id); clearTimeout(item?.timer); item?.free(); waiting = forget(waiting, id); return item }
   const request: Send = (method, params, timeoutMs, envelope, signal, options = {}) => new Promise((resolve, reject) => {
     if (stage !== 'open') throw parts.remoteRuntimeUnavailableError()
     signal?.throwIfAborted()
     const { requestId, pendingRequest } = parts.prepareRuntimeSocketRequest(connection, method, params, envelope, options.prepareRequest)
-    waiting = put(waiting, requestId, { resolve, reject, timer: setTimeout(() => end(parts.remoteRuntimeUnavailableError()), Math.min(timeoutMs, REPLY_MS)) })
-    options.beforeSend?.()
-    socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)))
+    waiting = put(waiting, requestId, { resolve, reject, free: () => parts.releaseRemoteRuntimePreparedRequest(pendingRequest), timer: setTimeout(() => end(parts.remoteRuntimeUnavailableError()), Math.min(timeoutMs, REPLY_MS)) })
+    try {
+      options.beforeSend?.()
+      socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)))
+    } catch (error) {
+      settle(requestId) // 보내지 못한 요청의 답을 기다리다 멀쩡한 연결까지 끊지 않게 한다
+      throw error
+    }
     rest()
   })
   const receive = (frame: unknown): void => {

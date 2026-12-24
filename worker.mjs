@@ -1726,7 +1726,9 @@ var partsOf = (from) => {
   ];
   if (abilities.some((ability) => !ability))
     throw new Error("연결 모듈이 달라졌습니다");
-  const ws = use("ws");
+  const ws = use("ws"), admission = remote("requests", "remote-runtime-prepared-request-admission.js");
+  if (typeof admission.releaseRemoteRuntimePreparedRequest !== "function")
+    throw new Error("연결 모듈이 달라졌습니다");
   return {
     Socket: ws.default ?? ws,
     abilities: remote("remote-runtime-client-capabilities.js").remoteRuntimeClientCapabilities(abilities),
@@ -1737,7 +1739,7 @@ var partsOf = (from) => {
     ...remote("remote-runtime-memory-limits.js"),
     ...remote("requests", "remote-runtime-request-frames.js"),
     ...remote("requests", "remote-runtime-request-preparation.js"),
-    ...remote("requests", "remote-runtime-prepared-request-admission.js"),
+    ...admission,
     ...remote("requests", "remote-runtime-request-own-socket.js")
   };
 };
@@ -1750,8 +1752,9 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
     stage = "ended";
     clearTimeout(idle);
     clearTimeout(greeting);
-    for (const { reject, timer } of waiting.values()) {
+    for (const { reject, free, timer } of waiting.values()) {
       clearTimeout(timer);
+      free();
       reject(error);
     }
     waiting = new Map;
@@ -1768,6 +1771,7 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
   const settle = (id) => {
     const item = waiting.get(id);
     clearTimeout(item?.timer);
+    item?.free();
     waiting = drop(waiting, id);
     return item;
   };
@@ -1776,9 +1780,14 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
       throw parts.remoteRuntimeUnavailableError();
     signal?.throwIfAborted();
     const { requestId, pendingRequest } = parts.prepareRuntimeSocketRequest(connection, method, params, envelope, options.prepareRequest);
-    waiting = put(waiting, requestId, { resolve, reject, timer: setTimeout(() => end(parts.remoteRuntimeUnavailableError()), Math.min(timeoutMs, REPLY_MS)) });
-    options.beforeSend?.();
-    socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)));
+    waiting = put(waiting, requestId, { resolve, reject, free: () => parts.releaseRemoteRuntimePreparedRequest(pendingRequest), timer: setTimeout(() => end(parts.remoteRuntimeUnavailableError()), Math.min(timeoutMs, REPLY_MS)) });
+    try {
+      options.beforeSend?.();
+      socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)));
+    } catch (error) {
+      settle(requestId);
+      throw error;
+    }
     rest();
   });
   const receive = (frame) => {
