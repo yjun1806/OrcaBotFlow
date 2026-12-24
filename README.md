@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#install"><b>Install</b></a> ·
+  <a href="#when-it-helps">When it helps</a> ·
   <a href="#what-you-see">What you see</a> ·
   <a href="#reading-the-panel">Reading the panel</a> ·
   <a href="#what-it-may-do">Privacy</a> ·
@@ -21,9 +22,22 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
-**Bot Flow draws your [Orca](https://onorca.dev) bots as one live timeline.** You ask one bot for something, it passes parts to others, and an hour later you want to know who is still on it. The panel answers that without opening a single chat: who is working on what, who asked for it, who is waiting for you, and why the rest have stopped.
+**Bot Flow draws your [Orca](https://onorca.dev) bots as one live timeline.** Without opening a single chat, you see who is working on what, who asked for it, who is waiting for you, and why the rest have stopped.
 
 It covers the bots on this computer and on every computer paired with your Orca.
+
+## When it helps
+
+| When | What Bot Flow shows you |
+| --- | --- |
+| **You asked one bot, and it passed parts to others** | Click what you said. Only the jobs it led to stay lit, with the bot doing each one now |
+| **You come back after an hour away** | The questions waiting for you are at the top, longest wait first. What is still running is right below |
+| **A bot has gone quiet** | Whether it is idle or stopped. If stopped, what it is waiting for and since when, or that its session has exited |
+| **You are busy with something else** | The number of questions waiting stays in the status bar. You can turn on notifications too |
+| **Your bots run on several computers** | All of them in one panel, each marked with the computer it runs on |
+| **You run separate teams of bots** | One timeline per group, so their work does not mix |
+
+If you work with one bot in one chat, you do not need this. Orca's own chat is enough. Bot Flow is also not a history or a usage report: it shows the present and only as much of the past as led to it.
 
 ## Install
 
