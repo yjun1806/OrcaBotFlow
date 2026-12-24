@@ -1,5 +1,6 @@
 import type { Flow, Machine } from '../src/types.ts'
-import { esc, icon } from './text.ts'
+import { icon } from './icons.ts'
+import { esc } from './text.ts'
 import { t } from './words.ts'
 
 // 이름, 얼굴, 색은 봇의 고유 번호에 붙는다. 이름과 얼굴은 사용자가 Orca에서 정한 그대로다.
@@ -12,6 +13,7 @@ let tones: Tones = {}
 let hosts: readonly Machine[] = []
 
 export const know = (list: readonly Person[]): void => { people = new Map([...people, ...list.map((bot) => [bot.id, bot] as const)]) }
+export const isKnown = (id: string): boolean => people.has(id)
 export const nameOf = (id: string): string => people.get(id)?.name ?? t.someBot
 export const knowHosts = (list: readonly Machine[]): void => { hosts = list }
 /** 실행 환경의 이름은 Orca가 쓰는 그대로다. 연결된 컴퓨터는 등록된 이름, 이 컴퓨터는 「로컬 Mac」처럼 적는다. */

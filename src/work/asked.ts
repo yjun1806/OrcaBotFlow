@@ -1,6 +1,6 @@
 import type { Asked, AskedKind, Next } from '../types.ts'
 import { put } from '../util/maps.ts'
-import { mask, spoken, subject } from '../util/text.ts'
+import { bodyOf, mask, spoken, subject } from '../util/text.ts'
 
 export type Plan = { id: string; bot: string; name: string; prompt: string; enabled: boolean; checks: boolean; next: number }
 export type Run = { plan: string; chat: string; at: number }
@@ -16,8 +16,13 @@ const SIGN = 180 // Orca가 목록에 적어 주는 마지막 말은 줄바꿈 �
 const HEAD = 60 // Orca가 앞부분만 주는 때가 있어 예약의 지시문은 앞머리로 맞춰 본다
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
 
+/** 첫 문단에 다 담기지 않은 말의 전문. 다 담겼으면 없다. */
+export const moreOf = ({ text, body }: Pick<Asked, 'text' | 'body'>): string | null => (body && body.replace(/\s+/g, ' ') !== text ? body : null)
 const firstLine = (text: string) => mask(text.trim().split('\n')[0], 60)
-const said = (kind: AskedKind, text: string): Omit<Asked, 'sign'> => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...(kind === 'direct' && text.length > LONG ? { long: true } : {}) })
+const said = (kind: AskedKind, text: string): Omit<Asked, 'sign'> => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...(kind === 'direct' ? { body: bodyOf(text) } : {}), ...(kind === 'direct' && text.length > LONG ? { long: true } : {}) })
+
+/** 사람이 입력 칸에 쓴 말. 그림을 붙인 것은 길어도 사람이 쓴 것이 분명하다. */
+const typed = (text: string) => { const words = text.replace(PICTURE, ' ').trim(), { long, ...asked } = said('direct', words || text); return long && words === text.trim() ? { ...asked, long } : asked }
 
 type Heard = { texts: readonly (string | null | undefined)[]; bot: string; chat: string; plans: readonly Plan[]; runs: readonly Run[] }
 /** texts는 봇이 받은 말로, 새것이 앞이다. 누가 시킨 일이 아닌 것은 건너뛴다. */
@@ -31,7 +36,7 @@ const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>)
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
   if (mail) return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title: subject(mail[2]), text: subject(mail[2]), at: null }
   const outside = text.match(OUTSIDE)
-  return outside ? said(outside[1]?.includes('(your owner)') ? 'direct' : 'message', outside[2] ?? '') : said('direct', text.replace(PICTURE, ' ').trim() || text)
+  return outside ? said(outside[1]?.includes('(your owner)') ? 'direct' : 'message', outside[2] ?? '') : typed(text)
 }
 
 /** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰므로 알리지 않는다. */

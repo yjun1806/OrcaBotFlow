@@ -7,7 +7,7 @@ const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0,
 export const mask = (text: Text, max = 90): string => cut(hide((text ?? '').slice(0, MOST)).trim(), max)
 
 /** 꾸밈 표시를 지운다. 비밀값을 묶은 따옴표가 사라지기 전에 먼저 한 번 가린다. */
-const unmark = (text: string) => hide(text.slice(0, MOST)).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]\n]+)\]\([^)\s]*\)?/g, '$1').replace(/^[ \t]*(#+|[-*]|\d+\.)[ \t]+/gm, '').replace(/\*\*|`/g, '')
+const unmark = (text: string) => hide(text.slice(0, MOST)).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]\n]+)\]\([^)\s]*\)?/g, '$1').replace(/^[ \t]*(#+|[-*])[ \t]+/gm, '').replace(/\*\*|`/g, '')
 
 /** 봇이 한 말의 첫 문단만 한 줄로 만든다. */
 export const spoken = (text: Text, max = 170): string => mask((unmark(text ?? '').trim().split(/\n\s*\n/)[0] ?? '').replace(/\s+/g, ' '), max)

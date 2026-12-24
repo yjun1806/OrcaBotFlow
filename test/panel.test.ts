@@ -1,19 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { agentIcon } from '../panel/agents.ts'
 import { assignTones, know, restoreTones } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
 import { layoutOf } from '../panel/layout.ts'
-import { subline } from '../panel/head.ts'
+import { headline, subline } from '../panel/head.ts'
+import { relatedTo } from '../panel/related.ts'
 import { START } from '../panel/state.ts'
+import { story } from '../panel/steps.ts'
 import { millis } from '../panel/text.ts'
 import { flowView } from '../panel/view.ts'
+import { unreadIn } from '../src/flow/unread.ts'
 import type { BotFlow, GroupFlow, Pass, Told, Work } from '../src/types.ts'
 
 const pass = (from: string, to: string, more: Partial<Pass> = {}): Pass => ({ id: `${from}>${to}`, from, to, run: null, kind: 'handoff', title: '맥락', body: null, at: 1, job: null, ...more })
 const work = (id: string, more: Partial<Work> = {}): Work => ({ id, kind: 'job', title: `일 ${id}`, agent: 'claude', where: '', state: 'working', at: null, doing: { kind: 'think', since: null }, now: null, before: null, by: null, got: [], ...more })
 const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: [], next: null, work: works })
-const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, ...more })
+const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], ...more })
 const layout = (item: GroupFlow) => layoutOf(item, 400, (id) => id)
 
 const groups = [{ id: 'a', name: '팀', bots: ['1', '2'] }, { id: 'b', name: '', bots: ['3'] }], bots = ['1', '2', '3', '4'].map((id) => ({ id }))
@@ -96,10 +100,59 @@ test('말풍선으로 나온 말은 카드에 「내가 시킴」을 되풀이�
 test('받은 메시지로 시작한 일은 덧붙일 말이 있을 때만 「메시지」라고 적는다', () => {
   const card = (more: Partial<Work>) => page(group([bot('1', work('c', { kind: 'chat', title: '검토 부탁', asked: { kind: 'message', text: '검토 부탁' }, ...more }))]))
   assert.doesNotMatch(card({}), /메시지|class="act"/)
-  assert.match(card({ asked: { kind: 'message', text: '다른 내용' } }), /<time>메시지<\/time><span class="said"[^>]*>다른 내용/)
+  assert.match(card({ asked: { kind: 'message', text: '다른 내용' } }), /<time><svg[^>]*>.*?<\/svg>메시지<\/time><span class="said"[^>]*>다른 내용/)
 })
 test('내가 한 말에 든 꺾쇠와 따옴표가 화면을 깨지 않는다', () => {
   const html = page(team([said('"><img src=x>', '<img src=x onerror="alert(1)">')]))
   assert.doesNotMatch(html, /<img/)
   assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/)
+})
+
+const KINDS = 'claude claude-agent-teams codex antigravity grok opencode omp pi cursor hermes copilot opencode2 kimi kiro aug goose kilo mimo-code gemini droid qwen-code cline devin codebuddy dsh qoder-cn'.split(' ')
+test('Orca의 봇이 쓰는 에이전트는 모두 아이콘으로 나오고, 모르는 것만 글자로 나온다', () => {
+  const css = readFileSync(new URL('../panel/logos.css', import.meta.url), 'utf8')
+  for (const kind of KINDS) {
+    const html = agentIcon(kind), logo = /class="agent logo ([\w-]+)"/.exec(html)?.[1]
+    assert.match(html, /^<(svg|i) /, kind)
+    if (logo) assert.ok(css.includes(`.logo.${logo} {`), kind)
+  }
+  assert.equal(agentIcon('claude-agent-teams').replace(/Claude Agent Teams/g, 'Claude'), agentIcon('claude'))
+  assert.deepEqual([agentIcon('"><b>').includes('"><b>'), agentIcon('new-one'), agentIcon('')], [false, '<b class="agent" title="new-one">N</b>', ''])
+})
+test('읽지 못한 봇은 쉬는 봇과 따로 나오고, 지운 봇은 나오지 않는다', () => {
+  const seen = (away: boolean) => ({ read: new Set(['1']), known: new Set(['1', '2']), away })
+  assert.deepEqual([unreadIn(['1', '2', '9'], seen(false)), unreadIn(['1', '2', '9'], seen(true))], [['2'], ['2', '9']])
+  const other = group([bot('5', work('z'))], { id: 'h' }), told = (item: GroupFlow) => { const html = flowView([item, other].map((one) => ({ group: one, title: '팀', layout: layout(one) })), START, AT); return [/모두 쉬는 중/, /상태를 읽지 못함/, /봇 1개를 읽지 못함/, /data-key="unread"/].map((words) => words.test(html)) }
+  assert.deepEqual(told(group([bot('1')])), [true, false, false, false])
+  assert.deepEqual(told(group([bot('1')], { unread: ['2'] })), [false, false, true, true])
+  assert.deepEqual(told(group([], { unread: ['1', '2'] })), [false, true, false, true])
+  const top = (item: GroupFlow) => headline({ ...START, groups: [{ id: 'g', name: '', bots: ['1', '2'] }], data: { at: AT, truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [item] } })
+  assert.deepEqual([top(group([bot('1')])), top(group([bot('1')], { unread: ['2'] }))], ['작업 중인 봇이 없습니다', '읽지 못한 봇이 있습니다'])
+})
+test('말풍선을 누르면 다음 말을 듣기 전까지 시킨 일과, 거기서 다시 넘어간 일이 이어진다', () => {
+  const given = (id: string, from: string, to: string, minute: number) => work(id, { at: AT + minute * 60_000 + 1, by: pass(from, to, { id: `m${id}`, at: AT + minute * 60_000 }) })
+  const item = group([bot('1', work('c', { kind: 'chat', at: AT })), bot('2', given('x', '1', '2', 1)), bot('3', given('y', '1', '3', 5)), bot('4', given('z', '2', '4', 7))], { told: [said('t1', '이걸 하자', { at: AT }), said('t2', '저것도 하자', { at: AT + 240_000 })] })
+  assert.deepEqual(relatedTo(item, 't1'), { bot: '1', own: [], handed: ['x', 'z'] })
+  assert.deepEqual(relatedTo(item, 't2'), { bot: '1', own: ['c'], handed: ['y'] })
+  assert.equal(relatedTo(item, '없는 말'), null)
+  assert.deepEqual(relatedTo({ ...item, told: [...item.told, said('t3', '방금 한 말', { at: AT + 600_000 }), said('t4', '끝으로 한 말', { at: AT + 660_000 })] }, 't3'), { bot: '1', own: ['c'], handed: [] }) // 아직 일로 넘기지 않은 말은 그 대화에서 다룬다
+  assert.equal(relatedTo({ ...item, bots: item.bots.slice(1), told: item.told }, 't2')?.handed.length, 1)
+  assert.equal(relatedTo(group([bot('1')], { told: [said('t1', '이걸 하자')] }), 't1'), null)
+  // 때를 몰라 나란히 둔 두 말은 어느 쪽을 눌러도 그 뒤에 시작된 일이 이어진다.
+  const guess = { ...item, told: [said('t1', '앞의 말', { at: AT + 1, exact: false }), said('t2', '뒤의 말', { at: AT + 2, exact: false })] }
+  assert.deepEqual(['t1', 't2'].map((id) => relatedTo(guess, id)?.handed), [['x', 'y', 'z'], ['x', 'y', 'z']])
+  // 넘겨받은 봇이 여러 일을 하고 있으면 다시 넘긴 일이 어느 일에서 나왔는지 몰라 잇지 않는다.
+  const busy = { ...item, bots: item.bots.map((one) => (one.id === '2' ? { ...one, work: [...one.work, work('q', { at: AT })] } : one)) }
+  assert.deepEqual(relatedTo(busy, 't1')?.handed, ['x'])
+})
+test('펼친 작업은 시작부터 지금까지 시간 순서로 나오고, 누르면 전문이 나온다', () => {
+  const item = work('j', { at: AT, by: pass('1', '2', { id: 'm', at: AT - 1_000, title: '맡긴 일', body: '자세한 내용' }), got: [pass('1', '2', { id: 'r', kind: 'answer', title: '답의 제목', at: AT + 120_000 })], before: { text: '앞의 말', at: AT + 60_000 }, now: { text: '지금 하는 말', at: AT + 180_000 } })
+  const shown = (open: string) => story(item, '2', { ...START, open, job: 'j' }, AT + 240_000)
+  assert.deepEqual([...shown('').matchAll(/data-key="step-([^"]+)"|data-key="(now)"/g)].map((found) => found[1] ?? found[2]), ['by', 'before', 'r', 'now'])
+  assert.match(shown(''), /하나<\/b><\/span>에게 받은 일.*앞의 말.*에게 받은 답.*답의 제목.*지금 하는 말.*접기/s)
+  assert.deepEqual([shown('').includes('자세한 내용'), shown('m').includes('자세한 내용')], [false, true])
+})
+test('말풍선을 누르면 첫 문단 대신 전문이 나온다', () => {
+  const item = team([said('t1', '첫 문단', { body: '첫 문단\n\n둘째 문단' })]), shown = (open: string) => flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open }, AT).includes('둘째 문단')
+  assert.deepEqual([shown(''), shown('t1')], [false, true])
 })

@@ -1,9 +1,9 @@
 import { get, READS } from '../orca/reads.ts'
-import type { RawChat, RawSession } from '../orca/shapes.ts'
+import type { RawChat, RawSession, RawTalk } from '../orca/shapes.ts'
 import type { Lang, Live, Work } from '../types.ts'
 import { put } from '../util/maps.ts'
 import { mask } from '../util/text.ts'
-import { askedOf, type Plan, type Run, watcher } from './asked.ts'
+import { askedOf, moreOf, type Plan, type Run, watcher } from './asked.ts'
 import type { BotLists } from './lists.ts'
 import { askedIn, liveChat } from './live.ts'
 
@@ -18,9 +18,10 @@ export const watchOf = (host: string): ReturnType<typeof watcher> => {
 
 export type LiveTalk = Omit<Work, 'by' | 'got'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null; sign: string | null }
 type Talk = { bot: Pick<BotLists, 'id' | 'host'>; chat: RawChat; session: RawSession }
-/** 봇이 사람이나 예약에게 직접 받은 일. */
-export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { known: readonly Plan[]; runs: readonly Run[] }, lang: Lang): Promise<LiveTalk> => {
+/** 봇이 사람이나 예약에게 직접 받은 일. 읽은 대화는 seen에도 알린다. */
+export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { known: readonly Plan[]; runs: readonly Run[] }, lang: Lang, seen: (chat: string, read: RawTalk) => void = () => {}): Promise<LiveTalk> => {
   const read = await get(READS.chat(chat.id), bot.host).catch(() => null)
+  if (read) seen(chat.id, read)
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id }
   const asked = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }))
   // 메시지는 자주 와서 그때마다 새 시작으로 보지 않는다.
@@ -28,5 +29,5 @@ export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { 
   const title = asked && (chat.home || asked.kind === 'schedule') ? asked.title : chat.home ? '' : mask(chat.title)
   const live: Live = read ? liveChat(read, session.updatedAt, lang) : { run: null, doing: null, now: null, before: null }
   const sure = asked && (!asked.long || at !== null) // 긴 말은 지켜보던 중에 들어온 것만 사람이 시킨 일로 본다
-  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text } : null }
+  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked) } : null }
 }

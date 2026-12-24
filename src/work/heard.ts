@@ -1,12 +1,12 @@
 import type { RawTalk } from '../orca/shapes.ts'
 import type { Asked, Letter, Pass, Told, Work } from '../types.ts'
-import { askedOf, type Plan, type Run } from './asked.ts'
+import { askedOf, moreOf, type Plan, type Run } from './asked.ts'
 
 // 사람이 봇에게 직접 한 말을 찾는다. Orca가 주는 대화에는 시각이 없어서, 언제 읽었을 때 새로 나타났는지와 앞뒤로 받은 메시지의 시각으로 좁힌다.
 /** 봇이 받은 말 하나. 그 말은 since와 by 사이에 들어왔고, mark는 그것이 메시지일 때 보낸 시각이다. */
 export type Line = { sign: string; asked: Asked | null; since: number | null; by: number | null; mark: number | null }
 /** 사람이 한 말 하나. at은 거의 정확히 알 때만 있고, 아니면 after와 before 사이다. sign은 같은 말인지 맞춰 보는 앞머리다. */
-export type Heard = Pick<Told, 'id' | 'bot' | 'chat' | 'text'> & { sign: string; at: number | null; after: number | null; before: number | null }
+export type Heard = Pick<Told, 'id' | 'bot' | 'chat' | 'text' | 'body'> & { sign: string; at: number | null; after: number | null; before: number | null }
 
 const CLOSE = 45_000 // 들어온 때를 이 안으로 좁혔으면 안다고 본다
 const KEEP = 300
@@ -42,7 +42,7 @@ export const heardIn = (lines: readonly Line[], bot: string, chat: string): Hear
   if (asked?.kind !== 'direct' || !asked.text || (asked.long && at === null)) return [] // 긴 말은 지켜보던 중에 들어온 것만 믿는다
   // 메시지는 보낸 뒤에야 들어오므로, 앞에 있는 메시지를 보낸 때보다는 나중이다.
   const after = Math.max(0, ...times([since, ...lines.slice(0, i).map((line) => line.mark)])), before = Math.min(Infinity, ...times([by, ...lines.slice(i + 1).map((line) => line.mark)]).filter((time) => time > after))
-  return [{ id: `${chat} ${asked.text.slice(0, 60)}`, bot, chat, sign: asked.sign ?? '', text: asked.text, at, after: after || null, before: before === Infinity ? null : before }]
+  return [{ id: `${chat} ${asked.text.slice(0, 60)}`, bot, chat, sign: asked.sign ?? '', text: asked.text, body: moreOf(asked), at, after: after || null, before: before === Infinity ? null : before }]
 })
 
 /** 봇이 지금 하는 일. sign은 사람과 나누는 대화에서 지금 하고 있는 말의 앞머리다. */
@@ -54,10 +54,18 @@ export const linkedIn = ({ works, handoffs, members }: Group): string[] => {
   return [...new Set(pairs.flat())]
 }
 
-const MOST = 3
+const MOST = 5
+const RECENT = 30 * 60_000 // 이 안에 한 말은 어느 일로 이어졌는지 몰라도 보여 준다
 const FAR = 12 * 3_600_000 // 이보다 오래된 말은 지금 하는 일과 이어졌다고 보기 어렵다
-const show = ({ id, bot, chat, text, at, after, before }: Heard, until: number): Told => ({ id, bot, chat, text, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) })
-/** 지금 하는 일마다, 그 일을 시작하게 한 봇이 그 전에 마지막으로 들은 말을 고른다. 그 봇이 들은 말이 없으면 그 봇에게 일을 넘긴 봇에게서 찾는다. */
+const show = ({ id, bot, chat, text, body, at, after, before }: Heard, until: number): Told => ({ id, bot, chat, text, body, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) })
+/** 방금 한 말. 언제인지 모르면 가장 늦게 잡은 때에 두되, 같은 대화에서 나중에 한 말보다 앞에 둔다. */
+const recentIn = (heard: readonly Heard[], now: number): Told[] => heard.filter((item) => now - (item.at ?? item.after ?? 0) < RECENT).map((item) => ({ ...show(item, now), at: Math.min(item.at ?? item.before ?? now, now) }))
+/** 때를 몰라 짐작한 것이 섞여 있어도 한 대화에서 한 말의 순서는 뒤집히지 않게 한다. */
+const inOrder = (told: readonly Told[], heard: ReadonlyMap<string, readonly Heard[]>): Told[] => {
+  const places = new Map([...heard.values()].flatMap((items) => items.map((item, i) => [item.id, i] as const))), place = (item: Told) => places.get(item.id) ?? 0
+  return told.map((item) => ({ ...item, at: Math.min(item.at, ...told.filter((other) => other.chat === item.chat && place(other) > place(item)).map((other) => other.at - (place(other) - place(item)))) }))
+}
+/** 지금 하는 일마다, 그 일을 시작하게 한 봇이 그 전에 마지막으로 들은 말을 고른다. 그 봇이 들은 말이 없으면 그 봇에게 일을 넘긴 봇에게서 찾는다. 방금 한 말은 이어진 일이 없어도 넣는다. */
 export const toldFor = (group: Group, heard: ReadonlyMap<string, readonly Heard[]>, now: number): Told[] => {
   const linked = new Set(linkedIn(group)), of = (bot: string) => (linked.has(bot) ? heard.get(bot) ?? [] : [])
   // 읽은 때는 말한 때보다 늦으므로, 가장 이르게 잡은 때로 견준다.
@@ -70,5 +78,7 @@ export const toldFor = (group: Group, heard: ReadonlyMap<string, readonly Heard[
     const bot = work.by?.from ?? work.bot, until = work.by?.at ?? work.at ?? now, own = before(bot, until)
     return own.length ? own : handed(bot, until)
   })
-  return [...new Map(all.sort((a, b) => a.at - b.at).map((item) => [item.id, item])).values()].slice(-MOST)
+  if (!group.works.length) return []
+  const recent = group.members.flatMap((bot) => recentIn(of(bot), now)), told = [...new Map([...recent, ...all].map((item) => [item.id, item])).values()] // 일과 이어진 말은 그 일이 시작된 때에 맞춘 시각을 쓴다
+  return inOrder(told, heard).sort((a, b) => a.at - b.at).slice(-MOST)
 }

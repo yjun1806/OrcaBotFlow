@@ -62,7 +62,7 @@ export const sample = (lang: Lang, now: number) => {
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
       at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: HOSTS,
-      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf) }))
+      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [] }))
     })
   }
 }

@@ -22,11 +22,13 @@ Names and faces are the ones you set in Orca. The panel is in Korean when Orca i
 
 **Waiting for your answer.** At the top of each group, longest wait first. Click one to open the chat it was asked in. Items you snoozed in Orca are left out.
 
-**Above "Now".** A graph of where each running job came from. Every bot has a vertical lane, and time runs from top to bottom. A black bubble is something you said, and its tail points to the lane of the bot you said it to. Click it for the full text. A ring marks when a job started, and the arrow into it comes from the bot that asked for it. Faded arrows are context passed along later. What one bot sends within the same minute shares a row. Work asked for by a bot outside the group has a ring but no arrow. Bots that work alone are not in the graph. If you asked for their work, the card says "Asked by you".
+**Above "Now".** A graph of where each running job came from. Every bot has a vertical lane, and time runs from top to bottom. A black bubble is something you said, and its tail points to the lane of the bot you said it to. Up to five are shown: what led to the jobs running now, and anything you said in the last 30 minutes. Click one for the full text. The bots and jobs it led to stay lit and the rest fades. A ring marks when a job started, and the arrow into it comes from the bot that asked for it. Faded arrows are context passed along later. What one bot sends within the same minute shares a row. Work asked for by a bot outside the group has a ring but no arrow. Bots that work alone are not in the graph. If you asked for their work, the card says "Asked by you".
 
-**Below "Now".** One card per working bot. Click a job to see what the bot is saying, who asked for the job and what it has received since. The icon before the job's name is the agent running it. The speech bubble opens that bot's chat.
+**Below "Now".** One card per working bot. Click a job to see, in order, who asked for it, what it has received since and what it is doing now. The icon before the job's name is the agent running it, and the icon on the right is the kind of work: running a command, editing, reading and so on. The speech bubble opens that bot's chat.
 
-**At the bottom.** Waiting jobs and idle bots. Next to an idle bot is the number of jobs it has delegated, or the time of a run scheduled within a day.
+**At the bottom.** Waiting jobs and idle bots. Next to an idle bot is the number of jobs it has delegated, or the time of a run scheduled within a day. Bots on a computer that could not be reached are listed as "Not read", not as idle.
+
+To close what you opened, click "Show less", press Esc or click an empty spot.
 
 ## With the panel closed
 
@@ -45,7 +47,7 @@ Bot Flow never messages your bots or changes their work. It reads only from your
 ## Good to know
 
 - **Who asked for a job is an estimate.** Orca does not record it. Bot Flow picks the best match, by title and text, among messages received in the 45 minutes before the job started, and leaves it blank when none fits well.
-- **Something you said may be missing, or have no time.** Orca returns only the last 100 entries of a chat, without times. Bot Flow remembers what it reads while it is running, and shows a time only for what arrived while it was watching. Restarting Orca clears that memory. Text over 250 characters looks the same as a run a bot scheduled for itself, so it counts as yours only if it arrived while being watched.
+- **Something you said may be missing, or have no time.** Orca returns only the last 100 entries of a chat, without times. Bot Flow remembers what it reads while it is running, and shows a time only for what arrived while it was watching. Restarting Orca clears that memory. Text over 250 characters without a picture looks the same as a run a bot scheduled for itself, so it counts as yours only if it arrived while being watched. The jobs that light up when you click a bubble are an estimate too: the ones that started after you said it and before you said the next thing.
 - **It uses a part of Orca that is not a public API.** To avoid launching a command for every read, it uses the connection module behind the `orca` command. If an Orca update breaks that, it falls back to the public `orca` command, and faces become the first letter of each bot's name.
 - **Tested on macOS only.** It is written to find Orca on Windows and Linux too, but has not been run there yet.
 - In Korean, the English a bot mutters between Korean sentences is left out. In English, bots' words are shown as written, untranslated.
@@ -67,4 +69,4 @@ Versions start at 0.0.1 and only the last number goes up, once for every change 
 
 ## License
 
-MIT. The licenses of zod and the Lucide icons are in `licenses/`.
+MIT. The licenses of zod, the Lucide icons and the agent icons taken from Orca are in `licenses/`. Agent logos are trademarks of their owners.

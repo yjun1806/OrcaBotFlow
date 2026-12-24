@@ -1,7 +1,8 @@
 import type { Bot } from '../src/types.ts'
 import { avatar, hostIcon, hostName } from './bots.ts'
 import { openTo, type Team, titleOf } from './groups.ts'
-import { esc, icon } from './text.ts'
+import { icon } from './icons.ts'
+import { esc } from './text.ts'
 import { t } from './words.ts'
 
 const pill = (group: Team, bot: Bot) => {

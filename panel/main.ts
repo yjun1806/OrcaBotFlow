@@ -9,7 +9,8 @@ import { load, request, save, type Wanted } from './orca.ts'
 import { patch } from './patch.ts'
 import { settingsView } from './settings.ts'
 import { flip, START, type State } from './state.ts'
-import { duration, elapsed, icon, type Icon } from './text.ts'
+import { icon, type Icon } from './icons.ts'
+import { duration, elapsed } from './text.ts'
 import { flowView, type Shown, summary } from './view.ts'
 import { drawWires, point, type Route, send } from './wires.ts'
 import { speak, t } from './words.ts'
@@ -57,7 +58,7 @@ const wire = () => {
   if (unseen()) return
   routes = new Map(shown.flatMap(({ group, layout }) => {
     const box = boxes().find((item) => item.dataset.flow === group.id)
-    return box ? [...drawWires(box, layout)].map(([id, route]) => [id, { ...route, group: group.id }] as const) : []
+    return box ? [...drawWires(box, layout, group)].map(([id, route]) => [id, { ...route, group: group.id }] as const) : []
   }))
   mark()
 }
@@ -221,11 +222,27 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
   notify: () => { set({ notify: !state.notify }); save('notify', state.notify) }
 }
 const closest = (target: EventTarget | null, name: string) => (target instanceof Element ? target.closest<HTMLElement>(`[data-${name}]`)?.dataset : undefined)
+/** 펼친 글 안의 단추로 그 글을 닫으면 초점이 단추와 함께 사라진다. 그때는 펼친 자리로 돌려보낸다. */
+const returning = (run: () => void) => {
+  const box = document.activeElement?.closest('.story, .passed'), { open, job } = state
+  run()
+  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : []
+  if (box && id) [...flow.querySelectorAll<HTMLElement>(`[data-${name}="${CSS.escape(id)}"]`)].find((node) => !box.contains(node))?.focus({ preventScroll: true })
+}
+/** 펼친 것과 켜 둔 것을 닫는다. 메시지를 먼저 닫고, 그다음에 작업을 접는다. */
+const shut = (all: boolean) => {
+  if (state.editing || (!state.open && !state.job)) return
+  returning(() => set(all || !state.open ? { open: '', job: '' } : { open: '' }))
+}
 document.addEventListener('click', ({ target }) => {
   const to = closest(target, 'talk')
   if (to?.talk) return void talk(to.talk, to.chat ?? null)
-  for (const [name, press] of Object.entries(PRESS)) { const data = closest(target, name); if (data) press(data[name] ?? '', data) }
+  const pressed = Object.entries(PRESS).flatMap(([name, press]) => { const data = closest(target, name); return data ? [() => press(data[name] ?? '', data)] : [] })
+  returning(() => { for (const press of pressed) press() })
+  // 빈 곳을 누르면 닫힌다. 펼친 글은 읽고 긁어 갈 수 있게 눌러도 그대로 둔다.
+  if (!pressed.length && target instanceof Element && !target.closest('button, input, .story, .passed') && getSelection()?.isCollapsed !== false) shut(true)
 })
+document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') shut(false) })
 $('settings').addEventListener('input', ({ target }) => {
   if (!(target instanceof HTMLInputElement) || !target.dataset.name) return
   set({ groups: rename(state.groups ?? [], target.dataset.name, target.value) })
@@ -242,7 +259,7 @@ $('done').onclick = finish
 $('retry').onclick = () => { if (state.editing) void edit(); else readNow() }
 
 // 화면에 적힌 흐른 시간. 실행 시간은 초마다, 나머지는 분이 넘어갈 때 글자가 바뀐다.
-const PASSING: Record<string, (ms: number) => string> = { since: elapsed, ago: (ms) => t.ago(duration(ms)), for: (ms) => t.running(duration(ms)) }
+const PASSING: Record<string, (ms: number) => string> = { since: elapsed, ago: (ms) => t.ago(duration(ms)) }
 const tick = () => {
   if (halted() || document.hidden) return
   const now = Date.now()

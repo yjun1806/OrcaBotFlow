@@ -10,6 +10,7 @@ import { type LiveJob, readJob } from '../work/jobs.ts'
 import { type BotLists, ended, readBot, watchLists } from '../work/lists.ts'
 import { type Plans, readPlans } from '../work/plans.ts'
 import { readSessions } from '../work/sessions.ts'
+import { noteTail } from './told.ts'
 
 export type HostFlow = { host: string; planned: Plans; bots: BotLists[]; next: ReadonlyMap<string, Next | null>; letters: Letter[]; sessionBot: (readonly [string, string])[]; truncated: boolean; work: (LiveJob | LiveTalk)[]; past: Traced[] }
 
@@ -30,7 +31,7 @@ export const readHost = async (host: string, picked: readonly Bot[], all: readon
   const readTalks = async () => {
     const [bots, { working }, plans] = await Promise.all([reading, sessions, known]), byId = new Map(working.map((agent) => [agent.orcaSessionId, agent]))
     const talks = bots.flatMap((bot) => bot.chats.flatMap((chat) => { const session = byId.get(chat.id); return session ? [{ bot, chat, session }] : [] }))
-    return pool(talks, 6, (talk) => readChat(talk, plans, lang))
+    return pool(talks, 6, (talk) => readChat(talk, plans, lang, noteTail))
   }
   const [bots, { working, names, truncated }, letters, planned, jobs, chats] = await Promise.all([
     reading, sessions, readLetters(host, reading), known, reading.then((found) => pool(activeOf(found), 8, (job) => readJob(job, lang))), readTalks()

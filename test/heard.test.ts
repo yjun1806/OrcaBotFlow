@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readHeard } from '../src/flow/told.ts'
+import { noteTail, readHeard } from '../src/flow/told.ts'
 import { letterOf } from '../src/mail/handoffs.ts'
 import type { Reader } from '../src/orca/reads.ts'
 import type { Pass, Work } from '../src/types.ts'
@@ -54,14 +54,14 @@ test('밀려난 말도 기억하고, 새로 들어온 말은 읽은 때로 시�
 
 const pass = (from: string, to: string, minutes: number): Pass => ({ id: `${from}${to}`, from, to, run: null, kind: 'handoff', title: '일', body: null, at: at(minutes), job: null })
 const work = (bot: string, more: Partial<Work> = {}): Work & { bot: string } => ({ id: `w${bot}`, bot, kind: 'job', title: '일', agent: '', where: '', state: 'working', at: at(30), doing: null, now: null, before: null, by: null, got: [], ...more })
-const heard = (bot: string, text: string, more: Partial<Heard> = {}): Heard => ({ id: text, bot, chat: 'home', sign: text, text, at: null, after: null, before: null, ...more })
+const heard = (bot: string, text: string, more: Partial<Heard> = {}): Heard => ({ id: text, bot, chat: 'home', sign: text, text, body: null, at: null, after: null, before: null, ...more })
 test('지금 하는 일이 시작되기 전에 마지막으로 한 말을, 그 일을 시킨 봇의 자리에 둔다', () => {
   const group = { members: ['a', 'b'], handoffs: [], works: [work('b', { by: pass('a', 'b', 30) })] }
-  const said = new Map([['a', [heard('a', '옛말', { after: at(90), before: at(80) }), heard('a', '시킨 말', { after: at(50), before: at(20) }), heard('a', '그 뒤의 말', { after: at(20) })]]])
-  assert.deepEqual(toldFor(group, said, NOW), [{ id: '시킨 말', bot: 'a', chat: 'home', text: '시킨 말', at: at(30) - 1, exact: false }])
+  const said = new Map([['a', [heard('a', '옛말', { after: at(90), before: at(80) }), heard('a', '시킨 말', { after: at(50), before: at(20) }), heard('a', '그 뒤의 말', { after: at(20), before: at(15) })]]])
+  assert.deepEqual(toldFor(group, said, NOW).map((item) => [item.text, item.at, item.exact]), [['시킨 말', at(30) - 1, false], ['그 뒤의 말', at(15), false]])
   assert.deepEqual(toldFor(group, new Map([['a', [heard('a', '들은 말', { at: at(33) })]]]), NOW).map((item) => [item.at, item.exact]), [[at(33), true]])
   const late = new Map([['a', [heard('a', '어제 말', { after: at(300) }), heard('a', '방금 한 말', { after: at(31), at: at(29.5), before: at(29.5) })]]])
-  assert.deepEqual(toldFor(group, late, NOW), [{ id: '방금 한 말', bot: 'a', chat: 'home', text: '방금 한 말', at: at(30) - 1, exact: true }])
+  assert.deepEqual(toldFor(group, late, NOW), [{ id: '방금 한 말', bot: 'a', chat: 'home', text: '방금 한 말', body: null, at: at(30) - 1, exact: true }])
   assert.deepEqual(toldFor(group, new Map([['a', [heard('a', '사흘 전 말', { after: at(3 * 1_440) })]]]), NOW), [])
 })
 test('일을 시킨 봇도 다른 봇에게 받았으면 그 봇이 들은 말을 찾고, 때를 전혀 모르면 보이지 않는다', () => {
@@ -69,10 +69,24 @@ test('일을 시킨 봇도 다른 봇에게 받았으면 그 봇이 들은 말�
   assert.deepEqual(toldFor(group, new Map([['a', [heard('a', '처음 시킨 말', { after: at(60) })]]]), NOW).map((item) => [item.bot, item.text]), [['a', '처음 시킨 말']])
   assert.deepEqual(toldFor(group, new Map([['a', [heard('a', '언제인지 모르는 말')]]]), NOW), [])
 })
-test('사람과 나누는 대화에는 지금 하고 있는 그 말만 잇는다', () => {
-  const chat = work('a', { id: 'home', kind: 'chat', at: null, asked: { kind: 'direct', text: '가를 고쳐' } }), linked = work('b', { by: pass('a', 'b', 2_000) }), said = new Map([['a', [heard('a', '가를 고쳐', { after: at(9) }), heard('a', '나는 어때?', { chat: 'other', at: at(1) })]]])
+test('사람과 나누는 대화에는 지금 하고 있는 그 말만 잇고, 앞서 한 말은 방금 한 것만 보인다', () => {
+  const chat = work('a', { id: 'home', kind: 'chat', at: null, asked: { kind: 'direct', text: '가를 고쳐' } }), linked = work('b', { by: pass('a', 'b', 2_000) }), said = new Map([['a', [heard('a', '가를 고쳐', { after: at(90) }), heard('a', '나는 어때?', { chat: 'other', at: at(50) })]]])
   const from = (sign: string) => toldFor({ members: ['a', 'b'], handoffs: [], works: [{ ...chat, sign }, linked] }, said, NOW).map((item) => item.text)
   assert.deepEqual([from('가를 고쳐'), from('아직 읽지 못한 말')], [['가를 고쳐'], []])
+})
+test('방금 한 말은 이어진 일이 없어도 보이고, 한 대화에서 한 말의 순서가 뒤집히지 않는다', () => {
+  const group = { members: ['a', 'b'], handoffs: [], works: [work('b', { by: pass('a', 'b', 6) })] }, texts = (...items: Heard[]) => toldFor(group, new Map([['a', items]]), NOW).map((item) => item.text)
+  assert.deepEqual(texts(heard('a', '한 시간 전', { at: at(60) }), heard('a', '10분 전', { at: at(10) }), heard('a', '3분 전', { at: at(3) }), heard('a', '방금', { at: at(1) })), ['10분 전', '3분 전', '방금'])
+  assert.deepEqual(texts(...[25, 20, 15, 10, 8, 5, 1].map((minutes) => heard('a', `${minutes}`, { at: at(minutes) }))), ['15', '10', '8', '5', '1'])
+  // 두 말이 같은 두 메시지 사이에 있어 일이 어느 말로 시작됐는지 몰라도, 앞의 말이 뒤의 말보다 위에 온다.
+  assert.deepEqual(texts(heard('a', '앞의 말', { after: at(8), before: at(2) }), heard('a', '뒤의 말', { after: at(8), before: at(2) })), ['앞의 말', '뒤의 말'])
+  assert.deepEqual(toldFor({ ...group, works: [] }, new Map([['a', [heard('a', '방금', { at: at(1) })]]]), NOW), [])
+})
+test('그림을 붙인 말은 길어도 사람의 말이고, 여러 문단이면 전문도 함께 준다', () => {
+  const long = '여기 간격이 어긋나 보여. '.repeat(30), [picture, plain, parts] = linesOf(talk([`[Image #1] ${long}`, long, '1. 너비를 맞춰 줘.\n\n2. 달력도 넣어 줘.']), where)
+  assert.deepEqual([picture?.asked?.long, plain?.asked?.long], [undefined, true])
+  assert.deepEqual(heardIn(parts ? [parts] : [], 'a', 'c').map((item) => [item.text, item.body]), [['1. 너비를 맞춰 줘.', '1. 너비를 맞춰 줘.\n\n2. 달력도 넣어 줘.']])
+  assert.deepEqual(heardIn(lines('한 문단'), 'a', 'c').map((item) => item.body), [null])
 })
 test('혼자 일하는 봇과 예약으로 도는 일에는 붙이지 않는다', () => {
   const said = new Map([['a', [heard('a', '한 말', { after: at(60) })]]])
@@ -92,4 +106,18 @@ test('대화는 움직인 때만 다시 읽고, 읽지 못해도 앞서 알던 �
   assert.deepEqual([(await readHeard(from(4, false), 50_000, read)).length, reads], [2, 2])
   broken = true
   assert.deepEqual([await heardAt(3, 45_000), reads], [[['첫 말', null], ['둘째 말', 30_000]], 3])
+})
+test('봇이 일하는 중에 끼워 넣은 말은 대화 목록이 그대로여도 읽는다', async () => {
+  let texts = ['첫 말'], reads = 0
+  const read: Reader = async ({ shape }) => { reads += 1; return shape.parse(talk(texts)) }
+  const linesAt = async (now: number) => (await readHeard({ bot: { id: 'a', host: '', chats: [{ id: 'mid', title: '', home: true, lastActivityAt: 1 }] }, planned: { ok: true, plans: [], known: [], runs: [] }, letters: [] }, now, read)), heardAt = async (now: number) => (await linesAt(now)).map((item) => item.text)
+  assert.deepEqual([await heardAt(1_000), await heardAt(20_000), reads], [['첫 말'], ['첫 말'], 1])
+  texts = ['첫 말', '끼워 넣은 말']
+  noteTail('mid', talk(texts), 21_000)
+  assert.deepEqual([await heardAt(21_000), await heardAt(40_000), reads], [texts, texts, 2])
+  noteTail('mid', { entries: [{ kind: 'tool', name: 'Bash', state: 'running' }] }, 41_000) // 끝부분에 사람의 말이 없으면 앞서 본 것을 그대로 둔다
+  assert.deepEqual([await heardAt(41_000), reads], [texts, 2])
+  texts = [...texts, '못 보고 지나간 말']
+  assert.deepEqual([await heardAt(320_000), await heardAt(400_000), reads], [texts.slice(0, 2), texts, 3])
+  assert.deepEqual((await linesAt(400_000)).map((item) => item.at), [null, 21_000, null]) // 놓쳤다가 찾은 말은 언제 들어왔는지 모른다
 })

@@ -1,12 +1,15 @@
 import { tone } from './bots.ts'
+import type { GroupFlow } from '../src/types.ts'
 import type { Lane, Layout, Past, Solo } from './layout.ts'
+import { relatedTo } from './related.ts'
 
 const PASS = 'var(--pass)' // 봇끼리 넘긴 것은 회색이다. 봇의 색은 지금 이어지는 일에만 쓴다.
 const EVENT_Y = 8, HEAD_Y = 18, JOB_Y = 10 // 줄마다 첫 글줄의 가운데. panel.css의 줄 높이와 맞물린다.
 const topOf = (box: Element, node: Element) => node.getBoundingClientRect().top - box.getBoundingClientRect().top
 
-/** 넘긴 맥락 하나가 보낸 봇에서 받는 봇의 지금까지 지나갈 길. */
-export type Route = { id: string; path: string; tone: string }
+/** 켜서 보여 줄 길. 넘긴 맥락 하나는 보낸 봇에서 받는 봇의 지금까지, 내가 한 말은 그 말로 이어진 일 모두까지 간다. */
+type Part = { path: string; tone: string }
+export type Route = { id: string; parts: readonly Part[] }
 type Busy = Lane & { dots: { id: string; y: number }[]; started: number[]; head: number; down: string; stub: string; top: number; last: number }
 type Arrow = { event: Past; y: number; from: number; x: number; path: string }
 
@@ -58,7 +61,7 @@ const dashOf = (box: HTMLElement) => {
 const line = (name: string, color: string, d: string) => `<path class="${name}" style="--tone:${color}" d="${d}"/>`
 
 /** 선을 다시 그리고, 넘긴 맥락마다 지나갈 길과 받은 봇의 색을 돌려준다. 한 줄에 모인 맥락은 그 줄의 이름으로도 찾을 수 있다. */
-export const drawWires = (box: HTMLElement, layout: Layout): Map<string, Route> => {
+export const drawWires = (box: HTMLElement, layout: Layout, group: GroupFlow): Map<string, Route> => {
   const top = box.querySelector<SVGSVGElement>('.wires'), under = box.querySelector<SVGSVGElement>('.under'), dash = dashOf(box)
   if (!top || !under || !dash || !box.offsetHeight) return new Map()
   const { busy, alone, arrows, now, head } = measure(box, layout), { rail } = layout
@@ -73,9 +76,18 @@ export const drawWires = (box: HTMLElement, layout: Layout): Map<string, Route> 
   draw(top, 'gives', distinct(arrows).map(arrow).join(''))
   draw(top, 'starts', busy.flatMap((lane) => lane.started.map((y) => `<circle style="--tone:${tone(lane.id)}" cx="${lane.x}" cy="${y}" r="3.5"/>`)).join(''))
   layer(top, 'picked')
-  const routes = arrows.map(({ event, y, from, x, path }) => ({ row: layout.rowOf.get(event.id), id: event.pass?.id ?? '', path: `M${from} ${y}H${x}${path}`, tone: tone(event.bot) }))
-  const shared = layout.rows.map((row) => routes.filter((route) => route.row === row.id)).flatMap((list): Route[] => (list[1] && list[0] ? [{ id: list.map((route) => route.id).join(' '), path: list.map((route) => route.path).join(''), tone: list[0].tone }] : []))
-  return new Map([...routes, ...shared].map((route) => [route.id, route]))
+  const routes = arrows.map(({ event, y, from, x, path }) => ({ row: layout.rowOf.get(event.id), id: event.pass?.id ?? '', parts: [{ path: `M${from} ${y}H${x}${path}`, tone: tone(event.bot) }] }))
+  const shared = layout.rows.map((row) => routes.filter((route) => route.row === row.id)).flatMap((list): Route[] => (list.length > 1 ? [{ id: list.map((route) => route.id).join(' '), parts: list.flatMap((route) => route.parts) }] : []))
+  // 내가 한 말에서 그 봇이 직접 하는 일까지, 그리고 그 봇이 넘긴 일을 하는 봇들까지.
+  const told = layout.events.flatMap((event): Route[] => {
+    const node = event.type === 'told' ? box.querySelector<HTMLElement>(`[data-told="${CSS.escape(event.id)}"]`) : null, from = layout.lane(event.bot), found = node && relatedTo(group, event.id)
+    if (!node || !from || !found) return []
+    const start = `M${from.x} ${topOf(box, node) + node.offsetHeight}`, lane = busy.find((item) => item.id === event.bot), given = arrows.filter((item) => item.event.type === 'start' && found.handed.includes(item.event.id))
+    const own = lane?.dots.filter((dot) => found.own.includes(dot.id)).at(-1), turns = given.filter((item) => item.event.pass?.from === event.bot).map((item) => item.y)
+    const down = lane && own ? `${lane.down}${lane.stub}V${own.y}` : `V${turns.length ? Math.max(...turns) : now}`
+    return [{ id: event.id, parts: [{ path: start + down, tone: tone(event.bot) }, ...given.map(({ event: { bot }, y, from: x, x: to, path }) => ({ path: `M${x} ${y}H${to}${path}`, tone: tone(bot) }))] }]
+  })
+  return new Map([...routes, ...shared, ...told].map((route) => [route.id, route]))
 }
 
 /** 고른 맥락이 받는 봇의 지금까지 이어진 길을 진하게 하고 나머지를 흐리게 한다. */
@@ -83,7 +95,7 @@ export const point = (box: Element, route: Route | null): void => {
   const svg = box.querySelector<SVGSVGElement>('.wires')
   if (!svg) return
   svg.classList.toggle('pointing', !!route)
-  const html = route ? `<path class="route" style="--tone:${route.tone}" d="${route.path}"/>` : ''
+  const html = route?.parts.map((part) => `<path class="route" style="--tone:${part.tone}" d="${part.path}"/>`).join('') ?? ''
   draw(svg, 'picked', html)
 }
 
@@ -94,6 +106,6 @@ export const send = (box: Element, fresh: readonly Route[]): void => {
   const now = svg.getCurrentTime()
   layer(svg, 'signals').innerHTML = fresh.map((route, i) => {
     const begin = `${now + i * 0.25}s`
-    return `<circle r="6" style="--tone:${route.tone}" visibility="hidden"><set attributeName="visibility" to="visible" begin="${begin}" dur="1.8s"/><animateMotion path="${route.path}" begin="${begin}" dur="1.8s" calcMode="spline" keyTimes="0;1" keySplines=".4 0 .3 1"/></circle>`
+    return `<circle r="6" style="--tone:${route.parts[0]?.tone}" visibility="hidden"><set attributeName="visibility" to="visible" begin="${begin}" dur="1.8s"/><animateMotion path="${route.parts[0]?.path}" begin="${begin}" dur="1.8s" calcMode="spline" keyTimes="0;1" keySplines=".4 0 .3 1"/></circle>`
   }).join('')
 }
