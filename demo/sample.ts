@@ -53,7 +53,7 @@ export const sample = (lang: Lang, now: number) => {
     juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'claude', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
   }
   const asks: Partial<Record<BotId, Ask[]>> = {
-    maple: [{ id: 'a1', title: say(['When to release', '배포할 때 정하기']), text: say(['Release the new carts tonight, or wait until Monday morning? Tonight reaches fewer shoppers if something goes wrong.', '새 장바구니를 오늘 밤에 올릴까요, 월요일 아침까지 기다릴까요? 오늘 밤이면 문제가 생겨도 영향받는 손님이 적습니다.']), at: ago(26), chat: 'c1' }]
+    maple: [{ id: 'a1', number: 12, title: say(['When to release', '배포할 때 정하기']), text: say(['Release the new carts tonight, or wait until Monday morning? Tonight reaches fewer shoppers if something goes wrong.', '새 장바구니를 오늘 밤에 올릴까요, 월요일 아침까지 기다릴까요? 오늘 밤이면 문제가 생겨도 영향받는 손님이 적습니다.']), at: ago(26), chat: 'c1' }]
   }
   const people: Bot[] = TEAM.map(({ id, name, host, about }) => ({ id, name, host, about: say(about), look: id }))
   const botOf = (id: string): BotFlow => ({ id, seen: ago(id === 'otto' ? 190 : 12), asks: asks[id as BotId] ?? [], next: id === 'otto' ? { at: now + 95 * MIN, title: say(['Sort receipts', '영수증 정리']) } : null, work: work[id as BotId] ?? [] })

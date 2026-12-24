@@ -23,6 +23,9 @@ export const commandIn = (resources: string | null, platform: NodeJS.Platform = 
 const electron = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
 const RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC])
 export const CLI = commandIn(RESOURCES)
+/** 맥에 설치된 Orca 앱 자체의 자리. */
+export const bundleOf = (resources: string | null): string | null => resources?.match(/^(.+\.app)\/Contents\/Resources$/)?.[1] ?? null
+export const BUNDLE = bundleOf(RESOURCES)
 /** 설치된 Orca의 프로그램 폴더. */
 export const app = (): string => {
   if (!RESOURCES) throw new Error('설치된 Orca를 찾지 못했습니다')

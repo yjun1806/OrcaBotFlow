@@ -17,7 +17,7 @@ export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
 export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; at: number | null; long?: boolean; sign?: string }
 
 /** 사람의 답을 기다리는 일. */
-export type Ask = { id: string; title: string; text: string; at: number | null; chat: string | null }
+export type Ask = { id: string; number: number | null; title: string; text: string; at: number | null; chat: string | null }
 /** 다음 예약. */
 export type Next = { at: number; title: string }
 

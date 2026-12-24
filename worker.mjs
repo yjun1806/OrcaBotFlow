@@ -1675,6 +1675,8 @@ var commandIn = (resources, platform = process.platform, exists = existsSync) =>
 var electron = process.resourcesPath;
 var RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC]);
 var CLI = commandIn(RESOURCES);
+var bundleOf = (resources) => resources?.match(/^(.+\.app)\/Contents\/Resources$/)?.[1] ?? null;
+var BUNDLE = bundleOf(RESOURCES);
 var app = () => {
   if (!RESOURCES)
     throw new Error("설치된 Orca를 찾지 못했습니다");
@@ -1944,6 +1946,7 @@ var SHAPES = {
   jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
   asks: object({ items: list({
     uid: s,
+    number: n,
     title: text,
     status: s,
     snoozedUntil: n,
@@ -2132,8 +2135,24 @@ var withRoster = async (ids) => {
   return wanted.size ? (await once("bots", readRoster)).bots.filter((bot) => wanted.has(bot.id)) : [];
 };
 
+// src/bots/link.ts
+import { execFile as execFile2 } from "node:child_process";
+import { promisify as promisify2 } from "node:util";
+var exec2 = promisify2(execFile2);
+var ID = /^[\w-]{1,128}$/;
+var linkTo = (bot, item) => {
+  if (!ID.test(bot) || !Number.isSafeInteger(item) || item < 1)
+    throw new Error("링크로 열 수 없는 할 일입니다");
+  return `orca://bot/${bot}?botItem=${item}`;
+};
+var openerOf = (link, platform = process.platform, bundle = BUNDLE) => platform === "darwin" ? ["/usr/bin/open", [...bundle ? ["-a", bundle] : [], link]] : platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", link]] : ["xdg-open", [link]];
+var openLink = async (link) => {
+  const [command, args] = openerOf(link);
+  await exec2(command, [...args], { timeout: 9000, windowsHide: true });
+};
+
 // src/bots/open.ts
-var OPEN = object({ bot: string2(), chat: nullish2(string2()) });
+var OPEN = object({ bot: string2(), chat: nullish2(string2()), item: nullish2(number2()) });
 var openChat = async (host, { name, host: where }, chat) => {
   const { worktrees } = await ask(["worktree", "ps"], SHAPES.spaces, where);
   const home = worktrees.find((space) => space.botHome && space.bot === name);
@@ -2144,13 +2163,24 @@ var openChat = async (host, { name, host: where }, chat) => {
   await host.call("workspace.open", { workspaceId: home.worktreeId });
   return { opened: true };
 };
+var openAsk = async (host, bot, { item, chat }, open = openLink) => {
+  if (!item)
+    return openChat(host, bot, chat);
+  try {
+    await open(linkTo(bot.id, item));
+    return { opened: true };
+  } catch (error) {
+    console.error("답하는 화면을 열지 못해 대화를 엽니다:", messageOf(error));
+    return openChat(host, bot, chat);
+  }
+};
 
 // src/work/asks.ts
 var questionOf = (question) => {
   const each = (question?.decisions ?? []).map((item) => item.question).filter(Boolean);
   return spoken(each.length ? each.join(" ") : question?.gist || question?.text || "", 240);
 };
-var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" && !((item.snoozedUntil ?? 0) > now)).map((item) => ({ id: item.uid, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" && !((item.snoozedUntil ?? 0) > now)).map((item) => ({ id: item.uid, number: item.number ?? null, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 
 // src/work/lists.ts
 var ENDED = new Set(["completed", "done", "failed", "stopped", "canceled", "cancelled"]);
@@ -2290,7 +2320,7 @@ var watchAsks = (orca) => {
     const { bots } = await once("bots", readRoster).catch(failing("봇 목록 조회 실패"));
     for (const ask of waiting) {
       const bot = bots.find((item) => item.id === ask.bot);
-      if (bot && await openChat(orca.host, bot, ask.chat).then(({ opened }) => opened, (error) => {
+      if (bot && await openAsk(orca.host, bot, { item: ask.number, chat: ask.chat }).then(({ opened }) => opened, (error) => {
         console.error("대화를 열지 못해 다음 것을 엽니다:", messageOf(error));
         return false;
       }))
@@ -2313,7 +2343,7 @@ var watchAsks = (orca) => {
 
 // src/work/asked.ts
 var MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm;
-var BUNDLE = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/;
+var BUNDLE2 = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/;
 var AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/;
 var PICTURE2 = /\[image(?: #\d+)?\]/gi;
 var OUTSIDE = /^(\[Orca: [^\n]*)[\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/;
@@ -2337,7 +2367,7 @@ var sortOut = (text, { bot, chat, plans, runs }) => {
   const plan = plans.find((item) => item.bot === bot && flat(item.prompt).length > 0 && flat(text).startsWith(flat(item.prompt).slice(0, HEAD)));
   if (plan)
     return { kind: "schedule", title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null };
-  const letter = text.replace(BUNDLE, ""), mail = letter.startsWith("─") ? [...letter.matchAll(MAIL)].at(-1) : null;
+  const letter = text.replace(BUNDLE2, ""), mail = letter.startsWith("─") ? [...letter.matchAll(MAIL)].at(-1) : null;
   if (mail)
     return { kind: mail[1] === "worker_done" ? "report" : "message", title: subject(mail[2]), text: subject(mail[2]), at: null };
   const outside = text.match(OUTSIDE);
@@ -2898,8 +2928,8 @@ var src_default = (orca) => {
     return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing("봇 얼굴 조회 실패")) : { image: null, emoji: null };
   });
   orca.panels.handle("chat.open", async (input) => {
-    const { bot: id, chat } = OPEN.parse(input), bot = await botOf(id);
-    return bot ? once(`open ${id} ${chat ?? ""}`, () => openChat(orca.host, bot, chat)).catch(failing("봇 대화 열기 실패")) : { opened: false };
+    const { bot: id, chat, item } = OPEN.parse(input), bot = await botOf(id);
+    return bot ? once(`open ${id} ${item ?? chat ?? ""}`, () => openAsk(orca.host, bot, { item, chat })).catch(failing("봇 대화 열기 실패")) : { opened: false };
   });
   orca.panels.handle("flow.read", (input) => {
     const key = JSON.stringify(input);

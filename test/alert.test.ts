@@ -4,7 +4,7 @@ import { type BotAsk, fromFlow, itemOf, type Known, knownAfter, noticeOf } from 
 import { langOf } from '../src/alert/words.ts'
 import { mask } from '../src/util/text.ts'
 
-const ask = (id: string, bot: string, at: number, text = ''): BotAsk => ({ id, bot, name: `봇 ${bot}`, title: `일 ${id}`, text, at, chat: `c${id}` })
+const ask = (id: string, bot: string, at: number, text = ''): BotAsk => ({ id, bot, name: `봇 ${bot}`, title: `일 ${id}`, text, at, chat: `c${id}`, number: 1 })
 const two = [ask('1', 'a', 1), ask('2', 'b', 2)]
 
 test('기다리는 것이 있을 때만 아래쪽 막대에 건수와 제목이 나온다', () => {

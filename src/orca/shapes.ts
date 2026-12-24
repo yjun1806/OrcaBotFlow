@@ -17,7 +17,7 @@ export const SHAPES = {
   chats: z.object({ chats: list({ id: s, title: text, home: z.optional(z.boolean()), closed: z.optional(z.boolean()), lastActivityAt: z.nullish(z.union([s, z.number()])), lastAsked: text }) }),
   jobs: z.object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
   asks: z.object({ items: list({
-    uid: s, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
+    uid: s, number: n, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
     question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) })
   }) }),
   spaces: z.object({ worktrees: list({ worktreeId: s, bot: text, botHome: z.nullish(z.boolean()) }) }),

@@ -1,5 +1,5 @@
 import { savedGroups, withRoster } from '../bots/groups.ts'
-import { openChat } from '../bots/open.ts'
+import { openAsk } from '../bots/open.ts'
 import { readRoster } from '../bots/roster.ts'
 import { reach } from '../orca/reach.ts'
 import { get, isMissing, READS } from '../orca/reads.ts'
@@ -49,7 +49,7 @@ export const watchAsks = (orca: Orca): Watch => {
     const { bots } = await once('bots', readRoster).catch(failing('봇 목록 조회 실패'))
     for (const ask of waiting) {
       const bot = bots.find((item) => item.id === ask.bot)
-      if (bot && await openChat(orca.host, bot, ask.chat).then(({ opened }) => opened, (error: unknown) => { console.error('대화를 열지 못해 다음 것을 엽니다:', messageOf(error)); return false })) return
+      if (bot && await openAsk(orca.host, bot, { item: ask.number, chat: ask.chat }).then(({ opened }) => opened, (error: unknown) => { console.error('대화를 열지 못해 다음 것을 엽니다:', messageOf(error)); return false })) return
     }
   })
   orca.storage.onDidChange(({ key }) => { if (WATCHED.has(key)) plan(SOON_MS) })

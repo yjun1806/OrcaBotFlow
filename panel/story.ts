@@ -10,8 +10,10 @@ export const wordsOf = (doing: Doing | null) => (doing ? t.doing[doing.kind] : t
 export const titleOf = (work: Work): string => work.title || (work.home ? t.homeChat : t.untitled)
 export const kindOf = (item: { kind: LetterKind }): string => t.kinds[item.kind]
 export const who = (id: string): string => `<span class="who">${avatar(id, { size: 'tiny' })}<b>${esc(nameOf(id))}</b></span>`
+/** 여는 중인 자리의 이름. 같은 대화에서 나온 질문이 둘이어도 누른 것만 흐려진다. */
+export const openingOf = (bot: string, chat: string | null, item: number | null): string => `${bot} ${chat ?? ''} ${item ?? ''}`
 /** 누르면 그 봇의 대화가 열리는 자리. 여는 동안은 그 자리만 흐려진다. */
-export const talkTo = (state: State, bot: string, chat: string | null = null): string => `data-talk="${esc(bot)}"${chat ? ` data-chat="${esc(chat)}"` : ''} aria-busy="${state.opening === `${bot} ${chat ?? ''}`}"`
+export const talkTo = (state: State, bot: string, chat: string | null = null, item: number | null = null): string => `data-talk="${esc(bot)}"${chat ? ` data-chat="${esc(chat)}"` : ''}${item ? ` data-item="${item}"` : ''} aria-busy="${state.opening === openingOf(bot, chat, item)}"`
 
 /** 마지막 말 뒤에 새 맥락을 받았으면 그 말은 지금이 아니라 지나온 일이다. */
 export const saying = ({ now: said, note = null, got }: Work): Said | null => {

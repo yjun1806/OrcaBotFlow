@@ -9,4 +9,4 @@ const questionOf = (question: RawAsk['question']) => {
 }
 /** 사람의 답을 기다리는 일. 사람이 미뤄 둔 것은 뺀다. 오래 기다린 것이 앞이다. */
 export const asksOf = (items: readonly RawAsk[], now: number): Ask[] => items.filter((item) => item.status === 'needs_you' && !((item.snoozedUntil ?? 0) > now))
-  .map((item) => ({ id: item.uid, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+  .map((item) => ({ id: item.uid, number: item.number ?? null, title: mask(item.title), text: questionOf(item.question), at: item.updatedAt ?? null, chat: item.chat?.id ?? null })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0))

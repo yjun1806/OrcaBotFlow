@@ -9,6 +9,7 @@ import { headline, subline } from '../panel/head.ts'
 import { relatedTo } from '../panel/related.ts'
 import { START } from '../panel/state.ts'
 import { story } from '../panel/steps.ts'
+import { openingOf } from '../panel/story.ts'
 import { millis } from '../panel/text.ts'
 import { flowView } from '../panel/view.ts'
 import { unreadIn } from '../src/flow/unread.ts'
@@ -155,4 +156,10 @@ test('펼친 작업은 시작부터 지금까지 시간 순서로 나오고, 누
 test('말풍선을 누르면 첫 문단 대신 전문이 나온다', () => {
   const item = team([said('t1', '첫 문단', { body: '첫 문단\n\n둘째 문단' })]), shown = (open: string) => flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open }, AT).includes('둘째 문단')
   assert.deepEqual([shown(''), shown('t1')], [false, true])
+})
+test('답을 기다리는 일을 누르면 그 질문의 번호로 열고, 번호가 없으면 대화를 연다', () => {
+  const ask = (id: string, number: number | null) => ({ id, number, title: `일 ${id}`, text: '', at: 1, chat: 'c' }), home = { ...group([{ ...bot('a'), asks: [ask('1', 7), ask('2', 8), ask('3', null)] }]) }
+  const rows = (opening = '') => [...flowView([{ group: home, title: '', layout: layout(home) }], { ...START, opening }, 10).matchAll(/<button class="ask fade"[^>]*>/g)].map(([tag]) => [/data-item="(\d+)"/.exec(tag)?.[1], /aria-busy="(\w+)"/.exec(tag)?.[1]])
+  assert.deepEqual(rows(), [['7', 'false'], ['8', 'false'], [undefined, 'false']])
+  assert.deepEqual(rows(openingOf('a', 'c', 8)).map(([, busy]) => busy), ['false', 'true', 'false']) // 같은 대화의 질문이어도 누른 것만 흐려진다
 })

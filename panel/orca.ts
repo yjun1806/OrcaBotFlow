@@ -7,7 +7,7 @@ type Requests = {
   'bots.face': [{ id: string }, Face]
   'flow.read': [Wanted, Flow]
   'flow.last': [Wanted, Flow | null]
-  'chat.open': [{ bot: string; chat: string | null }, Opened]
+  'chat.open': [{ bot: string; chat: string | null; item: number | null }, Opened]
 }
 declare global {
   var orca: {

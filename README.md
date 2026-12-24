@@ -20,7 +20,7 @@ Names and faces are the ones you set in Orca. The panel is in Korean when Orca i
 
 ## Reading the panel
 
-**Waiting for your answer.** At the top of each group, longest wait first. Click one to open the chat it was asked in. Items you snoozed in Orca are left out.
+**Waiting for your answer.** At the top of each group, longest wait first. Click one to open the question in Orca, where you can answer it. Items you snoozed in Orca are left out.
 
 **Above "Now".** A graph of where each running job came from. Every bot has a vertical lane, and time runs from top to bottom. A black bubble is something you said, and its tail points to the lane of the bot you said it to. Up to five are shown: what led to the jobs running now, and anything you said in the last 30 minutes. Click one for the full text. The bots and jobs it led to stay lit and the rest fades. A ring marks when a job started, and the arrow into it comes from the bot that asked for it. Faded arrows are context passed along later. What one bot sends within the same minute shares a row. Work asked for by a bot outside the group has a ring but no arrow. Bots that work alone are not in the graph. If you asked for their work, the card says "Asked by you".
 
@@ -32,14 +32,14 @@ To close what you opened, click "Show less", press Esc or click an empty spot.
 
 ## With the panel closed
 
-When a bot you chose is waiting for your answer, the count appears in Orca's status bar. Click it to open the chat that has waited longest. When nothing is waiting, nothing is shown. Desktop notifications are off until you turn them on, at the bottom of the screen where you choose bots.
+When a bot you chose is waiting for your answer, the count appears in Orca's status bar. Click it to open the question that has waited longest. When nothing is waiting, nothing is shown. Desktop notifications are off until you turn them on, at the bottom of the screen where you choose bots.
 
 ## Permissions
 
 | Permission | Used for |
 | --- | --- |
 | Plugin storage | Your groups, what you folded, lane colors and the notification setting |
-| Open workspaces | Opening the chat of the bot you click |
+| Open workspaces | Opening the chat or question you click |
 | Notifications | Only if you turn them on: a bot has started waiting for your answer |
 
 Bot Flow never messages your bots or changes their work. It reads only from your own computers and sends nothing anywhere else. Links, email addresses, phone numbers and anything that looks like a secret are removed before they reach the screen.
