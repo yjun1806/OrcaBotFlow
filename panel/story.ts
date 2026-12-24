@@ -3,10 +3,11 @@ import { agentIcon } from './agents.ts'
 import { avatar, nameOf } from './bots.ts'
 import type { State } from './state.ts'
 import { DOING, icon } from './icons.ts'
+import { limitText } from './limits.ts'
 import { clock, elapsed, esc, measured } from './text.ts'
 import { t } from './words.ts'
 
-export const wordsOf = (doing: Doing | null) => (doing ? t.doing[doing.kind] : t.doing.unknown)
+export const wordsOf = (doing: Doing | null, now = Date.now()): readonly [short: string, long: string] => { const words = t.doing[doing?.kind ?? 'unknown']; return doing?.kind === 'limit' ? [limitText(doing.limit, now), limitText(doing.limit, now, words[1])] : words }
 export const titleOf = (work: Work): string => work.title || (work.home ? t.homeChat : t.untitled)
 export const kindOf = (item: { kind: LetterKind }): string => t.kinds[item.kind]
 export const who = (id: string): string => `<span class="who">${avatar(id, { size: 'tiny' })}<b>${esc(nameOf(id))}</b></span>`
@@ -25,8 +26,9 @@ export const saying = ({ now: said, note = null, got }: Work): Said | null => {
 /** 언제 무엇 때문에 시작했는지. 작업은 시작한 때만, 대화는 예약인지 내가 시킨 일인지도 적는다. */
 export const origin = ({ at, asked }: Work): string => (asked ? [at ? clock(at) : '', asked.kind === 'report' ? t.reported : t.asked[asked.kind]].filter(Boolean).join(' ') : at ? t.since(clock(at)) : '')
 
-const timer = (doing: Doing | null, now: number) => (doing?.since ? `<span data-since="${doing.since}">${measured(elapsed(now - doing.since))}</span>` : '')
-const status = (work: Work, now: number, bare: boolean) => `<b class="state ${work.doing?.since ? 'timed' : ''}" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing)[1]}">${bare ? agentIcon(work.agent) : icon(DOING[work.doing?.kind ?? 'unknown'])}<span class="do">${wordsOf(work.doing)[0]}</span>${timer(work.doing, now)}</b>`
+/** 한도에 걸린 일은 얼마나 됐는지보다 언제 풀리는지가 궁금하므로, 흐른 시간을 적지 않는다. */
+const timer = (doing: Doing | null, now: number) => (doing?.since && doing.kind !== 'limit' ? `<span data-since="${doing.since}">${measured(elapsed(now - doing.since))}</span>` : '')
+const status = (work: Work, now: number, bare: boolean) => `<b class="state ${work.doing?.since ? 'timed' : ''}" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing, now)[1]}">${bare ? agentIcon(work.agent) : icon(DOING[work.doing?.kind ?? 'unknown'])}<span class="do">${wordsOf(work.doing, now)[0]}</span>${timer(work.doing, now)}</b>`
 /** 방금 시작한 일의 표시. */
 export const newMark = (): string => `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>`
 /** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. 왼쪽 줄에 상태의 아이콘이 이미 있으면(marked) 되풀이하지 않고, 그 자리에 에이전트를 둔다. from은 누가 시킨 일인지다. 「시킨 봇 → 제목」으로 읽히게 둘 사이에는 아무것도 두지 않는다. */

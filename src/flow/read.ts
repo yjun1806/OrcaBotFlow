@@ -32,7 +32,7 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const found = await Promise.all(hosts.map(readOne)), ready = found.filter((item) => typeof item !== 'string'), away = found.filter((item) => typeof item === 'string')
   if (hosts.length && !ready.length) throw new Error('읽은 컴퓨터가 없습니다')
 
-  const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next]))
+  const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next])), limits = new Map(ready.flatMap((item) => [...item.limits]))
   const { between, byJob, toJob } = trace({ letters: ready.map((item) => item.letters), jobs: [...work.filter((item) => item.kind === 'job'), ...ready.flatMap((item) => item.past)], sessionBot: ready.flatMap((item) => item.sessionBot), all })
   const show = ({ run: _run, dispatch: _dispatch, bot: _bot, host: _host, ...item }: LiveJob | LiveTalk): Work => ({ ...item, by: byJob(item.id), got: toJob(item.id) })
   const seen = { read: new Set(bots.keys()), known: new Set(all.map((bot) => bot.id)), away: offline.length > 0 || away.length > 0 }
@@ -46,7 +46,7 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
     offline: [...new Set([...offline, ...away])], people: all.map(({ id, name, look, host }) => ({ id, name, look, host })), hosts: machines,
     groups: own.map((group) => ({
       id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread,
-      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
+      bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   }
 }

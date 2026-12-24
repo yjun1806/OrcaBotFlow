@@ -47,6 +47,8 @@ const ICONS = {
   off: '<g transform="scale(.6667)" stroke-width="2"><path d="M18.36 6.64A9 9 0 0 1 20.77 15M6.16 6.16a9 9 0 1 0 12.68 12.68M12 2v4M2 2l20 20"/></g>',
   // 멈춘 봇: Lucide의 circle-pause
   halt: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></g>',
+  // 사용 한도: Orca의 앱이 한도에 걸린 대화에 붙이는 것과 같은 모양이다
+  gauge: '<g transform="scale(.6667)" stroke-width="2"><path d="M3.34 19a10 10 0 1 1 17.32 0M12 14l5-5M19 6l1.5-1.5"/></g>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>'
 }
 export type Icon = keyof typeof ICONS
@@ -54,6 +56,6 @@ export const icon = (name: Icon, more = ''): string => `<svg class="icon${more &
 /** 옆에 말이 없어, 손을 대거나 화면 낭독기로 읽을 때 이름이 나와야 하는 아이콘. */
 export const sign = (name: Icon, label: string): string => `<span class="sign" role="img" aria-label="${esc(label)}" title="${esc(label)}">${icon(name)}</span>`
 
-export const DOING: Readonly<Record<DoingKind | 'unknown', Icon>> = { command: 'terminal', edit: 'pencil', read: 'book', delegate: 'fork', web: 'globe', tool: 'wrench', think: 'brain', background: 'hourglass', wait: 'clock', gone: 'off', blocked: 'stop', unknown: 'unknown' }
+export const DOING: Readonly<Record<DoingKind | 'unknown', Icon>> = { command: 'terminal', edit: 'pencil', read: 'book', delegate: 'fork', web: 'globe', tool: 'wrench', think: 'brain', background: 'hourglass', wait: 'clock', gone: 'off', blocked: 'stop', limit: 'gauge', unknown: 'unknown' }
 export const LETTER: Readonly<Record<LetterKind, Icon>> = { question: 'question', handoff: 'swap', trouble: 'warn', done: 'done', answer: 'reply', news: 'news' }
 export const ASKED: Readonly<Record<AskedKind, Icon>> = { schedule: 'plan', direct: 'person', report: 'inbox', message: 'mail' }

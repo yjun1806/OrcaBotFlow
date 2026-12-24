@@ -1,5 +1,5 @@
 import type { RawOutput, RawTalk } from '../orca/shapes.ts'
-import type { Doing, DoingKind, Lang, Live, Said } from '../types.ts'
+import type { Doing, DoingKind, Lang, Limit, Live, Said } from '../types.ts'
 import { korean, mask, spoken } from '../util/text.ts'
 
 type Message = NonNullable<RawOutput['transcript']>['messages'][number]
@@ -22,11 +22,21 @@ const doingOf = ({ stage, liveness }: RawOutput['projection'], messages: readonl
   const last = messages.at(-1), { activity, backgroundWait: held } = stage, since = last?.completedAt ?? last?.timestamp ?? null
   if (liveness?.verdict === 'exited') return { kind: 'gone', since } // Orca의 목록에는 아직 실행 중으로 남아 있다
   if (!last) return null
+  const stop = last.blocks.find(({ failure }) => failure?.kind === 'usageLimitReached')?.failure, resets = stop?.usageLimit?.resetsAt
+  if (stop) return { kind: 'limit', since, ...(resets ? { limit: { at: resets, auto: false } } : {}) } // Orca는 한도에 걸린 작업도 일하는 중으로 적는다
   if (activity && activity !== 'working') return { kind: 'wait', since }
   const tool = last.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
   if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input?.description, 60) : '' }
   if (held) return { kind: 'background', since: held.since ?? since, note: waitedFor(held, lang) }
   return { kind: talks(last) && behind(messages) ? 'background' : 'think', since }
+}
+
+/** 앞서 읽은 상태를 지금에 맞춘다. 한도에 걸린 것은 출력이 그대로여도 시간이 지나면 풀리고, 이어서 일하기 시작하면 곧바로 사라져야 한다. */
+export const settled = (doing: Doing | null, { limit, busy, at }: { limit: Limit | null; busy: boolean; at: number | null }, now: number): Doing | null => {
+  if (limit && doing?.kind !== 'gone') return { kind: 'limit', since: doing?.since ?? at, limit }
+  if (doing?.kind !== 'limit') return doing
+  if (busy) return { kind: 'think', since: at }
+  return doing.limit && doing.limit.at <= now ? { kind: 'wait', since: doing.since } : doing
 }
 
 /** 작업의 최근 출력에서 지금 하는 일과 바로 앞의 말을 고른다. 명령과 그 결과는 내보내지 않는다. earlier는 앞서 읽은 말이라, 출력을 조금만 받아도 이어진다. */

@@ -4,7 +4,7 @@ import { WINDOW } from '../mail/origin.ts'
 import { isAway } from '../orca/reach.ts'
 import { type Kept, readSignal, type Signal, still } from '../orca/signal.ts'
 import { get } from '../orca/reads.ts'
-import type { Bot, Lang, Letter, Next } from '../types.ts'
+import type { Bot, BotFlow, Lang, Letter, Next } from '../types.ts'
 import { drop, put } from '../util/maps.ts'
 import { messageOf, pool } from '../util/run.ts'
 import { nextOf } from '../work/asked.ts'
@@ -15,7 +15,7 @@ import { type Plans, readPlans } from '../work/plans.ts'
 import { readSessions } from '../work/sessions.ts'
 import { noteTail } from './told.ts'
 
-export type HostFlow = { host: string; planned: Plans; bots: BotLists[]; next: ReadonlyMap<string, Next | null>; letters: Letter[]; sessionBot: (readonly [string, string])[]; truncated: boolean; work: (LiveJob | LiveTalk)[]; past: Traced[] }
+export type HostFlow = { host: string; planned: Plans; bots: BotLists[]; next: ReadonlyMap<string, Next | null>; limits: ReadonlyMap<string, NonNullable<BotFlow['limit']> | null>; letters: Letter[]; sessionBot: (readonly [string, string])[]; truncated: boolean; work: (LiveJob | LiveTalk)[]; past: Traced[] }
 
 const activeOf = (bots: readonly BotLists[]) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)))
 /** 지금 하는 작업을 누가 시켰는지 찾을 수 있는 데까지 메시지를 읽는다. 처음에만 기다리고, 그 뒤로는 뒤에서 채운다. */
@@ -27,6 +27,12 @@ const readLetters = async (host: string, lists: Promise<BotLists[]>, signal: Sig
   if (first) await back
   return mailOf(host)
 }
+
+/** 자기 대화가 사용 한도에 걸려 멈춘 봇. 대화 여럿이 걸렸으면 Orca의 앱처럼 가장 먼저 풀리는 것을 고른다. */
+export const limitsOf = (bots: readonly Pick<BotLists, 'id' | 'chats'>[], signal: Signal | null, now: number) => new Map(bots.map(({ id, chats }) => {
+  const found = chats.flatMap((chat) => { const limit = signal?.limit(chat.id, now); return limit ? [{ ...limit, since: signal?.at(chat.id) ?? null }] : [] })
+  return [id, found.sort((a, b) => a.at - b.at)[0] ?? null] as const
+}))
 
 const REST_MS = 12_000 // 달라진 것이 없어도 이만큼마다 한 번은 모두 살펴본다
 let latest: ReadonlyMap<string, Kept & { asked: string; found: HostFlow }> = new Map()
@@ -54,7 +60,7 @@ const readAll = async (host: string, picked: readonly Bot[], all: readonly Bot[]
   const now = Date.now(), byName = new Map(all.filter((bot) => bot.host === host).map((bot) => [bot.name, bot.id]))
   watchOf(host).done(bots.map((bot) => bot.id), new Set(chats.map((chat) => chat.id)), now)
   return {
-    host, planned, bots, letters, truncated, work: [...jobs, ...chats], next: new Map(bots.map((bot) => [bot.id, nextOf(planned.plans, bot.id, now)])),
+    host, planned, bots, letters, truncated, work: [...jobs, ...chats], next: new Map(bots.map((bot) => [bot.id, nextOf(planned.plans, bot.id, now)])), limits: limitsOf(bots, signal, now),
     sessionBot: [...names.flatMap(({ id, title }) => { const bot = byName.get(title ?? ''); return id && bot ? [[id, bot] as const] : [] }), ...bots.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id] as const))],
     past: bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null }))
   }

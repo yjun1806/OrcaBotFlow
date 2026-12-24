@@ -26,21 +26,22 @@ const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) =
   const inBubble = ({ id, asked }: Work) => asked?.kind === 'direct' && rows.some(({ events }) => events.some((event) => event.type === 'told' && event.chat === id && event.text === asked.text))
   // 줄이 없는 봇은 나머지 줄 아래에 놓인다. 접혀 있어도 그 봇의 일을 누른 동안에는 그 카드만 나온다.
   const all = state.more.includes(group.id), others = all ? folded : folded.filter((item) => isOpen(item, state)), card = (item: Solo, order: number, linked: boolean) => botCard(item, tone(item.id), compact, state, now, linked ? (work) => inBubble(work) || (!work.asked && rowOf.has(work.id)) : () => false, picked, order)
-  return `${heads(group.id, layout, state, now)}
+  const stops = stopsIn(group, now), limits = new Map(stops.flatMap(({ bot, limit }) => (limit ? [[bot.id, limit] as const] : [])))
+  return `${heads(group.id, layout, limits, state, now)}
     <svg class="under" aria-hidden="true" data-key="under" data-keep></svg><div class="flows" aria-hidden="true" data-key="flows" data-keep></div><svg class="wires" aria-hidden="true" data-key="wires" data-keep></svg>
     ${pastRows(layout, group, state, !!picked)}
     ${lanes.length ? `<p class="now-line" data-key="now-line"><b>${t.now}</b></p>` : ''}
     ${busy.map((lane, i) => card(lane, i, true)).join('')}
     ${alone.map((lane, i) => card(lane, busy.length + i, false)).join('')}
     ${folded.length ? restRow(group.id, layout, all, busy.length + alone.length) : ''}${others.map((item) => card(item, 0, item.joined)).join('')}${all && folded.length ? `<button class="more end" data-key="more-end" data-more="${esc(group.id)}" aria-expanded="true">${t.less}${icon('chevron', 'chev')}</button>` : ''}
-    ${stillPart(group, state, now)}`
+    ${stillPart(group, stops, state, now)}`
 }
-const headingOf = (group: GroupFlow, title: string, folded: boolean) => {
-  const { bots, run, needs, unread } = summary([group]), stops = stopsIn(group).length, quiet = !unread ? (stops ? t.stopped(stops) : t.allIdle) : group.bots.length ? t.someUnread(unread) : t.allUnread
+const headingOf = (group: GroupFlow, title: string, folded: boolean, now: number) => {
+  const { bots, run, needs, unread } = summary([group]), stops = stopsIn(group, now).length, quiet = !unread ? (stops ? t.stopped(stops) : t.allIdle) : group.bots.length ? t.someUnread(unread) : t.allUnread
   return `<h2 data-key="title"${folded && needs ? ` data-asking="${esc(group.id)}"` : ''}><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : quiet}${folded && needs ? `<b>${t.needs(needs)}</b>` : ''}</span>${icon('chevron', 'chev')}</button></h2>`
 }
 /** 그룹마다 타임라인 하나씩 위아래로 놓는다. 그룹이 하나뿐이면 제목이 없다. */
 export const flowView = (groups: readonly Shown[], state: State, now: number): string => groups.map(({ group, title, layout }) => {
   const several = groups.length > 1, folded = several && state.folded.includes(group.id)
-  return `<section class="group" data-key="group-${esc(group.id)}">${several ? headingOf(group, title, folded) : ''}${folded ? '' : `<div class="inside fade" data-key="inside">${askBox(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div></div>`}</section>`
+  return `<section class="group" data-key="group-${esc(group.id)}">${several ? headingOf(group, title, folded, now) : ''}${folded ? '' : `<div class="inside fade" data-key="inside">${askBox(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div></div>`}</section>`
 }).join('')

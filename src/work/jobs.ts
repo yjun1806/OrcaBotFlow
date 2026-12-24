@@ -3,7 +3,7 @@ import { quiet, type Signal } from '../orca/signal.ts'
 import type { Lang, Live } from '../types.ts'
 import { drop, tail } from '../util/maps.ts'
 import type { Job } from './lists.ts'
-import { liveOf, unsure } from './live.ts'
+import { liveOf, settled, unsure } from './live.ts'
 import { workerOf } from './workers.ts'
 
 const LONG = 24, SHORT = 8, RECENT_MS = 10_000, KEPT = 200 // 작업의 출력을 받는 길이
@@ -34,6 +34,7 @@ export type LiveJob = Job & Live & { kind: 'job' }
 export const readJob = async (job: Job, lang: Lang, signal: Signal | null = null): Promise<LiveJob> => {
   if (job.state === 'blocked') return { ...job, ...STILL, kind: 'job', doing: { kind: 'blocked', since: null } }
   if (job.state === 'unverifiable') return { ...job, ...STILL, kind: 'job' } // Orca도 살아 있는지 모르는 작업
-  const live = job.dispatch && job.state !== 'waiting' ? await readOutput(job.id, job.dispatch, job, lang, signal).catch(() => null) : null
-  return { ...job, ...(live ?? STILL), kind: 'job' }
+  const { dispatch, host } = job, live = (dispatch && job.state !== 'waiting' ? await readOutput(job.id, dispatch, job, lang, signal).catch(() => null) : null) ?? STILL
+  const key = signal && dispatch ? await workerOf(dispatch, host) : null, now = Date.now()
+  return { ...job, ...live, doing: settled(live.doing, { limit: signal?.limit(key, now) ?? null, busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), kind: 'job' }
 }

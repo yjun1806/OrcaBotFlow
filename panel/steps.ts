@@ -34,10 +34,10 @@ const lineOf = ({ key, at, mark, label, text, id, body, pictures = 0 }: Step, wo
 }
 
 /** 짧은 상태만으로 무엇을 기다리는지 알 수 없는 것. 다른 상태는 제목 줄에 이미 적혀 있다. */
-const TELLING = new Set(['delegate', 'background', 'wait', 'gone', 'blocked', 'unknown'])
+const TELLING = new Set(['delegate', 'background', 'wait', 'gone', 'blocked', 'limit', 'unknown'])
 /** 마지막 걸음은 언제나 지금이다. 마지막에 한 말과, 무엇을 돌리거나 기다리는지를 적는다. */
-const present = (work: Work): string => {
-  const said = saying(work), kind = work.doing?.kind ?? 'unknown', hint = work.doing?.note ?? '', long = wordsOf(work.doing)[1]
+const present = (work: Work, now: number): string => {
+  const said = saying(work), kind = work.doing?.kind ?? 'unknown', hint = work.doing?.note ?? '', long = wordsOf(work.doing, now)[1]
   const doing = hint || !said || TELLING.has(kind) ? `<p class="doing" data-key="doing">${long}${hint ? `: ${esc(hint)}` : ''}</p>` : ''
   return `<li class="now" data-key="now"><i class="mark">${icon(DOING[kind])}</i><div class="row"><b>${t.now}</b><div>${said ? `<p class="saying" data-key="saying">${esc(said.text)}</p>` : ''}${doing}</div></div></li>`
 }
@@ -45,5 +45,5 @@ const present = (work: Work): string => {
 /** 펼친 작업. 누가 시켜 시작했고 그 뒤 무엇을 받았는지가 위에서 아래로 이어져 지금으로 끝난다. 그래프와 시간의 방향이 같다. */
 export const story = (work: Work, bot: string, state: State, now: number): string => {
   const chat = work.kind === 'chat' && !work.home ? `<button class="chip" data-key="talk" ${talkTo(state, bot, work.id)} title="${esc(t.openChat(nameOf(bot)))}">${icon('chat')}${t.openThis}</button>` : ''
-  return `<div class="story fade" data-key="story"><ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state)).join('')}${present(work)}</ol><p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
+  return `<div class="story fade" data-key="story"><ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state)).join('')}${present(work, now)}</ol><p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
 }

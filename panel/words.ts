@@ -9,13 +9,13 @@ const KO = {
   // 짧은 이름은 접힌 줄에, 긴 이름은 펼친 줄과 도움말에 쓴다.
   doing: {
     command: ['실행', '명령 실행 중'], edit: ['수정', '파일 고치는 중'], read: ['읽기', '파일 읽는 중'], delegate: ['하위 작업', '맡긴 하위 작업을 기다리는 중'], web: ['검색', '웹에서 찾는 중'], tool: ['도구', '도구 쓰는 중'],
-    think: ['생각', '생각하는 중'], background: ['결과 대기', '뒤에서 돌린 명령을 기다리는 중'], wait: ['대기', '다음 지시를 기다리는 중'], gone: ['꺼짐', '세션이 꺼져 있음'], blocked: ['막힘', '막혀 있음'], unknown: ['상태 모름', '상태를 읽지 못함']
+    think: ['생각', '생각하는 중'], background: ['결과 대기', '뒤에서 돌린 명령을 기다리는 중'], wait: ['대기', '다음 지시를 기다리는 중'], gone: ['꺼짐', '세션이 꺼져 있음'], blocked: ['막힘', '막혀 있음'], limit: ['사용 한도', '사용 한도에 걸려 멈춤'], unknown: ['상태 모름', '상태를 읽지 못함']
   } satisfies Record<DoingKind | 'unknown', Pair>,
   kinds: { question: '질문', handoff: '맥락', trouble: '문제 알림', done: '완료 보고', answer: '답', news: '소식' } satisfies Record<LetterKind, string>,
   asked: { schedule: '예약', direct: '내가 시킴', report: '맡긴 작업의 보고', message: '메시지' } satisfies Record<AskedKind, string>, reported: '보고 받음',
   from: (who: string, what: string) => (who ? `${who}에게 받은 ${what}` : `받은 ${what}`), given: '일', begun: '시작', noBody: '본문이 없습니다.', note: '진행 메모', since: (time: string) => `${time}부터`,
   started: (bot: string) => `${bot} 작업 시작`, startedBy: (from: string, bot: string) => `${from} → ${bot}, 작업 시작`,
-  now: '지금', waiting: (n: number) => `멈춘 작업 ${n}건`, stopped: (n: number) => `멈춘 봇 ${n}개`, held: (time: string) => `${time}째`, justNow: '방금', wakes: (time: string) => `${time}에 다시 확인`, idleJobs: (n: number) => `작업 ${n}건이 다음 지시를 기다림`, goneJobs: (n: number) => `작업 ${n}건의 세션이 꺼져 있음`, moreBots: (n: number) => `${n}개 더 보기`, moreHeld: (n: number) => `기다리는 일 ${n}건 더 있음`, fresh: '방금 시작', only: (bot: string) => `${bot}의 일만 보기`, gave: (n: number) => `맡긴 일 ${n}건`, idle: '쉬는 봇', unread: '읽지 못한 봇', bots: (n: number) => `${n}개`,
+  now: '지금', waiting: (n: number) => `멈춘 작업 ${n}건`, stopped: (n: number) => `멈춘 봇 ${n}개`, held: (time: string) => `${time}째`, justNow: '방금', wakes: (time: string) => `${time}에 다시 확인`, resumes: (time: string) => `${time}에 이어서 함`, resets: (time: string) => `${time}에 초기화`, limited: (n: number) => `사용 한도 ${n}건`, jobs: (n: number) => `작업 ${n}건`, onDay: (month: number, day: number, time: string) => `${month + 1}월 ${day}일 ${time}`, idleJobs: (n: number) => `작업 ${n}건이 다음 지시를 기다림`, goneJobs: (n: number) => `작업 ${n}건의 세션이 꺼져 있음`, moreBots: (n: number) => `${n}개 더 보기`, moreHeld: (n: number) => `기다리는 일 ${n}건 더 있음`, fresh: '방금 시작', only: (bot: string) => `${bot}의 일만 보기`, gave: (n: number) => `맡긴 일 ${n}건`, idle: '쉬는 봇', unread: '읽지 못한 봇', bots: (n: number) => `${n}개`,
   lastSeen: (time: string) => `마지막 활동 ${time} 전`, nextPlan: (title: string) => `다음 예약: ${title}`, planAt: (time: string) => `${time} 예약`,
   asks: (n: number) => `내 답을 기다리는 일 ${n}건`, more: (n: number) => `${n}건 더 보기`, less: '접기', ago: (time: string) => `${time} 전`, openChat: (bot: string) => `${bot}의 대화 열기`, openThis: '이 대화 열기', answer: '이 질문에 답하기', pictures: (n: number) => `그림 ${n}장`,
   notOpened: (bot: string) => `${bot}의 대화를 열지 못했습니다.`,
@@ -27,6 +27,7 @@ const KO = {
   resume: '다시 시작', pause: '일시정지', done: '완료', retry: '다시 읽기',
   group: (n: number) => `그룹 ${n}`, groupName: '그룹 이름', addGroup: '그룹 추가', removeGroup: '그룹 지우기', removeNamed: (name: string) => `${name} 지우기`, all: '모두 고르기', none: '모두 빼기', noneLeft: '모든 봇이 다른 그룹에 있습니다.', notify: '내 답이 필요하면 알림 받기', notifyHint: '이 화면을 닫아 두어도 알려 줍니다.', noBots: '아직 봇이 없습니다. Orca에서 봇을 만들면 여기에 나옵니다.'
 }
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 export type Words = typeof KO
 const EN: Words = {
@@ -35,13 +36,13 @@ const EN: Words = {
   underMinute: 'under 1m', minutes: (m: number) => `${m}m`, hours: (h: number, m: number) => (m ? `${h}h ${m}m` : `${h}h`), days: (d: number, h: number) => (h ? `${d}d ${h}h` : `${d}d`), seconds: (s: number) => `${s}s`, minSec: (m: number, s: number) => `${m}m ${s}s`,
   doing: {
     command: ['Running', 'Running a command'], edit: ['Editing', 'Editing files'], read: ['Reading', 'Reading files'], delegate: ['Subtask', 'Waiting on a delegated subtask'], web: ['Searching', 'Searching the web'], tool: ['Tool', 'Using a tool'],
-    think: ['Thinking', 'Thinking'], background: ['Awaiting result', 'Waiting on a background command'], wait: ['Waiting', 'Waiting for the next instruction'], gone: ['Exited', 'Its session has exited'], blocked: ['Blocked', 'Blocked'], unknown: ['Unknown', 'Could not read its state']
+    think: ['Thinking', 'Thinking'], background: ['Awaiting result', 'Waiting on a background command'], wait: ['Waiting', 'Waiting for the next instruction'], gone: ['Exited', 'Its session has exited'], blocked: ['Blocked', 'Blocked'], limit: ['Usage limit', 'Stopped by a usage limit'], unknown: ['Unknown', 'Could not read its state']
   } satisfies Record<DoingKind | 'unknown', Pair>,
   kinds: { question: 'Question', handoff: 'Handoff', trouble: 'Problem', done: 'Done', answer: 'Answer', news: 'Update' } satisfies Record<LetterKind, string>,
   asked: { schedule: 'Scheduled', direct: 'Asked by you', report: 'Report on delegated work', message: 'Message' } satisfies Record<AskedKind, string>, reported: 'Report received',
   from: (who: string, what: string) => (who ? `${what} from ${who}` : what), given: 'Job', begun: 'Started', noBody: 'No message text.', note: 'Progress note', since: (time: string) => `since ${time}`,
   started: (bot: string) => `${bot} started`, startedBy: (from: string, bot: string) => `${from} → ${bot}, started`,
-  now: 'Now', waiting: (n: number) => count(n, 'stopped job'), stopped: (n: number) => count(n, 'stopped bot'), held: (time: string) => `for ${time}`, justNow: 'just now', wakes: (time: string) => `checks again at ${time}`, idleJobs: (n: number) => `${count(n, 'job')} waiting for the next instruction`, goneJobs: (n: number) => (n === 1 ? 'The session of 1 job has exited' : `The sessions of ${n} jobs have exited`), moreBots: (n: number) => `Show ${n} more`, moreHeld: (n: number) => `${n} more waiting`, fresh: 'Just started', only: (bot: string) => `Show only ${bot}’s work`, gave: (n: number) => `${n} delegated`, idle: 'Idle', unread: 'Not read', bots: (n: number) => count(n, 'bot'),
+  now: 'Now', waiting: (n: number) => count(n, 'stopped job'), stopped: (n: number) => count(n, 'stopped bot'), held: (time: string) => `for ${time}`, justNow: 'just now', wakes: (time: string) => `checks again at ${time}`, resumes: (time: string) => `continues at ${time}`, resets: (time: string) => `resets at ${time}`, limited: (n: number) => `${n} at usage limit`, jobs: (n: number) => count(n, 'job'), onDay: (month: number, day: number, time: string) => `${time} on ${MONTHS[month] ?? ''} ${day}`, idleJobs: (n: number) => `${count(n, 'job')} waiting for the next instruction`, goneJobs: (n: number) => (n === 1 ? 'The session of 1 job has exited' : `The sessions of ${n} jobs have exited`), moreBots: (n: number) => `Show ${n} more`, moreHeld: (n: number) => `${n} more waiting`, fresh: 'Just started', only: (bot: string) => `Show only ${bot}’s work`, gave: (n: number) => `${n} delegated`, idle: 'Idle', unread: 'Not read', bots: (n: number) => count(n, 'bot'),
   lastSeen: (time: string) => `last active ${time} ago`, nextPlan: (title: string) => `next: ${title}`, planAt: (time: string) => `scheduled ${time}`,
   asks: (n: number) => `${n} waiting for your answer`, more: (n: number) => `Show ${n} more`, less: 'Show less', ago: (time: string) => `${time} ago`, openChat: (bot: string) => `Open ${bot}’s chat`, openThis: 'Open this chat', answer: 'Answer this question', pictures: (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`,
   notOpened: (bot: string) => `Could not open ${bot}’s chat.`,

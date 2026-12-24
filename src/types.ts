@@ -2,13 +2,16 @@
 export type Lang = 'ko' | 'en'
 
 export type Said = { text: string; at: number | null }
-export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'background' | 'think'
-export type Doing = { kind: DoingKind; since: number | null; note?: string }
+export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'background' | 'think' | 'limit'
+/** 사용 한도에 걸려 멈춘 것. at은 한도가 풀리거나 이어서 할 때, auto는 Orca가 알아서 이어서 하는지다. */
+export type Limit = { at: number; auto: boolean }
+/** limit은 한도에 걸린 일에만 있고, 언제 풀리는지 모르면 없다. */
+export type Doing = { kind: DoingKind; since: number | null; note?: string; limit?: Limit }
 export type Live = { run: string | null; doing: Doing | null; now: Said | null; before: Said | null }
 
 export type LetterKind = 'question' | 'handoff' | 'trouble' | 'done' | 'answer' | 'news'
-/** 메시지 하나. from과 to는 Orca의 주소다. */
-export type Letter = { id: string; from: string; to: string; run: string | null; kind: LetterKind; title: string; body: string | null; at: number }
+/** 메시지 하나. from과 to는 Orca의 주소다. limited는 작업이 사용 한도에 걸렸다고 Orca가 보낸 안내다. */
+export type Letter = { id: string; from: string; to: string; run: string | null; kind: LetterKind; title: string; body: string | null; at: number; limited?: boolean }
 /** 봇끼리 넘긴 메시지. from과 to는 봇이고, job은 그것을 받은 작업이다. */
 export type Pass = Letter & { job: string | null }
 
@@ -47,7 +50,8 @@ export type Face = { image: string | null; emoji: string | null }
 /** 사람이 봇에게 직접 한 말. Orca에는 말한 때가 남지 않아, 지켜보던 중에 들은 것만 exact다. 나머지의 at은 앞뒤로 받은 메시지에서 짐작한 자리다. */
 export type Told = { id: string; bot: string; chat: string; text: string; body?: string | null; pictures?: number; at: number; exact: boolean }
 
-export type BotFlow = { id: string; seen: number | null; asks: Ask[]; waits: Wait[]; held: number; next: Next | null; work: Work[] }
+/** limit은 봇 자신의 대화가 사용 한도에 걸려 멈춘 것이다. since는 멈춘 때다. */
+export type BotFlow = { id: string; seen: number | null; asks: Ask[]; waits: Wait[]; held: number; next: Next | null; limit?: (Limit & { since: number | null }) | null; work: Work[] }
 /** waits는 기다리는 일 가운데 새것 몇 건이고, held는 전체 수다.
  * unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. */
 export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[] }
