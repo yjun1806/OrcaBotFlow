@@ -1,5 +1,5 @@
 /* 바탕과 글자색은 Orca 테마를 쓴다. 색의 뜻은 하나씩이다. 검정은 나, 주황은 내 차례(내 답 필요, 막힘), 봇 색은 지금 이어지는 일, 회색은 봇끼리 넘긴 것.
-   봇 색은 색각 이상과 두 테마에서 모든 쌍이 구분되는지 계산해 골랐다. */
+   봇 색은 눈에 부담스럽지 않게 옅게 쓴다. 옅은 만큼 색각 이상에서는 가까운 쌍도 있어, 색만으로 알리지 않고 늘 얼굴과 함께 놓는다. */
 :root {
   color-scheme: light;
   --bg: var(--orca-background, #fff); --ink: var(--orca-foreground, #0a0a0a); --muted: var(--orca-muted-foreground, #696969);
@@ -8,7 +8,7 @@
   --hover: color-mix(in srgb, var(--ink) 6%, transparent); --press: color-mix(in srgb, var(--ink) 11%, transparent);
   --wire: color-mix(in srgb, var(--ink) 22%, var(--bg)); --focus: color-mix(in srgb, var(--ink) 60%, var(--bg));
   --turn: #ee7d1a; --turn-ink: #a34700; --ask: color-mix(in srgb, var(--turn) 9%, var(--bg)); --mine: var(--ink);
-  --tone-1: #1f41db; --tone-2: #14a84c; --tone-3: #f350cc; --tone-4: #8860fb; --tone-5: #149be4; --tone-6: #cd1031; --tone-7: #086e1a; --tone-8: #b50e93; --tone-other: #7d7d7d;
+  --tone-1: #2c7fe3; --tone-2: #5bc460; --tone-3: #fd79ab; --tone-4: #9c8dfc; --tone-5: #1cc2f5; --tone-6: #cf4a6f; --tone-7: #6b8f0e; --tone-8: #ad57bc; --tone-other: #7d7d7d;
 
   /* 규격. 크기 값은 여기 있는 것만 쓴다. */
   --f0: 10px; --f1: 12px; --f2: 13px; --f3: 15px; --f4: 18px; /* 글자: N 표시, 곁말(시각·상태·하는 말), 본문(작업 제목), 이름(봇·그룹), 머리글 */
@@ -31,7 +31,7 @@
 }
 :root.dark { color-scheme: dark; --card: color-mix(in srgb, var(--ink) 7%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 10%, var(--bg)); --turn: #ff9640; --turn-ink: #ffae6b; --mine: color-mix(in srgb, var(--ink) 88%, var(--bg));
   --hover: color-mix(in srgb, var(--ink) 8%, transparent); --press: color-mix(in srgb, var(--ink) 14%, transparent);
-  --tone-1: #2a5ef8; --tone-2: #1ac826; --tone-3: #fd58af; --tone-4: #9b7ffc; --tone-5: #1abcea; --tone-6: #ef1e2b; --tone-7: #0e8846; --tone-8: #b221b7; --tone-other: #8f8f8f; }
+  --tone-1: #3ba5fc; --tone-2: #30e5a1; --tone-3: #fd79af; --tone-4: #8171e6; --tone-5: #49d7fd; --tone-6: #d9525a; --tone-7: #a6bf20; --tone-8: #c059b1; --tone-other: #8f8f8f; }
 
 /* 말풍선이 가리키는 자리. 봇이 들고 나면 얼굴과 함께 미끄러지도록 길이로 정해 둔다. */
 @property --to { syntax: '<length>'; inherits: true; initial-value: 0px; }
@@ -178,7 +178,7 @@ h2 .chev, .fold .chev { margin-left: auto; align-self: center; }
 .wires .give.pass { opacity: .55; }
 .wires .starts circle { fill: var(--bg); stroke: var(--tone); stroke-width: 2; }
 /* 한 줄에 모인 일의 수. 흰 글자가 읽히도록 봇 색을 조금 어둡게 쓴다. */
-.wires .starts .many circle { fill: color-mix(in srgb, var(--tone) 78%, #000); stroke: var(--bg); stroke-width: 1.5; }
+.wires .starts .many circle { fill: color-mix(in srgb, var(--tone) 66%, #000); stroke: var(--bg); stroke-width: 1.5; }
 .wires .starts text { fill: #fff; font-size: var(--f0); font-weight: var(--w3); text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
 .wires .route { stroke-width: 3; }
 /* 새 줄은 시작점에서 끝으로 그려지고, 끝난 줄은 시작점부터 지워져 카드로 빨려 들어간다. layer.ts가 들어오고 나가는 것에만 표시를 단다. */
@@ -268,7 +268,7 @@ time { color: var(--muted); font-size: var(--f1); }
 .name > .title + :not(.new), .name > .new + * { margin-left: auto; }
 .name > .state { flex: none; padding-left: var(--s1); line-height: var(--l2); }
 /* 방금 시작한 일. 1분 동안 제목 옆에 붙는다. 흰 글자가 읽히도록 봇 색을 조금 어둡게 쓴다. */
-.new { flex: none; min-width: var(--i1); padding: 0 var(--s0); border-radius: var(--r1); background: color-mix(in srgb, var(--tone, var(--pass)) 78%, #000); color: #fff; font-size: var(--f0); line-height: var(--i1); font-weight: var(--w3); text-align: center; transition-delay: var(--t1); }
+.new { flex: none; min-width: var(--i1); padding: 0 var(--s0); border-radius: var(--r1); background: color-mix(in srgb, var(--tone, var(--pass)) 66%, #000); color: #fff; font-size: var(--f0); line-height: var(--i1); font-weight: var(--w3); text-align: center; transition-delay: var(--t1); }
 .job.open .new { margin-top: calc((var(--l2) - var(--i1)) / 2); }
 .name > time { padding-left: var(--s1); font-weight: var(--w1); line-height: var(--l2); }
 .agent { width: var(--i1); height: var(--i1); flex: none; fill: var(--muted); color: var(--muted); font-size: var(--f1); line-height: var(--i1); text-align: center; }

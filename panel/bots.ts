@@ -4,7 +4,7 @@ import { esc } from './text.ts'
 import { t } from './words.ts'
 
 // 이름, 얼굴, 색은 봇의 고유 번호에 붙는다. 이름과 얼굴은 사용자가 Orca에서 정한 그대로다.
-const SLOTS = 8 // 색각 이상과 두 테마에서 모든 쌍이 구분되는 색의 수. 넘치면 회색에 얼굴로 구분한다.
+const SLOTS = 8 // 서로 헷갈리지 않을 만큼 떨어진 색의 수. 넘치면 회색에 얼굴로 구분한다.
 type Person = Flow['people'][number]
 /** 봇마다 몇 번째 색을 쓰는지. */
 export type Tones = Readonly<Record<string, number>>
