@@ -1,7 +1,7 @@
 import type { Flow } from '../src/types.ts'
 import { floatView } from './asks.ts'
-import { assignTones, know, knowHosts, nameOf, restoreTones, setTones, type Tones } from './bots.ts'
-import { loadFaces } from './faces.ts'
+import { know, knowHosts, nameOf } from './bots.ts'
+import { loadFaces, tint } from './faces.ts'
 import { chosen, newGroup, openTo, remove, rename, restore, titleOf, toggle, toggleAll, type Team } from './groups.ts'
 import { nextStale, sightsOf } from './fresh.ts'
 import { headline, notice, subline } from './head.ts'
@@ -13,7 +13,7 @@ import { settingsView } from './settings.ts'
 import { flip, START, type State } from './state.ts'
 import { openingOf } from './story.ts'
 import { icon, type Icon } from './icons.ts'
-import { duration, elapsed, heldFor } from './text.ts'
+import { duration, elapsed, esc, heldFor, measured } from './text.ts'
 import { flowView, type Shown, summary } from './view.ts'
 import { drawWires, point, type Route, send } from './wires.ts'
 import { speak, t } from './words.ts'
@@ -42,17 +42,14 @@ const routeIn = (box: HTMLElement, id: string) => { const route = routes.get(id)
 const unfolded = () => (state.open ? boxes().map((box) => box.querySelector(`.event > [data-open="${CSS.escape(state.open)}"]`)?.parentElement?.dataset.pass).find(Boolean) ?? state.open : '')
 const mark = () => { const id = hovered || unfolded(); for (const box of boxes()) point(box, routeIn(box, id)) }
 
-/** 그룹마다 제목과 자리를 정한다. 줄이 생긴 봇에게만 색을 준다. */
+/** 그룹마다 제목과 자리, 봇의 색을 정한다. */
 const arrangeViews = ({ groups: found }: Flow, teams: readonly Team[]): Shown[] => {
   const width = flow.clientWidth
-  const views = found.flatMap((group): Shown[] => {
+  tint(teams.map((team) => team.bots))
+  return found.flatMap((group): Shown[] => {
     const i = teams.findIndex((team) => team.id === group.id), team = teams[i]
-    return team?.bots.length ? [{ group, title: titleOf(team, i), layout: layoutOf(group, width, nameOf) }] : []
+    return team?.bots.length ? [{ group, title: titleOf(team, i), layout: layoutOf(group, width) }] : []
   })
-  const assigned = Object.fromEntries(views.map(({ group, layout }) => [group.id, assignTones(state.tones[group.id] ?? {}, layout.lanes.map((lane) => lane.id))])), tones: State['tones'] = { ...state.tones, ...assigned }
-  if (JSON.stringify(tones) !== JSON.stringify(state.tones)) { state = { ...state, tones }; save('tones', tones) }
-  setTones(Object.assign({}, ...Object.values(assigned)) as Tones)
-  return views
 }
 /** 패널이 숨어 있으면 폭과 높이가 모두 0이라 그릴 수 없다. 그린 폭을 지워 두면 다시 보일 때 새로 그린다. */
 const unseen = () => { const none = !flow.clientWidth; if (none) width = 0; return none }
@@ -289,7 +286,7 @@ const tick = () => {
   if (halted() || document.hidden) return
   const now = Date.now()
   // 흐른 시간을 적은 글은 글자가 달라진 것만 고친다. 분 단위로 적힌 것은 대부분의 초에 그대로다.
-  for (const [name, words] of Object.entries(PASSING)) for (const node of document.querySelectorAll<HTMLElement>(`[data-${name}]`)) { const text = words(now - Number(node.dataset[name])); if (node.textContent !== text) node.textContent = text }
+  for (const [name, words] of Object.entries(PASSING)) for (const node of document.querySelectorAll<HTMLElement>(`[data-${name}]`)) { const text = words(now - Number(node.dataset[name])); if (node.textContent !== text) node.innerHTML = name === 'since' ? measured(text) : esc(text) }
   // 그 밖에 때에 따라 달라지는 것(하루 안의 예약, 풍선말의 시간)은 받은 내용이 그대로여도 1분마다 다시 적는다.
   if (Math.floor(now / MINUTE) !== minute || now >= stale) { minute = Math.floor(now / MINUTE); paint() }
 }
@@ -302,9 +299,9 @@ const start = async () => {
   speak(orca.locale)
   render()
   requestAnimationFrame(() => document.body.classList.add('settled')) // 첫 화면이 나온 뒤부터 화면을 오갈 때 전환을 쓴다
-  const [groups, folded, tones, notify, lang] = await Promise.all(['groups', 'folded', 'tones', 'notify', 'lang'].map(load))
+  const [groups, folded, notify, lang] = await Promise.all(['groups', 'folded', 'notify', 'lang'].map(load))
   if (lang !== t.lang) save('lang', t.lang) // 상태 표시줄과 알림도 화면과 같은 언어로 나온다
-  set({ groups: restore(groups), folded: listOf(folded), tones: restoreTones(tones), notify: notify === true })
+  set({ groups: restore(groups), folded: listOf(folded), notify: notify === true })
   if (!chosen(state.groups ?? []).length) return edit() // 처음에는 아무 봇도 고르지 않은 상태라 고르는 화면부터 연다
   readNow()
   await recall()

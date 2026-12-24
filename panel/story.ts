@@ -3,7 +3,7 @@ import { agentIcon } from './agents.ts'
 import { avatar, nameOf } from './bots.ts'
 import type { State } from './state.ts'
 import { DOING, icon } from './icons.ts'
-import { clock, elapsed, esc } from './text.ts'
+import { clock, elapsed, esc, measured } from './text.ts'
 import { t } from './words.ts'
 
 export const wordsOf = (doing: Doing | null) => (doing ? t.doing[doing.kind] : t.doing.unknown)
@@ -25,7 +25,7 @@ export const saying = ({ now: said, note = null, got }: Work): Said | null => {
 /** 언제 무엇 때문에 시작했는지. 작업은 시작한 때만, 대화는 예약인지 내가 시킨 일인지도 적는다. */
 export const origin = ({ at, asked }: Work): string => (asked ? [at ? clock(at) : '', asked.kind === 'report' ? t.reported : t.asked[asked.kind]].filter(Boolean).join(' ') : at ? t.since(clock(at)) : '')
 
-const timer = (doing: Doing | null, now: number) => (doing?.since ? `<span data-since="${doing.since}">${elapsed(now - doing.since)}</span>` : '')
-const status = (work: Work, now: number) => `<b class="state" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing)[1]}">${icon(DOING[work.doing?.kind ?? 'unknown'])}${wordsOf(work.doing)[0]} ${timer(work.doing, now)}</b>`
-/** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. */
-export const heading = (work: Work, bot: string | null, now: number, fresh = false): string => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${fresh ? `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>` : ''}${status(work, now)}</span>`
+const timer = (doing: Doing | null, now: number) => (doing?.since ? `<span data-since="${doing.since}">${measured(elapsed(now - doing.since))}</span>` : '')
+const status = (work: Work, now: number, bare: boolean) => `<b class="state" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing)[1]}">${bare ? '' : icon(DOING[work.doing?.kind ?? 'unknown'])}${wordsOf(work.doing)[0]} ${timer(work.doing, now)}</b>`
+/** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. 왼쪽 줄에 상태의 아이콘이 이미 있으면(marked) 되풀이하지 않는다. */
+export const heading = (work: Work, bot: string | null, now: number, { fresh = false, marked = false } = {}): string => `<span class="name">${bot ? avatar(bot, { size: 'tiny', named: true }) : ''}${agentIcon(work.agent)}<span class="title" title="${esc(titleOf(work))}">${esc(titleOf(work))}</span>${fresh ? `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>` : ''}${status(work, now, marked)}</span>`

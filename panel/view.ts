@@ -1,5 +1,4 @@
 import type { GroupFlow, Work } from '../src/types.ts'
-import { tone } from './bots.ts'
 import { askBox } from './asks.ts'
 import { botCard } from './cards.ts'
 import { heads } from './heads.ts'
@@ -10,6 +9,7 @@ import type { State } from './state.ts'
 import { stillPart, stopsIn } from './still.ts'
 import { icon } from './icons.ts'
 import { esc } from './text.ts'
+import { tone } from './tones.ts'
 import { t } from './words.ts'
 
 /** 화면에 놓을 그룹 하나와 그 제목, 자리. */
@@ -28,7 +28,7 @@ const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) =
     ${pastRows(layout, group, state, !!picked)}
     ${lanes.length ? `<p class="now-line" data-key="now-line"><b>${t.now}</b></p>` : ''}
     ${busy.map((lane, i) => botCard(lane, tone(lane.id), state, now, (work) => inBubble(work) || (!work.asked && rowOf.has(work.id)), picked, i)).join('')}
-    ${alone.map((lane, i) => botCard(lane, 'var(--pass)', state, now, () => false, picked, busy.length + i)).join('')}
+    ${alone.map((lane, i) => botCard(lane, tone(lane.id), state, now, () => false, picked, busy.length + i)).join('')}
     ${stillPart(group, state, now)}`
 }
 const headingOf = (group: GroupFlow, title: string, folded: boolean) => {

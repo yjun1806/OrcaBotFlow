@@ -5,8 +5,8 @@ import { blocked, held, type Solo } from './layout.ts'
 import type { State } from './state.ts'
 import type { Related } from './related.ts'
 import { story } from './steps.ts'
-import { heading, kindOf, origin, saying, talkTo } from './story.ts'
-import { ASKED, icon, type Icon, LETTER, sign } from './icons.ts'
+import { heading, kindOf, origin, saying, talkTo, wordsOf } from './story.ts'
+import { ASKED, DOING, icon, type Icon, LETTER, sign } from './icons.ts'
 import { esc } from './text.ts'
 import { t } from './words.ts'
 
@@ -23,12 +23,17 @@ const startOf = (work: Work) => {
   const when = origin(work), mine = work.asked?.kind === 'direct'
   return when ? `<time${mine ? ' class="by-me"' : ''}>${work.asked ? icon(ASKED[work.asked.kind]) : ''}${when}</time>` : ''
 }
+/** 줄 위에 놓이는 지금 상태. 무엇을 하는지 아이콘으로 알리고, 결과를 기다리는 일은 일시정지 표시로 멈춰 있다. */
+const mark = (work: Work) => {
+  const still = held(work), kind = work.doing?.kind ?? 'unknown'
+  return `<i class="dot ${still ? 'held' : ''}" title="${wordsOf(work.doing)[1]}" aria-hidden="true"><i></i><b data-key="do-${still ? 'held' : kind}">${icon(still ? 'pause' : DOING[kind])}</b></i>`
+}
 /** 지금 하는 일 하나. 위에서 갈라진 줄이 이 제목 앞까지 이어진다. 그래프에 시작점이나 내 말이 나온 작업(drawn)은 언제 누가 시켰는지를 되풀이하지 않는다. */
 const jobNow = (work: Work, bot: string, state: State, now: number, drawn: boolean, dim: boolean) => {
   const open = state.job === work.id, said = lastOf(work), start = drawn || (!said && bare(work)) ? '' : startOf(work)
   const short = start || said ? `<span class="act" data-key="act">${start}${said ? `<span class="said" data-key="said-${esc(said.key)}">${said.mark ? sign(said.mark.name, said.mark.label) : ''}${esc(said.text)}</span>` : ''}</span>` : ''
-  return `<article class="job fade ${open ? 'open' : ''} ${dim ? 'dim' : ''}" data-key="job-${esc(work.id)}" data-tip="${esc(work.id)}" ${work.by ? `data-pass="${esc(work.by.id)}"` : ''}><i class="dot ${held(work) ? 'held' : ''}" aria-hidden="true"><i></i></i>
-    <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, null, now, isFresh(work, state.sights, now))}${open ? '' : short}</button>
+  return `<article class="job fade ${held(work) ? 'waits' : ''} ${open ? 'open' : ''} ${dim ? 'dim' : ''}" data-key="job-${esc(work.id)}" data-tip="${esc(work.id)}" ${work.by ? `data-pass="${esc(work.by.id)}"` : ''}>${mark(work)}
+    <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, null, now, { fresh: isFresh(work, state.sights, now), marked: true })}${open ? '' : short}</button>
     ${open ? story(work, bot, state, now) : ''}</article>`
 }
 /** 지금 일하는 봇의 카드. 하는 일이 모두 이 안에 모인다. 내가 한 말을 눌렀으면(picked) 그 말로 이어지지 않은 일은 흐려진다. */

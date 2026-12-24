@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { agentIcon } from '../panel/agents.ts'
 import { floatView } from '../panel/asks.ts'
-import { assignTones, know, restoreTones } from '../panel/bots.ts'
+import { know } from '../panel/bots.ts'
 import { chosen, openTo, put, remove, restore, titleOf, toggle, toggleAll } from '../panel/groups.ts'
 import { layoutOf, startsOf } from '../panel/layout.ts'
 import { headline, subline } from '../panel/head.ts'
@@ -16,12 +16,13 @@ import { millis } from '../panel/text.ts'
 import { flowView } from '../panel/view.ts'
 import { unreadIn } from '../src/flow/unread.ts'
 import type { BotFlow, GroupFlow, Pass, Told, Work } from '../src/types.ts'
+import { rulesOf, type Shade, shadesIn, share, tone } from '../panel/tones.ts'
 
 const pass = (from: string, to: string, more: Partial<Pass> = {}): Pass => ({ id: `${from}>${to}`, from, to, run: null, kind: 'handoff', title: '맥락', body: null, at: 1, job: null, ...more })
 const work = (id: string, more: Partial<Work> = {}): Work => ({ id, kind: 'job', title: `일 ${id}`, agent: 'claude', where: '', state: 'working', at: null, doing: { kind: 'think', since: null }, now: null, before: null, by: null, got: [], ...more })
 const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: [], waits: [], held: 0, next: null, work: works })
 const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], ...more })
-const layout = (item: GroupFlow) => layoutOf(item, 400, (id) => id)
+const layout = (item: GroupFlow) => layoutOf(item, 400)
 
 const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })
 const groups = [{ id: 'a', name: '팀', bots: ['1', '2'] }, { id: 'b', name: '', bots: ['3'] }], bots = ['1', '2', '3', '4'].map((id) => ({ id }))
@@ -44,15 +45,29 @@ test('저장된 값이 깨졌으면 쓸 수 있는 것만 살린다', () => {
   assert.deepEqual(restore(null), [])
   assert.deepEqual(restore([{ id: 'a', bots: ['1', 1, '1'] }, { id: 2 }, null]), [{ id: 'a', name: '', bots: ['1'] }])
 })
-test('줄이 있는 봇의 색은 바뀌지 않고, 모자라면 쉬는 봇의 색을 넘겨받는다', () => {
-  const ids = ['1', '2', '3', '4', '5', '6', '7', '8'], held = assignTones({}, ids), { 1: _, ...others } = held
-  assert.deepEqual(held, { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8 })
-  assert.deepEqual(assignTones(held, ['2', '9']), { ...others, 9: 1 })
-  assert.equal(assignTones(held, [...ids, '9'])[9], undefined)
+const picture = (...parts: [share: number, color: [number, number, number]][]) => {
+  const side = 48, back = parts[0]?.[1] ?? [0, 0, 0], data = new Uint8ClampedArray(side * side * 4)
+  // 첫 색이 배경이고, 나머지는 가운데에 차례로 채운다.
+  const inner = Array.from({ length: side * side }, (_, i) => i).filter((i) => { const x = i % side, y = Math.floor(i / side); return x > 4 && x < side - 5 && y > 4 && y < side - 5 }), at = new Map<number, [number, number, number]>()
+  parts.slice(1).reduce((from, [share, color]) => { const to = from + Math.round(side * side * share); for (const i of inner.slice(from, to)) at.set(i, color); return to }, 0)
+  for (let i = 0; i < side * side; i++) data.set([...(at.get(i) ?? back), 255], i * 4)
+  return shadesIn(data, side)
+}
+const SKY: [number, number, number] = [179, 219, 244], CREAM: [number, number, number] = [255, 248, 228], RED: [number, number, number] = [214, 90, 80], GREEN: [number, number, number] = [40, 110, 85]
+const hues = (shades: readonly Shade[]) => shades.map(({ h }) => Math.round(h / 10) * 10)
+test('봇의 색은 배경이 아니라 그림에서 가장 눈에 띄는 색이고, 그림에 색이 없을 때만 배경색을 쓴다', () => {
+  assert.deepEqual(hues(picture([1, SKY], [0.3, RED], [0.15, GREEN])), [30, 170, 240])
+  assert.deepEqual(hues(picture([1, SKY], [0.5, CREAM])), [240])
+  const [gray] = picture([1, [255, 255, 255]], [0.5, [120, 126, 136]])
+  assert.ok(gray && gray.c < 0.03)
 })
-test('저장된 색이 깨졌으면 실제로 있는 색만 살린다', () => {
-  assert.deepEqual(restoreTones({ g: { 1: 2, 2: 99, 3: '"><img src=x>', 4: 1.5, 5: 0 }, h: 'x', i: null }), { g: { 1: 2 } })
-  assert.deepEqual([restoreTones('zz'), restoreTones(null), restoreTones([1])], [{}, {}, {}])
+test('같은 그룹에서 색이 거의 같으면 그 얼굴의 다음 색이나 남은 색을 받고, 얼굴을 아직 받지 못한 봇에는 색이 없다', () => {
+  const red = picture([1, SKY], [0.3, RED], [0.15, GREEN]), given = share(['a', 'b', 'c', 'none', 'late'], new Map([['a', red], ['b', red], ['c', red], ['none', []]]))
+  assert.deepEqual([...given.keys()], ['a', 'b', 'c', 'none'])
+  assert.deepEqual(hues([...given.values()].slice(0, 3)), [30, 170, 240])
+  assert.equal(new Set(hues([...given.values()])).size, 4)
+  assert.match(rulesOf(given), /^:root\{--tone-a:oklch\(.*--tone-none:oklch\(.*\}:root\.dark\{--tone-a:oklch\(/)
+  assert.equal(tone('a"b'), 'var(--tone-a_b, var(--pass))')
 })
 test('빌드가 줄여 적은 시간도 같은 길이로 읽는다', () => {
   assert.deepEqual(['200ms', '.2s', ' 0.2s ', '1s'].map(millis), [200, 200, 200, 1_000])
@@ -65,9 +80,9 @@ test('지난번에 본 것이 남아 있으면 언제 것인지 적는다', () =
 })
 test('그룹 안에서 주고받은 적이 없는 봇은 그래프에 줄이 없고 카드만 나온다', () => {
   const alone = layout(group([bot('1', work('x')), bot('2')]))
-  assert.deepEqual([alone.lanes, alone.events, alone.alone.map((lane) => lane.id), alone.text], [[], [], ['1'], 32])
+  assert.deepEqual([alone.lanes, alone.events, alone.alone.map((lane) => lane.id), alone.text], [[], [], ['1'], 36])
   const mixed = layout(group([bot('1', work('x')), bot('2'), bot('3', work('y'))], { handoffs: [pass('2', '3')] }))
-  assert.deepEqual([mixed.lanes.map((lane) => lane.id), mixed.alone.map((lane) => lane.id), mixed.text], [['2', '3'], ['1'], 50])
+  assert.deepEqual([mixed.lanes.map((lane) => lane.id), mixed.alone.map((lane) => lane.id), mixed.text], [['2', '3'], ['1'], 52])
 })
 test('그룹 밖의 봇이 시킨 일은 화살표 없이 시작점만 남고, 줄은 고른 순서대로 놓인다', () => {
   const { events, lanes } = layout(group([bot('2', work('x', { at: 5, by: pass('9', '2') })), bot('1', work('y', { at: 5, by: pass('2', '1') })), bot('3')]))

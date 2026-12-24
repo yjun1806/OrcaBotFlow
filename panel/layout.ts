@@ -10,8 +10,10 @@ export const held = (work: Work): boolean => !!work.doing && HELD.has(work.doing
 
 const PASSES = 3 // 지난 일은 짧게, 마지막에 넘긴 것만
 // 시각 자리, 카드에서 글이 시작하는 자리, 줄기가 없을 때 글이 시작하는 자리. 봇과 작업이 늘어도 변하지 않는다. panel.css의 --text, --gutter와 맞물린다.
-const AXIS = 40, TEXT = 50, ALONE = 32
-const RAIL = 14 // 카드 안의 줄은 글에서 이만큼 왼쪽이다. 20px 얼굴의 가운데가 줄에 놓이고 얼굴과 글 사이가 4px이 된다.
+const AXIS = 40, TEXT = 52, ALONE = 36
+const RAIL = 18 // 카드 안의 줄은 글에서 이만큼 왼쪽이고, 얼굴의 가운데에서 내려온다
+export const FACE = 20, EDGE = 3 // 얼굴의 크기, 얼굴의 가장자리에서 얼굴을 감싸는 테두리까지
+const TIGHT = 32 // 칸이 이보다 좁으면 얼굴을 줄여 옆 봇의 테두리와 겹치지 않게 한다
 export const TRUNK = 8 // 「지금」에서 모든 봇의 줄이 모여 카드로 내려가는 줄기의 자리
 const MINUTE = 60_000
 // 일이 시작된 줄이 이보다 많으면 묶는 시간을 한 단계씩 넓힌다. 처음에는 같은 분의 것만 묶는다.
@@ -23,12 +25,12 @@ type Start = { type: 'start'; id: string; bot: string; at: number; pass: Pass | 
 type Passed = { type: 'pass'; id: string; bot: string; at: number; pass: Pass }
 export type Past = Told | Start | Passed
 export type Row = { key: string; id: string; type: Past['type']; at: number; events: readonly [Past, ...Past[]] }
-/** 「지금」 선 위에 그리는 봇의 세로줄. */
+/** 「지금」 선 위에 그리는 봇의 세로줄. 얼굴의 가운데에서 내려온다. */
 export type Lane = { id: string; x: number; jobs: readonly Work[] }
 export type Solo = Pick<Lane, 'id' | 'jobs'>
 export type Layout = {
   events: readonly Past[]; rows: readonly Row[]; rowOf: ReadonlyMap<string, string>; lanes: readonly Lane[]; alone: readonly Solo[]
-  col: number; text: number; rail: number; named: boolean; lane: (id: string) => Lane | undefined; width: number
+  col: number; face: number; text: number; rail: number; lane: (id: string) => Lane | undefined; width: number
 }
 // 대화는 시작 시각이 남지 않아 맨 뒤에 둔다.
 const byStart = (a: { at: number | null }, b: { at: number | null }) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0
@@ -65,14 +67,13 @@ const linkedIn = (group: GroupFlow) => {
 }
 
 /** 봇마다 줄은 하나다. 위에서는 전체 폭을 고르게 나눠 갖고, 「지금」에서 한 줄기로 모였다가 카드마다 갈라진다. 순서는 사용자가 고른 순서다. */
-export const layoutOf = (group: GroupFlow, width: number, nameOf: (id: string) => string): Layout => {
+export const layoutOf = (group: GroupFlow, width: number): Layout => {
   const linked = linkedIn(group), events = eventsOf(group).filter((event) => linked.has(event.bot)), works = new Map(group.bots.map((bot) => [bot.id, bot.work.filter(moving).sort(byStart)])), jobs = (id: string) => works.get(id) ?? []
   const seen = new Set(events.flatMap((event) => (event.pass ? [event.bot, event.pass.from] : [event.bot])))
   const ids = group.bots.map((bot) => bot.id).filter((id) => linked.has(id) && (seen.has(id) || jobs(id).length))
-  const col = (width - AXIS) / Math.max(1, ids.length), lanes = ids.map((id, i) => ({ id, x: AXIS + col * (i + 0.5), jobs: jobs(id) }))
+  const col = (width - AXIS) / Math.max(1, ids.length), face = col < TIGHT ? Math.max(8, Math.min(16, Math.floor(col - 12))) : FACE
+  const lanes = ids.map((id, i) => ({ id, x: AXIS + col * (i + 0.5), jobs: jobs(id) }))
   const rows = rowsOf(events), rowOf = new Map(rows.flatMap((row) => row.events.map((event) => [event.id, row.id])))
   const alone = group.bots.filter((bot) => !linked.has(bot.id) && jobs(bot.id).length).map(({ id }) => ({ id, jobs: jobs(id) })), text = ids.length ? TEXT : ALONE
-  // 그래프의 머리에는 모든 이름이 한 줄에 들어갈 때만 이름을 적는다. 아니면 얼굴만 두고, 이름은 아래 카드에서 읽는다.
-  const named = ids.length > 0 && ids.every((id) => widthOf(nameOf(id)) <= col - 6)
-  return { width, events, rows, rowOf, lanes, alone, col, text, rail: text - RAIL, named, lane: (id) => lanes.find((lane) => lane.id === id) }
+  return { width, events, rows, rowOf, lanes, alone, col, face, text, rail: text - RAIL, lane: (id) => lanes.find((lane) => lane.id === id) }
 }

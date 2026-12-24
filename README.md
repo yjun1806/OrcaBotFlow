@@ -110,20 +110,19 @@ Orca lists the permissions the plugin requests and prints an approval command. R
 
 ## Reading the timeline
 
-**Black** marks your instructions (white in the dark theme), **orange** marks questions that need your answer and blocked jobs, **a bot's lane color** marks its running jobs, and **gray** marks handoffs between bots. Gray is also used for bots without a lane and for lanes beyond the eighth in a group.
+**Black** marks your instructions (white in the dark theme), **orange** marks questions that need your answer and blocked jobs, **a bot's lane color** marks its running jobs, and **gray** marks handoffs between bots. Lane colors are extracted from each bot's avatar. If two bots in a group would get nearly the same color, the second one uses another color from its avatar.
 
 | Element | Meaning |
 | --- | --- |
 | Black bubble | An instruction you gave the bot on that lane. A number means consecutive instructions grouped into one |
 | Ring | The start of a job. A filled dot with a number means that many jobs started in that row |
 | Gray arrow | A job delegated from one bot to another. A faded arrow is a message between bots that did not start a job |
-| Moving dashes | A running job. Lanes merge into one trunk at "Now" and branch off to each bot's card |
-| Pulsing dot | A job in progress |
-| Pause mark and solid line | A job waiting for a background command or a delegated subtask |
+| Moving dashes | A running job. Each lane leaves the border of its avatar, merges into one trunk at "Now" and branches off to the bot's card |
+| Icon on a lane | The current action, such as running a command, editing, reading or thinking. Its name and duration are on the right |
+| Pause icon and solid line | A job waiting for a background command or a delegated subtask |
 | Orange card | A question that needs your answer. When you scroll past it, it stays within reach as a button at the bottom |
 | **N** | A job started within the last minute |
 | Icon before a job | The agent running it, such as Claude or Codex |
-| Icon after a job | The current action: running a command, editing, reading, thinking or waiting for a result |
 
 Click an avatar at the top to highlight that bot's jobs and the ones it delegated. To collapse an open bubble, job or bot, press Esc or click an empty area. Open jobs and bots also have a "Show less" button.
 
@@ -173,7 +172,7 @@ flowchart TB
 | Permission | Purpose |
 | --- | --- |
 | Trusted worker | Runs the process that reads Orca data, with your user account's access |
-| Plugin storage | Saves groups and which ones are collapsed, lane colors, the notification setting and the display language |
+| Plugin storage | Saves groups and which ones are collapsed, the notification setting and the display language |
 | Open workspaces | Navigates to the chat or question you click |
 | Notifications | Alerts you to a new question, only if you enable them |
 

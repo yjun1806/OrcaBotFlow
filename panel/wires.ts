@@ -1,12 +1,13 @@
-import { tone } from './bots.ts'
 import type { GroupFlow } from '../src/types.ts'
 import { draw, layer, type Shape } from './layer.ts'
 import type { Lane, Layout, Past, Row, Solo } from './layout.ts'
-import { held, startsOf, TRUNK } from './layout.ts'
+import { EDGE, FACE, held, startsOf, TRUNK } from './layout.ts'
 import { botKey, relatedTo } from './related.ts'
+import { tone } from './tones.ts'
 
 const PASS = 'var(--pass)' // 봇끼리 넘긴 것은 회색이다. 봇의 색은 지금 이어지는 일에만 쓴다.
 const EVENT_Y = 8, HEAD_Y = 18, JOB_Y = 10 // 줄마다 첫 글줄의 가운데. panel.css의 줄 높이와 맞물린다.
+const HEAD_TOP = 6, DASH = 14 // 그래프 머리의 위 여백과 줄무늬 한 마디의 길이. panel.css의 .heads, --dash와 맞물린다
 const TURN = 7, BEND = 6 // 「지금」에서 줄기로 꺾이는 모서리와, 줄기에서 카드로 갈라지는 모서리의 반지름
 const topOf = (box: Element, node: Element) => node.getBoundingClientRect().top - box.getBoundingClientRect().top
 
@@ -15,7 +16,7 @@ type Part = { path: string; tone: string }
 export type Route = { id: string; parts: readonly Part[] }
 type Dot = { id: string; y: number }
 /** 일하는 봇의 줄. dots는 카드 안의 작업 점, live는 그 가운데 결과를 기다리지 않고 움직이는 마지막 것까지의 높이다. */
-type Busy = Lane & { dots: Dot[]; started: { key: string; y: number; count: number }[]; head: number; top: number; last: number; live: number | null }
+type Busy = Lane & { dots: Dot[]; started: { key: string; y: number; count: number }[]; head: number; last: number; live: number | null }
 type Arrow = { event: Past; y: number; from: number; x: number; count: number; path: string }
 
 /** 얼굴이 자리를 옮기는 동안에는 지금 보이는 자리에서 줄을 내린다. 그래서 봇이 들고 나면 줄도 얼굴과 함께 미끄러진다. */
@@ -27,7 +28,12 @@ const placed = (box: HTMLElement, layout: Layout): Layout => {
 /** 세로줄에서 「지금」 선을 타고 왼쪽의 줄기로 들어가는 길. 어느 봇이든 같은 줄기로 모인다. */
 const joinAt = (x: number, now: number) => `V${now - TURN}Q${x} ${now} ${x - TURN} ${now}`
 const trunkAt = (now: number) => `H${TRUNK + TURN}Q${TRUNK} ${now} ${TRUNK} ${now + TURN}`
-const branchAt = (head: number, rail: number) => `V${head - BEND}Q${TRUNK} ${head} ${TRUNK + BEND} ${head}H${rail}` // 끝은 봇 얼굴 뒤에 놓인다
+const branchAt = (head: number, rail: number) => `V${head - BEND}Q${TRUNK} ${head} ${TRUNK + BEND} ${head}H${rail}`
+/** 얼굴을 네 변 모두 감싸는 테두리. 아래쪽 가운데에서 시작해 그리로 돌아오므로, 그대로 이으면 봇의 줄이 된다. */
+const ringAt = (x: number, top: number, face: number) => {
+  const r = face * 0.28 + EDGE, half = face / 2 + EDGE, [t, b, left, right] = [top - EDGE, top + face + EDGE, x - half, x + half] as const
+  return `M${x} ${b}H${right - r}Q${right} ${b} ${right} ${b - r}V${t + r}Q${right} ${t} ${right - r} ${t}H${left + r}Q${left} ${t} ${left} ${t + r}V${b - r}Q${left} ${b} ${left + r} ${b}H${x}`
+}
 /** 줄 높이를 재서 좌표를 정한다. 봇의 줄은 첫 작업이 갈라진 때부터 「지금」까지 내려와, 한 줄기로 모였다가 그 봇의 카드로 갈라진다. */
 const measure = (box: HTMLElement, layout: Layout) => {
   const yOf = (attr: string, dy: number) => new Map([...box.querySelectorAll<HTMLElement>(`[data-${attr}]`)].map((node) => [node.dataset[attr] ?? '', topOf(box, node) + dy]))
@@ -40,7 +46,7 @@ const measure = (box: HTMLElement, layout: Layout) => {
   const countIn = (row: Row, bot: string) => row.events.filter((event) => event.type === 'start' && event.bot === bot).length
   const busy = layout.lanes.filter((lane) => lane.jobs.length).map((lane): Busy => {
     const head = heads.get(lane.id) ?? now, started = startsOf(layout.rows, lane.id).flatMap((row) => { const y = rows.get(row.id); return y == null ? [] : [{ key: row.key, y, count: countIn(row, lane.id) }] })
-    return { ...lane, ...dotsOf(lane.jobs, head), started, head, top: Math.min(now, ...started.map((row) => row.y)) }
+    return { ...lane, ...dotsOf(lane.jobs, head), started, head }
   })
   // 카드가 없는 봇에게 넘긴 맥락은 「지금」 선까지만 간다.
   const pathTo = (bot: string, job: string | null) => {
@@ -69,10 +75,22 @@ const startDot = (color: string, x: number, y: number, count: number) => count >
   : `<g style="--tone:${color}"><circle cx="${x}" cy="${y}" r="${DOT}"/></g>`
 
 /** 흐르는 줄무늬를 담는 그림. 줄무늬 가림막과 그 안의 그림은 함께 만들어 두고 내용만 바꾼다. 따로 다시 만들면 둘의 움직임이 어긋난다. */
+const FLOW = '<div class="mask"><div class="dash"><svg></svg></div></div>'
 const dashOf = (box: HTMLElement) => {
   const host = box.querySelector('.flows')
-  if (host && !host.firstChild) host.innerHTML = '<div class="mask"><div class="dash"><svg></svg></div></div>'
-  return host?.querySelector('svg')
+  if (host && !host.firstChild) host.innerHTML = FLOW
+  return host?.querySelector<SVGSVGElement>('.dash > svg')
+}
+/** 머리는 스크롤해도 위에 붙어 있어 얼굴을 감싸는 테두리를 따로 그린다. 줄무늬는 아래의 봇 줄과 한 줄로 이어지도록 자리와 때를 맞춘다. */
+const framesOf = (box: HTMLElement, head: number) => {
+  const host = box.querySelector('.frames'), main = box.querySelectorAll('.flows > .mask, .flows .dash')
+  if (host && !host.firstChild) {
+    host.innerHTML = `<svg class="edges"></svg>${FLOW}`
+    for (const [i, node] of host.querySelectorAll('.mask, .dash').entries()) { const [mine] = node.getAnimations(), [other] = main[i]?.getAnimations() ?? []; if (mine && other) mine.currentTime = other.currentTime }
+  }
+  const mask = host?.querySelector<HTMLElement>('.mask')
+  mask?.style.setProperty('--phase', `${(box.offsetHeight - head) % DASH}px`)
+  return { edges: host?.querySelector<SVGSVGElement>('.edges'), edgeDash: host?.querySelector<SVGSVGElement>('.dash > svg') }
 }
 /** 길이를 1로 두면, 긴 줄도 짧은 줄도 같은 시간에 그려지고 지워진다. */
 const line = (key: string, name: string, color: string, d: string): Shape => ({ key, html: `<path class="${name}" style="--tone:${color}" pathLength="1" d="${d}"/>` })
@@ -81,20 +99,24 @@ const line = (key: string, name: string, color: string, d: string): Shape => ({ 
 export const drawWires = (box: HTMLElement, plan: Layout, group: GroupFlow): Map<string, Route> => {
   const top = box.querySelector<SVGSVGElement>('.wires'), under = box.querySelector<SVGSVGElement>('.under'), dash = dashOf(box)
   if (!top || !under || !dash || !box.offsetHeight) return new Map()
-  const layout = placed(box, plan), { busy, alone, arrows, now, pathTo, head } = measure(box, layout), { rail } = layout, moves = busy.filter((lane) => lane.live != null)
-  draw(under, 'lanes', layout.lanes.map(({ id, x }) => ({ key: id, html: `<path pathLength="1" d="M${x} ${head}V${now}"/>` })))
+  const layout = placed(box, plan), { busy, alone, arrows, now, pathTo, head } = measure(box, layout), { rail } = layout, moves = busy.filter((lane) => lane.live != null), { edges, edgeDash } = framesOf(box, head)
+  draw(under, 'lanes', layout.lanes.filter((lane) => !lane.jobs.length).map(({ id, x }) => ({ key: id, html: `<path pathLength="1" d="M${x} ${head}V${now}"/>` })))
   // 봇의 줄은 「지금」까지 제 색으로 내려오고, 거기서 회색 줄기 하나로 모여 카드마다 다시 제 색으로 갈라진다. 봇이 늘어도 카드 옆의 줄은 하나다.
   const trunk = (lanes: readonly Busy[]) => (lanes.length ? [line('trunk', '', 'var(--trunk)', `M${Math.max(...lanes.map((lane) => lane.x)) - TURN} ${now}${trunkAt(now)}V${Math.max(...lanes.map((lane) => lane.head)) - BEND}`)] : [])
-  const threads = busy.map((lane) => ({ lane, down: `M${lane.x} ${lane.top}${joinAt(lane.x, now)}`, color: tone(lane.id) }))
+  // 봇의 줄은 얼굴을 감싼 테두리에서 시작한다. 언제 일이 시작됐는지는 줄 위의 시작점이 알린다.
+  const threads = busy.map((lane) => ({ lane, down: `M${lane.x} ${head}${joinAt(lane.x, now)}`, color: tone(lane.id) })), wrap = (top: number) => ringAt(rail, top - FACE / 2, FACE)
+  const frames = (list: readonly Busy[], name: string) => list.map((lane) => line(lane.id, name, tone(lane.id), `${ringAt(lane.x, HEAD_TOP, layout.face)}V${head}`))
+  if (edges && edgeDash) { draw(edges, 'base', frames(busy, '')); draw(edges, 'held', frames(busy.filter((lane) => lane.live == null), '')); draw(edgeDash, 'lines', frames(moves, 'flow')) }
   // 옅은 바탕 줄은 끝까지 이어지고, 그 위로 줄무늬가 시작점에서 지금 하는 일 쪽으로 흐른다.
-  draw(under, 'base', [...trunk(busy), ...threads.map(({ lane, down, color }) => line(lane.id, '', color, `${down}M${rail} ${lane.head}V${lane.last}`)), ...alone.map((lane) => line(`alone ${lane.id}`, '', PASS, `M${rail} ${lane.top}V${lane.last}`))])
+  draw(under, 'base', [...trunk(busy), ...threads.map(({ lane, down, color }) => line(lane.id, '', color, `${down}${wrap(lane.head)}V${lane.last}`)), ...alone.map((lane) => line(`alone ${lane.id}`, '', tone(lane.id), `${wrap(lane.top)}V${lane.last}`))])
   // 줄무늬는 아래와 왼쪽으로만 흐른다. 카드로 꺾여 들어가는 짧은 가로줄은 오른쪽으로 가므로 움직이지 않는 줄로 둔다.
-  draw(under, 'stubs', busy.map((lane) => line(lane.id, '', tone(lane.id), `M${TRUNK} ${lane.head - BEND}${branchAt(lane.head, rail)}`)))
+  draw(under, 'stubs', busy.map((lane) => line(lane.id, '', tone(lane.id), `M${TRUNK} ${lane.head - BEND}${branchAt(lane.head, rail - FACE / 2 - EDGE)}`)))
   // 결과를 기다리는 일은 흐르지 않는다. 하는 일이 모두 기다리는 중인 봇은 줄 전체가 멈춘 줄이다.
-  draw(under, 'held', threads.filter(({ lane }) => lane.live !== lane.last).map(({ lane, down, color }) => line(lane.id, '', color, `${lane.live == null ? down : ''}M${rail} ${lane.live ?? lane.head}V${lane.last}`)))
-  draw(dash, 'lines', [...trunk(moves), ...threads.flatMap(({ lane, down, color }) => (lane.live == null ? [] : [line(lane.id, 'flow', color, `${down}M${rail} ${lane.head}V${lane.live}`)]))])
+  draw(under, 'held', [...threads.map(({ lane, down, color }) => ({ lane, color, start: down + wrap(lane.head) })), ...alone.map((lane) => ({ lane, color: tone(lane.id), start: wrap(lane.top) }))]
+    .filter(({ lane }) => lane.live !== lane.last).map(({ lane, color, start }) => line(lane.id, '', color, `${lane.live == null ? start : `M${rail} ${lane.live}`}V${lane.last}`)))
+  draw(dash, 'lines', [...trunk(moves), ...threads.flatMap(({ lane, down, color }) => (lane.live == null ? [] : [line(lane.id, 'flow', color, `${down}${wrap(lane.head)}V${lane.live}`)]))])
   // 혼자 일하는 봇은 카드 안에서 얼굴과 하는 일만 잇는다.
-  draw(dash, 'solo', alone.flatMap((lane) => (lane.live == null ? [] : [line(lane.id, 'flow', PASS, `M${rail} ${lane.top}V${lane.live}`)])))
+  draw(dash, 'solo', alone.flatMap((lane) => (lane.live == null ? [] : [line(lane.id, 'flow', tone(lane.id), `${wrap(lane.top)}V${lane.live}`)])))
   draw(top, 'gives', distinct(arrows).map((item) => ({ key: item.event.id, html: arrow(item) })))
   draw(top, 'starts', busy.flatMap((lane) => lane.started.map(({ key, y, count }) => ({ key: `${lane.id} ${key} ${count > 1}`, html: startDot(tone(lane.id), lane.x, y, count) }))))
   layer(top, 'picked')
@@ -112,7 +134,7 @@ export const drawWires = (box: HTMLElement, plan: Layout, group: GroupFlow): Map
   // 얼굴을 누르면 그 봇의 줄과, 그 봇이 받은 일과 넘긴 일이 켜진다.
   const own = layout.lanes.flatMap(({ id }): Route[] => {
     const lane = busy.find((item) => item.id === id), got = arrows.filter((item) => item.event.bot === id), gave = arrows.filter((item) => item.event.type === 'start' && item.event.pass?.from === id)
-    const parts = [...(lane ? [{ path: `M${lane.x} ${lane.top}${pathTo(id, null)}`, tone: tone(id) }] : []), ...got.map(({ y, from, x }) => ({ path: `M${from} ${y}H${x}`, tone: tone(id) })), ...gave.map(({ event: { bot }, y, from, x, path }) => ({ path: `M${from} ${y}H${x}${path}`, tone: tone(bot) }))]
+    const parts = [...(lane ? [{ path: `M${lane.x} ${head}${pathTo(id, null)}`, tone: tone(id) }] : []), ...got.map(({ y, from, x }) => ({ path: `M${from} ${y}H${x}`, tone: tone(id) })), ...gave.map(({ event: { bot }, y, from, x, path }) => ({ path: `M${from} ${y}H${x}${path}`, tone: tone(bot) }))]
     return parts.length ? [{ id: botKey(id), parts }] : []
   })
   return new Map([...routes, ...shared, ...told, ...own].map((route) => [route.id, route]))

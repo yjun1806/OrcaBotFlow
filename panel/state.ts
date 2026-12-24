@@ -1,5 +1,4 @@
 import type { Bot, Flow } from '../src/types.ts'
-import type { Tones } from './bots.ts'
 import type { Sights } from './fresh.ts'
 import type { Team } from './groups.ts'
 
@@ -7,7 +6,6 @@ import type { Team } from './groups.ts'
 export type State = {
   readonly groups: Team[] | null
   readonly folded: readonly string[]
-  readonly tones: Readonly<Record<string, Tones>>
   readonly notify: boolean
   readonly bots: Bot[] | null
   readonly editing: boolean
@@ -33,5 +31,5 @@ export type State = {
   readonly flash: string
   readonly paused: boolean
 }
-export const START: State = { groups: null, folded: [], tones: {}, notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
+export const START: State = { groups: null, folded: [], notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])

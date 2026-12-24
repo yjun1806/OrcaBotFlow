@@ -46,11 +46,11 @@ export const sample = (lang: Lang, now: number) => {
       job({ id: 'w1', title: ['Save carts across devices', '장바구니를 기기끼리 이어 주기'], agent: 'claude', ago: 73, doing: 'command', for: 1.4, by: given.river, now: ['Old carts load correctly. Running the full test suite once more before I hand it over.', '옛 장바구니도 잘 읽힙니다. 넘기기 전에 전체 시험을 한 번 더 돌리고 있습니다.'], before: ['The new table is in place and copying took 40 seconds.', '새 표를 만들었고 옮기는 데 40초 걸렸습니다.'] })
     ],
     wren: [
-      job({ id: 'w2', title: ['New checkout page', '새 결제 화면'], agent: 'claude', ago: 51, doing: 'edit', for: 0.4, by: given.wren, got: [news], now: ['Shipping is in the total now. Fixing the layout on narrow phones.', '합계에 배송비를 넣었습니다. 좁은 휴대폰에서 어긋나는 배치를 고칩니다.'] }),
+      job({ id: 'w2', title: ['New checkout page', '새 결제 화면'], agent: 'cursor', ago: 51, doing: 'edit', for: 0.4, by: given.wren, got: [news], now: ['Shipping is in the total now. Fixing the layout on narrow phones.', '합계에 배송비를 넣었습니다. 좁은 휴대폰에서 어긋나는 배치를 고칩니다.'] }),
       job({ id: 'w3', title: ['Replace the old icons', '옛 아이콘 바꾸기'], agent: 'codex', ago: 18, doing: 'think', for: 0.2, now: ['34 of 41 icons are done. The rest need a decision about their size.', '41개 가운데 34개를 바꿨습니다. 나머지는 크기를 정해야 합니다.'] })
     ],
-    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'claude', ago: 20, doing: 'background', for: 6, by: given.moss, now: ['12 of 15 checks passed. Waiting for the slow network run to finish.', '15가지 가운데 12가지를 통과했습니다. 느린 통신에서 돌린 결과를 기다립니다.'] })],
-    juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'claude', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
+    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'gemini', ago: 20, doing: 'background', for: 6, by: given.moss, now: ['12 of 15 checks passed. Waiting for the slow network run to finish.', '15가지 가운데 12가지를 통과했습니다. 느린 통신에서 돌린 결과를 기다립니다.'] })],
+    juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'opencode', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
   }
   const asks: Partial<Record<BotId, Ask[]>> = {
     maple: [{ id: 'a1', number: 12, title: say(['When to release', '배포할 때 정하기']), text: say(['Release the new carts tonight, or wait until Monday morning? Tonight reaches fewer shoppers if something goes wrong.', '새 장바구니를 오늘 밤에 올릴까요, 월요일 아침까지 기다릴까요? 오늘 밤이면 문제가 생겨도 영향받는 손님이 적습니다.']), at: ago(26), chat: 'c1' }]
