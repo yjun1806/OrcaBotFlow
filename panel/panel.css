@@ -294,7 +294,7 @@ time { color: var(--muted); font-size: var(--f1); }
 /* 작업 하나는 두 줄이다. 윗줄은 무엇을(제목)과 지금 어떻게(상태), 아랫줄은 마지막에 한 말 한 줄. 누르면 다 나온다. */
 .job { position: relative; margin-top: var(--s2); }
 .job.open .name { align-items: flex-start; }
-.job.open .agent { margin-top: calc((var(--l2) - var(--i1)) / 2); }
+.job.open .from { min-height: var(--l2); }
 .job > button { display: block; width: 100%; }
 .name { display: flex; align-items: center; gap: var(--s1); min-height: var(--l2); font-weight: var(--w2); }
 .name > .title { flex: 0 1 auto; }
@@ -324,6 +324,9 @@ time { color: var(--muted); font-size: var(--f1); }
 /* 글줄 속 아이콘은 글보다 한 단계 옅다. 색을 더하지 않고 모양만으로 구분한다. */
 :is(.state, .label, .asks > h3, .route, .act > time) > .icon { width: var(--i1); height: var(--i1); }
 .state > .icon { color: var(--muted); }
+.state > .agent { width: 12px; height: 12px; line-height: 12px; }
+/* 좁은 패널에서는 제목이 먼저다. 무엇을 하는지는 왼쪽 줄의 아이콘에 있으니 이름은 화면 낭독기에만 남긴다. */
+@media (max-width: 340px) { .job .state:has([data-since]) > .do { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .sign .icon { width: var(--i1); height: var(--i1); margin-right: var(--s1); vertical-align: -2.5px; }
 .act > time > .icon { margin-right: var(--s0); vertical-align: -2.5px; }
 .ready .job .act .said { animation: arrive 1.4s ease-out; }
