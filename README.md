@@ -147,7 +147,7 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   local["Local bots"]
   remote["Bots on paired hosts"]
   worker["Worker process<br>collects, correlates, redacts"]

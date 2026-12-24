@@ -147,7 +147,7 @@ Orca는 플러그인이 요청하는 권한을 보여 주고 승인 명령을 �
 ## 동작 원리
 
 ```mermaid
-flowchart LR
+flowchart TB
   local["로컬 봇"]
   remote["페어링한 호스트의 봇"]
   worker["워커 프로세스<br>수집, 연결 추정, 마스킹"]
