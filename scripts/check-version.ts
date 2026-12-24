@@ -7,7 +7,7 @@ const base = process.argv[2] ?? 'origin/main'
 const want = nextOf(versionIn(execFileSync('git', ['show', `${base}:orca-plugin.json`], { encoding: 'utf8' })))
 const got = versionIn(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
 if (got !== want) {
-  console.error(`::error file=orca-plugin.json::The version is ${got}, but main needs ${want} next. Merge main, then run "bun run bump" once.`)
+  console.error(`::error file=orca-plugin.json::The version is ${got}, but it must be ${want}, one above main. Merge main, then set "version" in orca-plugin.json to ${want}.`)
   process.exit(1)
 }
 console.log(`${got}: one above ${base}`)

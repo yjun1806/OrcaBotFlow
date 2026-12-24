@@ -13,7 +13,7 @@ body:
     id: details
     attributes:
       label: What happened?
-      description: What you saw, what you expected, and the steps that lead there.
+      description: What you saw, what you expected, and the steps to reproduce it.
       placeholder: |
         Expected:
         Actual:
@@ -41,7 +41,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: '`orca --version` and `orca plugin list` print them.'
+      description: '`orca --version` and `orca plugin list` print them. On Linux, use `orca-ide`.'
       placeholder: Orca 1.4.321, Bot Flow 0.0.8
     validations:
       required: true

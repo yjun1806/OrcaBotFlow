@@ -180,7 +180,7 @@ flowchart LR
 - **Handoff correlation is heuristic.** An arrow is the best match found, not a record kept by Orca.
 - **Instructions can be missing or have no timestamp.** Orca returns only the last 100 entries of a chat, without timestamps. Bot Flow shows a time only for instructions that arrived while the panel was open.
 - **It relies on an internal Orca API.** If an update breaks compatibility, Bot Flow falls back to the public `orca` CLI, and avatars become initials.
-- **It is verified on macOS only.** Windows and Linux support is implemented but untested.
+- **It is verified on macOS only.** On Windows and Linux, the automated tests pass, but the panel has not been tried there.
 
 <details>
 <summary>Technical notes</summary>
@@ -199,7 +199,7 @@ flowchart LR
 
 Bot Flow is written in TypeScript. The panel lives in `panel/`, and the worker that reads Orca lives in `src/`. `worker.mjs` and `index.html` are build artifacts, so do not edit them directly. zod is bundled, so there are no runtime dependencies to install.
 
-Setup, checks and the pull request process are in [CONTRIBUTING.md](.github/CONTRIBUTING.md). Issues and pull requests are welcome in English and Korean.
+Setup, checks and the pull request process are described in [CONTRIBUTING.md](.github/CONTRIBUTING.md). Issues and pull requests are welcome in English or Korean.
 
 Versions follow `0.0.N`, incremented once for every change merged into `main`.
 

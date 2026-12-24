@@ -22,7 +22,7 @@ export const unanswered = (body: string): string[] => {
 
 if (import.meta.main) {
   const missing = unanswered(process.env.PR_BODY ?? '')
-  for (const name of missing) console.error(`::error::The "${name}" section of the PR description has no answer yet.`)
+  for (const name of missing) console.error(`::error::The "${name}" section of the PR description needs an answer. If it does not apply, say why.`)
   if (missing.length) console.error('Fill these in by editing the description. The check then runs again. See .github/pull_request_template.md for what each one asks.')
   else console.log('Every section has an answer.')
   process.exitCode = missing.length ? 1 : 0

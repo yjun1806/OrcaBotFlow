@@ -18,14 +18,14 @@
 
 ## Linked issue
 
-<!-- New features need an issue first, so we can agree on the idea before you build it. Small fixes do not: write N/A. -->
+<!-- New features need an issue first, so we can agree on the idea before you build it. For anything else without an issue, replace the line below with N/A. -->
 
 Fixes #
 
 ## Visual proof
 
 <!-- Required when anything on screen changes: before and after, in the light and the dark theme. Use a video for motion. -->
-<!-- Sample data only. `bun demo/build.ts` builds the panel with a made-up team. Never post your real bots, chats or hosts. -->
+<!-- Sample data only. Run `bun run build`, then `bun demo/build.ts`, to get the panel with a made-up team. Never post your real bots, chats or hosts. -->
 <!-- Drag the files into this box instead of committing them. If nothing on screen changes, write "N/A" and say why. -->
 
 ## Testing
@@ -50,7 +50,7 @@ None, because
 ## Performance
 
 <!-- Does anything run more often, do more work or use more memory? Consider:
-- the refresh every 3 seconds, and what the worker does while the panel is closed
+- the refresh every 3 or 8 seconds, and what the worker does while the panel is closed
 - the number of requests to remote hosts
 - DOM updates and animations that never stop
 - many bots, many jobs and long chats
@@ -72,7 +72,7 @@ None, because
 
 - [ ] This PR does one thing
 - [ ] `bun run check`, `bun run test` and `bun run build` pass, and the rebuilt `worker.mjs` and `index.html` are committed
-- [ ] I ran `bun run bump` once
+- [ ] The version is one above `main` (`bun run bump`)
 - [ ] New text on screen is in both English and Korean, and both READMEs are up to date
 - [ ] There are no real bot names, chats, hosts or paths in the code, tests or screenshots
 - [ ] I reviewed the whole diff myself

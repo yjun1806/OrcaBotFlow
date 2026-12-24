@@ -31,8 +31,9 @@ jobs:
       - run: bun run check
       # 저장소에 올린 결과가 소스와 같은지 본다. Orca는 빌드하지 않고 그대로 설치한다.
       - run: bun run build
-      - run: git diff --exit-code
-      - name: Version goes up by one
+      - name: Committed build matches the source
+        run: git diff --exit-code || { echo "::error::worker.mjs or index.html is out of date. Run \"bun run build\" with Bun 1.4.5 and commit the result."; exit 1; }
+      - name: Version is one above main
         if: github.event_name == 'pull_request'
         run: node scripts/check-version.ts HEAD^1
 
@@ -68,7 +69,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: The manifest asks for the same Orca
+      - name: Manifest requires this Orca version
         run: test "$(jq -r .engines.orca orca-plugin.json)" = ">=$ORCA_VERSION"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:

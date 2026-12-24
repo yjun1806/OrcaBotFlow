@@ -16,9 +16,9 @@ Bot Flow runs as a trusted worker, with the access of your own user account. The
 - Text from a bot, a chat or a remote host that runs code in the panel or the worker
 - Bot Flow changing a bot, a job, a chat or a file, or doing anything beyond the [permissions it lists](../README.md#security-and-privacy)
 
-Redaction is best effort. A credential or address that slips through on your own screen is a bug: open a normal issue with a made-up value of the same shape.
+Redaction is best effort. A credential or email address that slips through on your own screen is a bug: open a regular issue with a made-up value in the same format.
 
-Problems in Orca itself belong in [Orca's security policy](https://github.com/stablyai/orca/security/policy).
+Report problems in Orca itself through [Orca's security policy](https://github.com/stablyai/orca/security/policy).
 
 ## Supported versions
 

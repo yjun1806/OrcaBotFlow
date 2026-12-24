@@ -7,18 +7,18 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/listing/cover.webp",
-    "alt": "Bot Flow: you ask, a bot starts and hands the job on, and the panel shows every bot on one timeline"
+    "alt": "Bot Flow: you ask, a bot starts and hands work on to another bot, and the panel shows every bot on one timeline"
   },
   "screenshots": [
     {
       "path": "assets/listing/paths-light.webp",
-      "alt": "One instruction traced through the timeline to the jobs it led to, next to an opened job with who requested it and its latest updates",
+      "alt": "One instruction traced through the timeline to the jobs it led to, next to an open job that shows who requested it and its latest updates",
       "caption": "Trace an instruction, or open a job to see who requested it and what it is doing now",
       "theme": "light"
     },
     {
       "path": "assets/listing/paths-dark.webp",
-      "alt": "One instruction traced through the timeline to the jobs it led to, next to an opened job with who requested it and its latest updates",
+      "alt": "One instruction traced through the timeline to the jobs it led to, next to an open job that shows who requested it and its latest updates",
       "caption": "Trace an instruction, or open a job to see who requested it and what it is doing now",
       "theme": "dark"
     },

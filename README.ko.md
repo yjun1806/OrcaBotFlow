@@ -180,7 +180,7 @@ flowchart LR
 - **핸드오프 연결은 휴리스틱입니다.** 화살표는 Orca의 기록이 아니라 가장 잘 맞는 메시지를 찾은 결과입니다.
 - **지시가 누락되거나 시각이 없을 수 있습니다.** Orca는 대화의 마지막 100개 항목만, 타임스탬프 없이 반환합니다. Bot Flow는 패널이 열려 있는 동안 들어온 지시에만 시각을 표시합니다.
 - **Orca의 내부 API에 의존합니다.** Orca 업데이트로 호환성이 깨지면 공개된 `orca` CLI로 폴백합니다. 이때 아바타는 이름의 첫 글자로 대체됩니다.
-- **macOS에서만 검증했습니다.** Windows와 Linux도 지원하도록 구현했지만 테스트하지 않았습니다.
+- **macOS에서만 검증했습니다.** Windows와 Linux에서는 자동 테스트만 통과했고, 실제 패널은 아직 확인하지 않았습니다.
 
 <details>
 <summary>기술 노트</summary>
@@ -199,7 +199,7 @@ flowchart LR
 
 TypeScript로 작성했습니다. 패널은 `panel/`에, Orca를 읽는 워커는 `src/`에 있습니다. `worker.mjs`와 `index.html`은 빌드 산출물이므로 직접 수정하지 않습니다. zod를 번들에 포함해, 따로 설치할 런타임 의존성이 없습니다.
 
-설치, 검사, PR 절차는 [CONTRIBUTING.md](.github/CONTRIBUTING.md)에 있습니다. 이슈와 PR은 한국어나 영어로 쓰면 됩니다.
+개발 환경 준비, 검사, PR 절차는 [CONTRIBUTING.md](.github/CONTRIBUTING.md)(영문)에 있습니다. 이슈와 PR은 한국어나 영어로 쓰면 됩니다.
 
 버전은 `0.0.N` 형식이며 `main`에 변경을 병합할 때마다 N을 1 올립니다.
 
