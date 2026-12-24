@@ -19,14 +19,18 @@ type Mark = Moved & { phase: string; at: number | null; busy: boolean; limit: Li
 /** rev는 무엇이든 달라진 차례, turn은 어느 에이전트가 일을 시작하거나 멈춘 차례다. 차례는 늘기만 하므로, 앞서 본 것과 같으면 그사이 달라진 것이 없다. */
 type State = Change & { turn: number; marks: ReadonlyMap<string, Mark> }
 type Key = string | null | undefined
-/** limit은 지금 사용 한도에 걸려 멈춘 것만 돌려준다. 이 컴퓨터의 상태에는 한도가 적히지 않아 늘 null이다. */
-export type Signal = Change & { turn: number; of: (key: Key) => Moved | null; at: (key: Key) => number | null; busy: (key: Key) => boolean; limit: (key: Key, now: number) => Limit | null }
+/** limit은 지금 사용 한도에 걸려 멈춘 것만 돌려준다. 이 컴퓨터의 상태에는 한도가 적히지 않아 늘 null이다. lifted는 한도에 걸렸다가 풀렸다고 Orca가 적어 둔 것이다. */
+export type Signal = Change & { turn: number; of: (key: Key) => Moved | null; at: (key: Key) => number | null; busy: (key: Key) => boolean; limit: (key: Key, now: number) => Limit | null; lifted: (key: Key, now: number) => boolean }
 let count = 0
 const change = (): Change => ({ rev: count += 1, since: Date.now() })
 
 export const signalOf = ({ rev, since, turn, marks }: State): Signal => {
   const of = (key: Key) => marks.get(key ?? '') ?? null
-  return { rev, since, turn, of, at: (key) => of(key)?.at ?? null, busy: (key) => !!of(key)?.busy, limit: (key, now) => { const mark = of(key); return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null } }
+  return {
+    rev, since, turn, of, at: (key) => of(key)?.at ?? null, busy: (key) => !!of(key)?.busy,
+    limit: (key, now) => { const mark = of(key); return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null },
+    lifted: (key, now) => { const limit = of(key)?.limit; return !!limit && !inForce(limit, now) }
+  }
 }
 type Row = { [field: string]: unknown; status?: unknown; state?: unknown; children?: unknown; backgroundTasks?: unknown; updatedAt?: unknown; usageLimitContinue?: unknown }
 /** 말을 마쳤어도 뒤에서 도는 명령이나 하위 에이전트가 있으면 Orca는 일하는 것으로 본다. */

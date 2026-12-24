@@ -2,6 +2,7 @@ import { mailOf, reachBack, readMail } from '../mail/box.ts'
 import type { Traced } from '../mail/handoffs.ts'
 import { WINDOW } from '../mail/origin.ts'
 import { isAway } from '../orca/reach.ts'
+import { roomNow } from '../orca/room.ts'
 import { type Kept, readSignal, type Signal, still } from '../orca/signal.ts'
 import { get } from '../orca/reads.ts'
 import type { Bot, BotFlow, Lang, Letter, Next } from '../types.ts'
@@ -28,10 +29,10 @@ const readLetters = async (host: string, lists: Promise<BotLists[]>, signal: Sig
   return mailOf(host)
 }
 
-/** 자기 대화가 사용 한도에 걸려 멈춘 봇. 대화 여럿이 걸렸으면 Orca의 앱처럼 가장 먼저 풀리는 것을 고른다. */
-export const limitsOf = (bots: readonly Pick<BotLists, 'id' | 'chats'>[], signal: Signal | null, now: number) => new Map(bots.map(({ id, chats }) => {
-  const found = chats.flatMap((chat) => { const limit = signal?.limit(chat.id, now); return limit ? [{ ...limit, since: signal?.at(chat.id) ?? null }] : [] })
-  return [id, found.sort((a, b) => a.at - b.at)[0] ?? null] as const
+/** 자기 대화가 사용 한도에 걸려 멈춘 봇. 대화 여럿이 걸렸으면 지금 이어서 할 수 있는 것을, 없으면 Orca의 앱처럼 가장 먼저 풀리는 것을 고른다. */
+export const limitsOf = (bots: readonly Pick<BotLists, 'id' | 'host' | 'chats'>[], signal: Signal | null, now: number, room = roomNow) => new Map(bots.map(({ id, host, chats }) => {
+  const found = chats.flatMap((chat) => { const limit = signal?.limit(chat.id, now), since = signal?.at(chat.id) ?? null; return limit ? [{ ...limit, since, ...(room({ host, session: chat.id, limit, since }, now) ? { open: true } : {}) }] : [] })
+  return [id, found.sort((a, b) => Number(!!b.open) - Number(!!a.open) || a.at - b.at)[0] ?? null] as const
 }))
 
 const REST_MS = 12_000 // 달라진 것이 없어도 이만큼마다 한 번은 모두 살펴본다
