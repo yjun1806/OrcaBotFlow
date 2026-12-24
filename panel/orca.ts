@@ -1,4 +1,5 @@
 import type { Face, Flow, Lang, Opened, Roster } from '../src/types.ts'
+import type { Spot } from './story.ts'
 
 /** 화면이 작업자에게 묻는 것. src/index.ts의 이름과 맞물린다. */
 export type Wanted = { groups: { id: string; bots: string[] }[]; lang: Lang }
@@ -7,7 +8,7 @@ type Requests = {
   'bots.face': [{ id: string }, Face]
   'flow.read': [Wanted, Flow]
   'flow.last': [Wanted, Flow | null]
-  'chat.open': [{ bot: string; chat: string | null; item: number | null }, Opened]
+  'chat.open': [{ bot: string } & Spot, Opened]
 }
 declare global {
   var orca: {

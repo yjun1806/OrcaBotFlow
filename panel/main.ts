@@ -12,7 +12,7 @@ import { load, request, save, type Wanted } from './orca.ts'
 import { patch, refill } from './patch.ts'
 import { settingsView } from './settings.ts'
 import { flip, START, type State } from './state.ts'
-import { openingOf } from './story.ts'
+import { openingOf, type Spot } from './story.ts'
 import { icon, type Icon } from './icons.ts'
 import { duration, elapsed, esc, heldFor, measured } from './text.ts'
 import { flowView, type Shown, summary } from './view.ts'
@@ -210,11 +210,11 @@ const finish = () => {
   readNow()
 }
 let flashing = 0
-/** 봇의 대화나 답할 질문을 Orca 창에 연다. 다른 컴퓨터의 봇은 몇 초 걸려, 그동안 누른 자리를 흐리게 한다. */
-const talk = async (bot: string, chat: string | null, item: number | null) => {
+/** 봇의 대화나 맡은 작업의 대화, 답할 질문을 Orca 창에 연다. 다른 컴퓨터의 봇은 몇 초 걸려, 그동안 누른 자리를 흐리게 한다. */
+const talk = async (bot: string, spot: Spot) => {
   if (state.opening) return
-  set({ opening: openingOf(bot, chat, item) })
-  const { opened } = await request('chat.open', { bot, chat, item }, 30_000).catch((error: unknown) => { console.error('대화를 열지 못했습니다:', error); return { opened: false } })
+  set({ opening: openingOf(bot, spot) })
+  const { opened } = await request('chat.open', { bot, ...spot }, 30_000).catch((error: unknown) => { console.error('대화를 열지 못했습니다:', error); return { opened: false } })
   set({ opening: '', flash: opened ? '' : t.notOpened(nameOf(bot)), floating: state.floating && !opened })
   clearTimeout(flashing) // 앞의 안내를 지우려던 시계가 새 안내를 일찍 지우지 않게 한다
   if (!opened) flashing = window.setTimeout(() => set({ flash: '' }), FLASH_MS)
@@ -262,7 +262,7 @@ const shut = (all: boolean) => {
 }
 document.addEventListener('click', ({ target }) => {
   const to = closest(target, 'talk')
-  if (to?.talk) return void talk(to.talk, to.chat ?? null, Number(to.item) || null)
+  if (to?.talk) return void talk(to.talk, { chat: to.chat ?? null, item: Number(to.item) || null, dispatch: to.dispatch ?? null })
   const pressed = Object.entries(PRESS).flatMap(([name, press]) => { const data = closest(target, name); return data ? [() => press(data[name] ?? '', data)] : [] })
   returning(() => { for (const press of pressed) press() })
   // 빈 곳을 누르면 닫힌다. 펼친 글은 읽고 긁어 갈 수 있게 눌러도 그대로 둔다.

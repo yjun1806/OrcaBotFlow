@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-flow",
   "name": "Bot Flow",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it and what needs your answer, on one timeline per group.",
   "icon": "assets/icon.png",
   "cover": {

@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 import { watchAsks } from './alert/watch.ts'
 import { faceOf } from './bots/faces.ts'
-import { OPEN, openAsk } from './bots/open.ts'
+import { OPEN, openAsk, openJob } from './bots/open.ts'
 import { readRoster } from './bots/roster.ts'
 import { keepTeams } from './flow/keep.ts'
 import { pickedIn, readFlow } from './flow/read.ts'
@@ -25,8 +25,8 @@ export default (orca: Orca): void => {
     return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing('봇 얼굴 조회 실패')) : { image: null, emoji: null }
   })
   orca.panels.handle('chat.open', async (input): Promise<Opened> => {
-    const { bot: id, chat, item } = OPEN.parse(input), bot = await botOf(id)
-    return bot ? once(`open ${id} ${item ?? chat ?? ''}`, () => openAsk(orca.host, bot, { item, chat })).catch(failing('봇 대화 열기 실패')) : { opened: false }
+    const { bot: id, chat, item, dispatch } = OPEN.parse(input), bot = await botOf(id)
+    return bot ? once(`open ${id} ${dispatch ?? item ?? chat ?? ''}`, () => (dispatch ? openJob(bot, dispatch) : openAsk(orca.host, bot, { item, chat }))).catch(failing('봇 대화 열기 실패')) : { opened: false }
   })
   orca.panels.handle('flow.read', (input) => {
     const key = JSON.stringify(input)

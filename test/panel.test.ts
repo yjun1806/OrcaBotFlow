@@ -212,6 +212,14 @@ test('펼친 작업은 시작부터 지금까지 시간 순서로 나오고, 누
   assert.match(shown(''), /하나<\/b><\/span>에게 받은 일.*앞의 말.*에게 받은 답.*답의 제목.*지금 하는 말.*접기/s)
   assert.deepEqual([shown('').includes('자세한 내용'), shown('m').includes('자세한 내용')], [false, true])
 })
+test('펼친 일마다 그 대화를 여는 단추가 있고, 맡은 에이전트가 없는 작업에는 없다', () => {
+  const button = (item: Work) => /<button class="chip"[^>]*data-talk="2"([^>]*)>/.exec(story(item, '2', { ...START, job: item.id, opening: openingOf('2', { dispatch: 'ctx_1' }) }, AT))?.[1]?.trim().replace(/ title=.*/, '')
+  assert.equal(button(work('j', { dispatch: 'ctx_1' })), 'data-dispatch="ctx_1" aria-busy="true"')
+  assert.equal(button(work('k', { dispatch: 'ctx_2' })), 'data-dispatch="ctx_2" aria-busy="false"') // 여는 중인 작업만 흐려진다
+  assert.equal(button(work('c', { kind: 'chat' })), 'data-chat="c" aria-busy="false"')
+  assert.equal(button(work('h', { kind: 'chat', home: true })), 'data-chat="h" aria-busy="false"')
+  assert.equal(button(work('n')), undefined)
+})
 test('말풍선을 누르면 첫 문단 대신 전문이 나온다', () => {
   const item = team([said('t1', '첫 문단', { body: '첫 문단\n\n둘째 문단' })]), shown = (open: string) => flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open }, AT).includes('둘째 문단')
   assert.deepEqual([shown(''), shown('t1')], [false, true])
@@ -220,7 +228,7 @@ test('답을 기다리는 일을 누르면 그 질문의 번호로 열고, 번�
   const ask = (id: string, number: number | null) => ({ id, number, title: `일 ${id}`, text: '', at: 1, chat: 'c' }), home = { ...group([{ ...bot('a'), asks: [ask('1', 7), ask('2', 8), ask('3', null)] }]) }
   const rows = (opening = '') => [...flowView([{ group: home, title: '', layout: layout(home) }], { ...START, opening }, 10).matchAll(/<button class="ask fade"[^>]*>/g)].map(([tag]) => [/data-item="(\d+)"/.exec(tag)?.[1], /aria-busy="(\w+)"/.exec(tag)?.[1]])
   assert.deepEqual(rows(), [['7', 'false'], ['8', 'false'], [undefined, 'false']])
-  assert.deepEqual(rows(openingOf('a', 'c', 8)).map(([, busy]) => busy), ['false', 'true', 'false']) // 같은 대화의 질문이어도 누른 것만 흐려진다
+  assert.deepEqual(rows(openingOf('a', { chat: 'c', item: 8 })).map(([, busy]) => busy), ['false', 'true', 'false']) // 같은 대화의 질문이어도 누른 것만 흐려진다
 })
 test('그림을 붙인 말에는 그림 수가, 그림만 보낸 말에는 장수가 나온다', () => {
   const told = (id: string, text: string, pictures?: number): Told => ({ id, bot: 'a', chat: 'c', text, at: 5, exact: true, ...(pictures ? { pictures } : {}) })

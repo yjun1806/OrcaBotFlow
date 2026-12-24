@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { linkTo, openerOf } from '../src/bots/link.ts'
-import { openAsk } from '../src/bots/open.ts'
+import { openAsk, openChat, openJob } from '../src/bots/open.ts'
 import { bundleOf } from '../src/orca/app.ts'
+import { placeIn, windowHost } from '../src/orca/place.ts'
+import type { RawSession } from '../src/orca/shapes.ts'
 import type { Host } from '../src/plugin.ts'
 
 const bot = { id: '876e-9dce', name: '봇', host: '' }
@@ -22,4 +24,27 @@ test('질문이 있으면 대화 대신 답하는 화면을 연다', async () =>
   const opened: string[] = []
   assert.deepEqual(await openAsk(never, bot, { item: 258, chat: 'c' }, async (link) => { opened.push(link) }), { opened: true })
   assert.deepEqual(opened, ['orca://bot/876e-9dce?botItem=258'])
+})
+test('대화는 번호로, 터미널의 에이전트는 자리 이름으로 탭을 찾고, 자리를 모르면 없는 것으로 본다', () => {
+  const agent = (more: Partial<RawSession>): RawSession => ({ orcaSessionId: null, paneKey: null, worktreeId: 'w', state: 'working', ...more } as RawSession)
+  const agents = [agent({ orcaSessionId: 's1', paneKey: 'structured-agent-session-s1:leaf', worktreeId: 'repo::/a b', hostId: 'ssh:box' }), agent({ paneKey: 'tab:pane' }), agent({ orcaSessionId: 's2' }), agent({ orcaSessionId: 's3', paneKey: 'tab3:pane3', worktreeId: null })]
+  assert.deepEqual(placeIn(agents, 's1'), { worktreeId: 'repo::/a b', tabId: 'structured-agent-session-s1', leafId: 'leaf', on: 'ssh:box' })
+  assert.deepEqual(placeIn(agents, 'tab:pane'), { worktreeId: 'w', tabId: 'tab', leafId: 'pane', on: 'local' })
+  assert.deepEqual(['s2', 's3', '없음'].map((key) => placeIn(agents, key)), [null, null, null])
+})
+test('다른 컴퓨터는 등록된 번호로 부르고, 이름이 같은 SSH 연결과 헷갈리지 않는다', () => {
+  const hosts = [{ id: 'ssh-1', name: 'Studio', kind: 'ssh' }, { id: 'e 1', name: 'Studio', kind: 'environment' }]
+  assert.deepEqual([windowHost(hosts, 'Studio'), windowHost(hosts, 'e 1')], ['runtime:e%201', 'runtime:e%201'])
+  assert.throws(() => windowHost(hosts, '없는 컴퓨터'))
+})
+test('맡은 작업은 그 일을 하는 에이전트의 대화를 열고, 못 찾으면 다른 것을 열지 않는다', async () => {
+  const asked: string[][] = [], show = (found: boolean) => async (key: string, host: string) => { asked.push([key, host]); return found }
+  assert.deepEqual(await openJob({ host: 'Studio' }, 'ctx_1', show(true), async (dispatch) => `s-${dispatch}`), { opened: true })
+  assert.deepEqual(asked, [['s-ctx_1', 'Studio']])
+  assert.deepEqual(await openJob({ host: '' }, 'ctx_1', show(false), async () => 's'), { opened: false })
+  assert.deepEqual(await openJob({ host: '' }, 'ctx_1', async () => { throw new Error('끊김') }, async () => 's'), { opened: false })
+  assert.deepEqual([await openJob({ host: '' }, 'ctx_1', show(true), async () => null), asked.length], [{ opened: false }, 2]) // 누가 맡았는지 모르면 찾아보지도 않는다
+})
+test('다른 컴퓨터의 대화는 탭이 열려 있으면 봇의 공간을 거치지 않고 바로 연다', async () => {
+  assert.deepEqual(await openChat(never, { ...bot, host: 'Studio' }, 'c', async (key, host) => key === 'c' && host === 'Studio'), { opened: true })
 })

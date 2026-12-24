@@ -26,7 +26,7 @@ export type Wait = { id: string; title: string; text: string; at: number | null;
 /** 다음 예약. */
 export type Next = { at: number; title: string }
 
-/** 봇이 지금 하는 일 하나. 맡은 작업이거나 사람과의 대화다. */
+/** 봇이 지금 하는 일 하나. 맡은 작업이거나 사람과의 대화다. dispatch는 Orca가 작업을 맡긴 번호로, 맡은 에이전트의 대화를 찾을 때 쓴다. */
 export type Work = Omit<Live, 'run'> & {
   id: string
   kind: 'job' | 'chat'
@@ -34,6 +34,7 @@ export type Work = Omit<Live, 'run'> & {
   note?: Said | null
   agent: string
   where: string
+  dispatch?: string | null
   state: string
   at: number | null
   home?: boolean
