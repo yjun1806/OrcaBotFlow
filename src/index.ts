@@ -1,17 +1,18 @@
 import * as z from 'zod/mini'
 import { watchAsks } from './alert/watch.ts'
-import { faceOf } from './bots/faces.ts'
+import { faceOf, facePart } from './bots/faces.ts'
 import { OPEN, openAsk, openJob } from './bots/open.ts'
 import { readRoster } from './bots/roster.ts'
 import { keepTeams } from './flow/keep.ts'
 import { pickedIn, readFlow } from './flow/read.ts'
 import type { Orca } from './plugin.ts'
-import type { Bot, Face, Flow, Opened } from './types.ts'
+import type { Bot, FacePart, Flow, Opened } from './types.ts'
 import { failing, once } from './util/run.ts'
 
 const RECENT_MS = 120_000 // 이보다 오래된 것은 그사이 달라졌을 만하므로 먼저 보여 주지 않는다
-const FACE = z.object({ id: z.string() })
-const roster = () => once('bots', readRoster).catch(failing('봇 목록 조회 실패'))
+const FACE = z.object({ id: z.string(), from: z._default(z.number().check(z.int(), z.gte(0)), 0) })
+const roster = (maxAge?: number) => once('bots', () => readRoster(maxAge)).catch(failing('봇 목록 조회 실패'))
+const CHOOSING_MS = 5_000 // 고르는 화면에는 방금 만든 봇도 곧 나와야 한다
 const botOf = async (id: string): Promise<Bot | undefined> => (await roster()).bots.find((bot) => bot.id === id)
 
 export default (orca: Orca): void => {
@@ -19,10 +20,10 @@ export default (orca: Orca): void => {
   keepTeams(orca)
   let last: { key: string; flow: Flow } | null = null
 
-  orca.panels.handle('bots.list', roster)
-  orca.panels.handle('bots.face', async (input): Promise<Face> => {
-    const { id } = FACE.parse(input), bot = await botOf(id)
-    return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing('봇 얼굴 조회 실패')) : { image: null, emoji: null }
+  orca.panels.handle('bots.list', () => roster(CHOOSING_MS))
+  orca.panels.handle('bots.face', async (input): Promise<FacePart> => {
+    const { id, from } = FACE.parse(input), bot = await botOf(id)
+    return bot ? once(`face ${id} ${from}`, () => facePart(id, from, () => faceOf(id, bot.host))).catch(failing('봇 얼굴 조회 실패')) : { image: null, emoji: null }
   })
   orca.panels.handle('chat.open', async (input): Promise<Opened> => {
     const { bot: id, chat, item, dispatch } = OPEN.parse(input), bot = await botOf(id)

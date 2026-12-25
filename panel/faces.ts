@@ -3,7 +3,10 @@ import { rulesOf, type Shade, shadesIn, share } from './tones.ts'
 
 // 얼굴은 한 번만 받아 작게 줄여 둔다. 화면의 모든 얼굴이 규칙 하나를 함께 쓴다. 봇의 색도 이때 얼굴에서 고른다.
 const PIXELS = 96, SAMPLE = 48
+const AGAIN_MS = 30_000 // 받지 못한 얼굴을 다시 받기까지
+const AT_ONCE = 30, REST_MS = 4_000 // Orca는 화면이 짧은 동안 보내는 요청의 수를 제한한다. 봇이 많으면 이만큼씩 나누어 받는다
 let looks: ReadonlyMap<string, string> = new Map()
+let failed: ReadonlyMap<string, number> = new Map() // 받지 못한 얼굴과 다시 받을 때
 let rules: ReadonlyMap<string, string> = new Map()
 let shades: ReadonlyMap<string, readonly Shade[]> = new Map()
 let teams: readonly (readonly string[])[] = []
@@ -34,11 +37,26 @@ export const tint = (groups: readonly (readonly string[])[] = teams): void => {
   teams = groups
   write('tones', rulesOf(new Map(groups.flatMap((ids) => [...share(ids, shades)]))))
 }
-export const loadFaces = async (list: readonly Pick<Bot, 'id' | 'look'>[], ask: (id: string) => Promise<Face>): Promise<void> => { await Promise.all(list.filter(({ id, look }) => looks.get(id) !== look).map(async ({ id, look }) => {
-  looks = new Map([...looks, [id, look]])
-  const none = { rule: '', shades: [] }, found = look ? await ask(id).then((face) => looked(id, face)).catch((error: unknown) => { console.error('봇 얼굴을 그리지 못했습니다:', error); return none }) : none
+type Known = Pick<Bot, 'id' | 'look'>
+const NONE = { rule: '', shades: [] }
+const loadFace = async ({ id, look }: Known, ask: (id: string) => Promise<Face>): Promise<void> => {
+  const found = look ? await ask(id).then((face) => looked(id, face)).catch((error: unknown) => {
+    console.error('봇 얼굴을 그리지 못했습니다:', error)
+    failed = new Map([...failed, [id, Date.now() + AGAIN_MS]])
+    looks = new Map([...looks].filter(([bot]) => bot !== id))
+    return NONE
+  }) : NONE
   rules = new Map([...rules, [id, found.rule]])
   shades = new Map([...shades, [id, found.shades]])
   write('faces', [...rules.values()].join('\n'))
   tint()
-})) }
+}
+/** 처음 보거나 바뀐 얼굴만 받는다. 받지 못한 것은 조금 뒤에 다시 받는다. */
+export const loadFaces = async (list: readonly Known[], ask: (id: string) => Promise<Face>): Promise<void> => {
+  const due = list.filter(({ id, look }) => looks.get(id) !== look && (failed.get(id) ?? 0) <= Date.now())
+  looks = new Map([...looks, ...due.map(({ id, look }) => [id, look] as const)])
+  for (let i = 0; i < due.length; i += AT_ONCE) {
+    if (i) await new Promise((done) => setTimeout(done, REST_MS))
+    await Promise.all(due.slice(i, i + AT_ONCE).map((bot) => loadFace(bot, ask)))
+  }
+}

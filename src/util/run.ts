@@ -17,6 +17,15 @@ export const once = <T>(key: string, run: () => Promise<T>): Promise<T> => {
   return now
 }
 
+/** ms만큼 기다린다. 이것 때문에 프로그램이 끝나지 못하는 일은 없다. */
+export const pause = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms).unref() })
+
+/** ms 안에 끝나면 그 결과를, 늦으면 spare를 돌려준다. 하던 일은 뒤에서 이어지고, 늦게 실패한 것은 다음에 할 때 드러난다. */
+export const within = <T>(run: Promise<T>, ms: number, spare: T): Promise<T> => {
+  run.catch(() => {})
+  return Promise.race([run, pause(ms).then(() => spare)])
+}
+
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 export const codeOf = (error: unknown): unknown => (typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined)
 /** 자세한 까닭은 기록에만 남기고, 화면에는 무엇이 실패했는지만 알린다. */

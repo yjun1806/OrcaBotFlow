@@ -78,8 +78,9 @@ test('빌드가 줄여 적은 시간도 같은 길이로 읽는다', () => {
   assert.equal(millis(built), 320)
 })
 test('지난번에 본 것이 남아 있으면 언제 것인지 적는다', () => {
-  const data = { at: new Date(2026, 0, 2, 9, 30).getTime(), truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [] }
-  assert.deepEqual([subline({ ...START, data, recalled: true }), subline({ ...START, data })], ['09:30 상태, 새로 읽는 중', ''])
+  const data = { at: new Date(2026, 0, 2, 9, 30).getTime(), truncated: false, partial: [], offline: [], off: [], people: [], hosts: [], groups: [] }
+  const late = data.at + 3 * 24 * 3_600_000
+  assert.deepEqual([subline({ ...START, data, recalled: true }, data.at + 60_000), subline({ ...START, data, recalled: true }, late), subline({ ...START, data })], ['09:30 상태, 새로 읽는 중', '1월 2일 09:30 상태, 새로 읽는 중', ''])
 })
 test('그룹 안에서 주고받은 적이 없는 봇은 그래프에 줄이 없고 카드만 나온다', () => {
   const alone = layout(group([bot('1', work('x')), bot('2')]))
@@ -140,7 +141,7 @@ test('내가 한 봇에게 이어서 한 말은 말풍선 하나에 모이고, �
   know([{ id: '1', name: '하나', host: '', look: '' }, { id: '2', name: '둘', host: '', look: '' }])
   const item = team([said('t1', '이걸 하자'), said('t2', '저것도 하자')])
   assert.deepEqual(layout(item).rows.map((row) => [row.type, row.events.length]), [['told', 2], ['start', 1]])
-  assert.match(page(item), /나 → 하나: 이걸 하자 \/ 저것도 하자.*class="count pop"[^>]*>2<.*class="subject">저것도 하자<.*하나 → 둘, 작업 시작/s)
+  assert.match(page(item), /나 → 하나: 이걸 하자 \/ 저것도 하자.*class="count pop"[^>]*>2<.*class="subject"[^>]*>저것도 하자<.*하나 → 둘, 작업 시작/s)
   // 누르면 두 말이 모두 나온다. 사이에 다른 일이 있거나 다른 봇에게 한 말이면 모으지 않는다.
   assert.equal([...flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open: 't2' }, AT).matchAll(/class="line"/g)].length, 2)
   assert.deepEqual(layout(team([said('t1', '이걸 하자', { at: AT - 1 }), said('t2', '저것도 하자', { at: AT + 1 })])).rows.map((row) => row.type), ['told', 'start', 'told'])
@@ -186,7 +187,7 @@ test('읽지 못한 봇은 쉬는 봇과 따로 나오고, 지운 봇은 나오�
   assert.deepEqual(told(group([bot('1')])), [true, false, false, false])
   assert.deepEqual(told(group([bot('1')], { unread: ['2'] })), [false, false, true, true])
   assert.deepEqual(told(group([], { unread: ['1', '2'] })), [false, true, false, true])
-  const top = (item: GroupFlow) => headline({ ...START, groups: [{ id: 'g', name: '', bots: ['1', '2'] }], data: { at: AT, truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [item] } })
+  const top = (item: GroupFlow) => headline({ ...START, groups: [{ id: 'g', name: '', bots: ['1', '2'] }], data: { at: AT, truncated: false, partial: [], offline: [], off: [], people: [], hosts: [], groups: [item] } })
   assert.deepEqual([top(group([bot('1')])), top(group([bot('1')], { unread: ['2'] }))], ['작업 중인 봇이 없습니다', '읽지 못한 봇이 있습니다'])
 })
 test('말풍선을 누르면 다음 말을 듣기 전까지 시킨 일과, 거기서 다시 넘어간 일이 이어진다', () => {

@@ -1,5 +1,5 @@
 /* 설정: 그룹마다 카드 하나, 봇은 눌러서 넣고 뺀다. 흰 바탕에 테두리가 있는 것은 모두 누르거나 적는 자리다. */
-#settings { display: grid; gap: var(--s2); margin-top: var(--s1); }
+#settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); margin-top: var(--s1); }
 .done-button { flex: none; height: var(--h2); margin: calc(var(--s0) * -1) var(--s2) 0 0; padding: 0 var(--s3); background: var(--ink); color: var(--bg); font-size: var(--f1); font-weight: var(--w3); }
 .done-button:hover { background: color-mix(in srgb, var(--ink) 84%, var(--bg)); }
 .done-button:disabled { background: var(--fill); color: var(--muted); cursor: default; }
@@ -12,8 +12,8 @@
 .pick-head input:focus { outline: none; border-color: var(--ink); }
 .pick-head .icon-button { margin-right: calc(var(--s2) * -1); }
 .host { margin-top: var(--s3); }
-.host p { display: flex; justify-content: space-between; align-items: center; min-height: var(--h1); margin-bottom: var(--s1); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
-.host-name { display: inline-flex; align-items: center; gap: var(--s1); }
+.host p { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--s2); min-height: var(--h1); margin-bottom: var(--s1); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.host-name { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; overflow-wrap: anywhere; }
 .host .text-button { color: var(--ink); }
 .pills { display: flex; flex-wrap: wrap; gap: var(--s2); }
 /* 알약: 고르면 테두리와 글자가 진해지고 더하기가 체크로 바뀐다. 폭은 그대로라 옆 알약이 밀리지 않는다. */
@@ -26,6 +26,7 @@
 .pill:active { background: var(--fill); }
 .pill[aria-pressed=true] { border-color: var(--ink); color: var(--ink); }
 .none { margin-top: var(--s3); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.none:only-child { margin-top: 0; }
 .add { display: inline-flex; align-items: center; justify-self: start; gap: var(--s1); height: var(--h2); margin-left: var(--s1); padding: 0 var(--s2); color: var(--muted); font-size: var(--f1); font-weight: var(--w2); }
 .add:hover { background: var(--hover); color: var(--ink); }
 .add:active { background: var(--press); }

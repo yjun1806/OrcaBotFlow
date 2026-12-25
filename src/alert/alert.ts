@@ -17,9 +17,9 @@ export const withBot = ({ id, name }: Pick<Bot, 'id' | 'name'>, asks: readonly A
 
 /** 이번에 알게 된 것. asks는 지금 기다리는 모든 일이고, read는 제대로 읽은 봇이다. */
 export type Look = { asks: BotAsk[]; read: ReadonlySet<string> }
-/** 화면이 방금 읽은 것에서 고른다. 화면이 물은 봇인데 이번에 읽지 못했으면 앞서 알던 것을 그대로 두고, 그룹에서 뺐거나 지운 봇의 것은 버린다. */
-export const fromFlow = ({ groups, people, partial }: Pick<Flow, 'groups' | 'people' | 'partial'>, picked: readonly string[], before: readonly BotAsk[]): Look => {
-  const names = new Map(people.map((bot) => [bot.id, bot.name])), found = groups.flatMap((group) => group.bots).filter((bot) => !partial.includes(bot.id)), read = new Set(found.map((bot) => bot.id))
+/** 화면이 방금 읽은 것에서 고른다. 화면이 물은 봇인데 이번에 읽지 못했으면 앞서 알던 것을 그대로 두고, 그룹에서 뺐거나 지운 봇의 것은 버린다. 봇 기능을 꺼 둔 컴퓨터(off)의 봇은 묻는 것이 없지만 읽은 것도 아니다. 다시 켰을 때 이미 알린 질문을 또 알리지 않는다. */
+export const fromFlow = ({ groups, people, partial, off }: Pick<Flow, 'groups' | 'people' | 'partial' | 'off'>, picked: readonly string[], before: readonly BotAsk[]): Look => {
+  const open = people.filter((bot) => !off.includes(bot.host)), names = new Map(open.map((bot) => [bot.id, bot.name])), found = groups.flatMap((group) => group.bots).filter((bot) => names.has(bot.id) && !partial.includes(bot.id)), read = new Set(found.map((bot) => bot.id))
   return { read, asks: inOrder([...found.flatMap(({ id, asks }) => withBot({ id, name: names.get(id) ?? '' }, asks)), ...before.filter((ask) => !read.has(ask.bot) && names.has(ask.bot) && picked.includes(ask.bot))]) }
 }
 /** 같은 일이라도 묻는 말이 달라지면 새로 묻는 것이다. */

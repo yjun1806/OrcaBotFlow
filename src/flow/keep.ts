@@ -1,6 +1,6 @@
 import { savedGroups, withRoster } from '../bots/groups.ts'
 import { reach } from '../orca/reach.ts'
-import { get, READS } from '../orca/reads.ts'
+import { knock } from '../orca/reads.ts'
 import type { Orca } from '../plugin.ts'
 import { messageOf, pool } from '../util/run.ts'
 import { keepHeard } from './told.ts'
@@ -12,7 +12,7 @@ export const keepTeams = (orca: Orca): void => {
   const failed = (error: unknown) => console.error('봇이 들은 말을 읽지 못했습니다:', messageOf(error))
   const look = async () => {
     const teams = (await savedGroups(orca)).filter((bots) => bots.length > 1)
-    await pool(await withRoster(teams.flat()), 2, (bot) => reach(bot.host, () => keepHeard(bot), () => get(READS.working(), bot.host)).catch(failed))
+    await pool(await withRoster(teams.flat()), 2, (bot) => reach(bot.host, () => keepHeard(bot), () => knock(bot.host)).catch(failed))
   }
   const plan = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => { void look().catch(failed).finally(() => plan(EVERY_MS)) }, ms) }
   orca.storage.onDidChange(({ key }) => { if (key === 'groups') plan(SOON_MS) })

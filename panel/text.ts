@@ -8,6 +8,14 @@ export const clock = (time: number): string => { const d = new Date(time); retur
 /** 앞으로 올 때. 오늘이 아니면 날짜도 적는다. 한 주짜리 한도는 며칠 뒤에 풀린다. */
 export const moment = (time: number, now: number): string => { const d = new Date(time); return d.toDateString() === new Date(now).toDateString() ? clock(time) : t.onDay(d.getMonth(), d.getDate(), clock(time)) }
 
+const HALF_DAY = 43_200_000
+/** 시각만으로는 오늘로 읽히는 지난 때. 자정을 막 넘긴 뒤의 어젯밤은 시각만 적어도 안다. */
+const isOld = (time: number, now: number): boolean => now - time > HALF_DAY && new Date(time).toDateString() !== new Date(now).toDateString()
+/** 지난 때. 오래된 것은 날짜도 적는다. */
+export const past = (time: number, now: number): string => (isOld(time, now) ? moment(time, now) : clock(time))
+/** 좁은 자리에 적는 지난 때. 오래된 것은 시각 대신 날짜만 적는다. */
+export const stamp = (time: number, now: number): string => { const d = new Date(time); return isOld(time, now) ? t.day(d.getMonth(), d.getDate()) : clock(time) }
+
 export const duration = (ms: number): string => {
   const minutes = Math.floor(ms / 60_000)
   if (minutes < 1) return t.underMinute

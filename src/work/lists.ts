@@ -1,4 +1,4 @@
-import { get, isMissing, READS } from '../orca/reads.ts'
+import { get, isClosed, isMissing, READS } from '../orca/reads.ts'
 import type { RawChat } from '../orca/shapes.ts'
 import { marksOf, SAFE_MS, type Signal } from '../orca/signal.ts'
 import type { Ask, Bot, Said, Wait } from '../types.ts'
@@ -33,11 +33,13 @@ const dueOf = ({ at, worked, marks, moved, bot }: Kept, signal: Signal | null, n
   if (age >= (!signal ? (bot.host ? AWAY_MS : HERE_MS) : marks !== marked(signal, bot) ? (bot.host ? AWAY_MS : BUSY_MS) : bot.asks.length ? (bot.host ? AWAY_MS : MOVED_MS) : SAFE_MS)) return 'all'
   return moved === 'jobs' && now - worked >= soon ? 'jobs' : null
 }
+/** 봇을 함께 쓰는 다른 사람의 홈 대화인지. 거기에서 한 말은 내가 시킨 것이 아니다. */
+export const isMates = ({ homeOf }: Pick<RawChat, 'homeOf'>): boolean => !!homeOf && homeOf !== 'owner'
 export const timeOf = (value: string | number | null | undefined): number | null => (value == null ? null : typeof value === 'number' ? value : Date.parse(value) || null)
 
 type Who = Pick<Bot, 'id' | 'name' | 'host'>
 const readJobs = async ({ id, name, host }: Who): Promise<Job[] | null> => {
-  const work = await get(READS.jobs({ id, name }), host).catch(() => null)
+  const work = await get(READS.jobs({ id, name }), host).catch((error: unknown) => (isClosed(error) ? { items: [] } : null)) // 봇 기능이 꺼져 있으면 맡긴 일도 없는 것으로 본다. 꺼져 있다는 말은 화면 위에 따로 나온다
   return work && work.items.flatMap((job) => (job.state ? [{ // 상태가 없는 것은 아직 시작하지 않은 자리다
     id: job.id, bot: id, host, title: mask(job.title), note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null,
     agent: job.agent ?? '', where: mask(job.workspace), state: job.state, at: job.startedAt ?? null, dispatch: job.dispatchId ?? null, source: job.source?.title ?? null
@@ -46,7 +48,7 @@ const readJobs = async ({ id, name, host }: Who): Promise<Job[] | null> => {
 /** 사람에게 묻는 일과 기다리는 일. 묻는 일을 읽으면 상태마다 몇 건인지도 함께 오므로, 그 수가 그대로면 기다리는 일은 다시 읽지 않는다. */
 const readItems = async ({ id, name, host }: Who, old: Kept | undefined, now: number) => {
   const read = () => get(READS.waits({ id, name }), host).then((found) => ({ waits: waitsOf(found, now), held: found.counts?.waiting ?? found.items.length }), () => null)
-  const asked = get(READS.asks({ id, name }), host).catch((error: unknown) => (isMissing(error) ? { items: [], counts: null } : null)) // 할 일 목록이 없는 Orca에서는 이 칸만 비운다
+  const asked = get(READS.asks({ id, name }), host).catch((error: unknown) => (isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null)) // 할 일 목록이 없는 Orca에서는 이 칸만 비운다
   const [found, first] = await Promise.all([asked, old ? null : read()]), counts = found?.counts ? JSON.stringify(found.counts) : null
   if (found?.counts && !found.counts.waiting) return { found, waiting: { waits: [], held: 0 }, counted: { counts, at: now } }
   if (old && counts !== null && counts === old.counted.counts && now - old.counted.at < SAFE_MS) return { found, waiting: null, counted: old.counted }
@@ -65,7 +67,7 @@ export const readBot = async (who: Who, signal: Signal | null = null): Promise<B
   }
   const [chats, jobs, { found, waiting, counted }] = await Promise.all([get(READS.chats({ id, name }), host).catch(() => null), readJobs(who), readItems(who, old, at)])
   const bot: BotLists = {
-    id, host, partial: !chats || !jobs || !found, asksRead: !!found, chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
+    id, host, partial: !chats || !jobs || !found, asksRead: !!found && !('closed' in found && found.closed), chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
     asks: found ? asksOf(found.items, at) : old?.bot.asks ?? [], // 잠깐 못 읽은 것을 「묻는 것이 없음」으로 보이지 않는다
     waits: waiting?.waits ?? old?.bot.waits ?? [], held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null, jobs: jobs ?? []

@@ -90,9 +90,9 @@ test('그룹 밖에 맡긴 일은 그룹의 카드 아래에 제목을 따로 �
   assert.ok(outside.indexOf('data-lane="out"') < outside.indexOf('data-key="still"'), '쉬는 봇보다 위에 놓인다')
   assert.doesNotMatch(view(group([])), /data-key="outside"/)
 })
-test('그룹 밖에서 막히거나 한도에 걸린 일도 그 구역에 나온다', () => {
+test('그룹 밖에서 한도에 걸린 일도 그 구역에 나오고, 내 답이 필요한 일은 맨 위에 나온다', () => {
   const after = (item: BotFlow) => view(group([item])).split('data-key="outside"')[1]?.split('data-key="still"')[0] ?? ''
-  assert.match(after(bot('out', show('밖', 'blocked'))), /data-key="rest-밖"/)
+  assert.match(view(group([bot('out', show('밖', 'blocked'))])).split('class="timeline"')[0] ?? '', /data-key="asks"[^]*data-key="stuck-밖"/) // 내 답이 있어야 이어지는 일은 그룹의 질문과 함께 맨 위에 나온다
   assert.match(after({ ...bot('out'), limit: { at: NOW + 60 * MIN, auto: true, since: ago(5) } }), /data-key="stop-out"[\s\S]*사용 한도/)
 })
 test('그룹 밖에 맡긴 일도 작업 수, 맡긴 봇의 일, 새로 시작한 일, 내 답을 기다리는 일에 들어간다', () => {

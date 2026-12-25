@@ -37,8 +37,8 @@ export const crowd = (now: number, size = 8, lang: Lang = 'ko') => {
   const told: Told[] = [{ id: 't1', bot: 'c1', chat: 'home', text: words.told[0] ?? '', at: ago(181), exact: true }, { id: 't2', bot: 'c1', chat: 'home', text: words.told[1] ?? '', at: ago(96), exact: true }]
   const bots = members.map(([id]): BotFlow => ({ id, seen: ago(2), asks: id === 'c1' ? asks : [], waits: [], held: 0, next: null, work: jobs.filter((job) => job.bot === id).slice(0, id === 'c1' ? 1 : 3).map(work) }))
   return {
-    roster: { bots: people, offline: [], hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }] },
+    roster: { bots: people, offline: [], off: [], hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }] },
     groups: [{ id: 'crowd', name: words.shop, bots: members.map(([id]) => id) }],
-    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, unread: [], outside: [] }] })
+    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, unread: [], outside: [] }] })
   }
 }

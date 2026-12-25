@@ -2,11 +2,11 @@ import { get, type Reader, READS } from '../orca/reads.ts'
 import type { RawChat, RawSession, RawTalk } from '../orca/shapes.ts'
 import { type Moved, quiet, type Signal } from '../orca/signal.ts'
 import type { Doing, Lang, Live, Work } from '../types.ts'
-import { put, tail } from '../util/maps.ts'
+import { only, put } from '../util/maps.ts'
 import { mask } from '../util/text.ts'
 import { askedOf, moreOf, type Plan, type Run, watcher } from './asked.ts'
 import { helpersOf, waitingOn } from './helpers.ts'
-import type { BotLists } from './lists.ts'
+import { type BotLists, isMates } from './lists.ts'
 import { askedIn, liveChat, needsHuman } from './live.ts'
 
 let watches: ReadonlyMap<string, ReturnType<typeof watcher>> = new Map() // 컴퓨터마다 따로 지켜본다
@@ -18,13 +18,14 @@ export const watchOf = (host: string): ReturnType<typeof watcher> => {
   return made
 }
 
+const KEEP_MS = 120_000 // 이만큼 다시 읽지 않은 대화는 멈춘 것이라 버린다. 수로 자르면 그보다 많은 대화가 일할 때 매번 모두 다시 읽는다
 let talks: ReadonlyMap<string, { at: number; mark: number | null; read: RawTalk }> = new Map()
 /** 대화의 끝부분. 앞서 읽은 뒤로 달라지지 않았으면 그것을 쓴다. */
 const readTalk = async (chat: string, host: string, mark: Moved | null, ask: Reader): Promise<RawTalk | null> => {
   const old = talks.get(chat), now = Date.now()
   if (old && quiet(old, mark, now)) return old.read
   const read = await ask(READS.chat(chat), host).catch(() => null)
-  if (read) talks = tail(put(talks, chat, { at: now, mark: mark?.rev ?? null, read }), 100)
+  if (read) talks = only(put(talks, chat, { at: now, mark: mark?.rev ?? null, read }), ({ at }) => now - at < KEEP_MS)
   return read
 }
 
@@ -35,12 +36,13 @@ export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { 
   const read = await readTalk(chat.id, bot.host, signal?.of(chat.id) ?? null, ask)
   if (read) seen(chat.id, read)
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id }
-  const asked = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }))
+  const heard = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }))
+  const asked = heard?.kind === 'direct' && !heard.mine && isMates(chat) ? { ...heard, kind: 'message' as const } : heard
   // 메시지는 자주 와서 그때마다 새 시작으로 보지 않는다.
   const at = asked && ['schedule', 'direct'].includes(asked.kind) ? asked.at ?? watch.startOf({ bot: bot.id, chat: chat.id, asked }, Date.now()) : null
   const title = asked && (chat.home || asked.kind === 'schedule') ? asked.title : chat.home ? '' : mask(chat.title)
   const moved = signal?.at(chat.id) ?? session.updatedAt ?? null
-  const live: Live = read ? liveChat(read, moved, lang) : { run: null, doing: null, now: null, before: null }
+  const live: Live = liveChat(read ?? { entries: [] }, moved, lang) // 대화를 읽을 수 없는 에이전트도 일하는 중인 것은 Orca가 안다
   const sure = asked && (!asked.long || at !== null) // 긴 말은 지켜보던 중에 들어온 것만 사람이 시킨 일로 본다
   const helpers = helpersOf(signal, chat.id), doing: Doing | null = needsHuman(session.state) ? { kind: 'blocked', since: moved } : waitingOn(live.doing, helpers, !!signal?.behind(chat.id))
   return { ...live, doing, helpers, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...(asked.pictures ? { pictures: asked.pictures } : {}) } : null }

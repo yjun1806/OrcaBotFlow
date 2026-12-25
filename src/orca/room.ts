@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 import type { Limit } from '../types.ts'
 import { put, tail } from '../util/maps.ts'
 import { once } from '../util/run.ts'
+import { offsetOf, shifted } from './clock.ts'
 import { call } from './link.ts'
 
 // 계정을 바꾸면 한도는 풀리지만, Orca에는 앞 계정이 풀리는 때로 잡아 둔 예약이 한동안 남는다.
@@ -26,7 +27,7 @@ export const roomNow = ({ host, session, limit, since }: Stopped, now: number, a
   const key = `${host} ${limit.at}`, old = rooms.get(key)
   if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS)) { // 터미널에서 도는 에이전트는 계정을 물을 수 없다
     void once(`room ${key}`, async () => {
-      const open = await ask('agentSession.accountUsage', { sessionId: session }, host).then((value) => roomIn(value, limit, since), () => false)
+      const open = await ask('agentSession.accountUsage', { sessionId: session }, host).then((value) => roomIn(shifted(value, offsetOf(host)), limit, since), () => false)
       rooms = tail(put(rooms, key, { at: now, open }), KEPT)
     })
   }

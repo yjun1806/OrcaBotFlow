@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Orca 1.4.316 or later" src="https://img.shields.io/badge/Orca-1.4.316%2B-1da786?style=flat-square">
+  <img alt="Orca 1.4.318 or later" src="https://img.shields.io/badge/Orca-1.4.318%2B-1da786?style=flat-square">
   <img alt="Tested on macOS" src="https://img.shields.io/badge/tested_on-macOS-55751d?style=flat-square">
   <img alt="In English and Korean" src="https://img.shields.io/badge/languages-English_·_한국어-9b4872?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-6e7781?style=flat-square"></a>
@@ -41,9 +41,11 @@ Bot Flow observes and never orchestrates: your bots split, delegate and execute 
 
 ## Install
 
+Bot Flow requires the Orca desktop app, version 1.4.318 or later. The panel does not open in Orca on the web or on mobile.
+
 On [Bot Flow's page](https://orca.dev/plugins/yjun1806/orcabotflow) in the Orca plugin directory, click **Open in Orca** and approve the installation.
 
-To install from a terminal, run the command below. It lists the permissions the plugin requests and prints an approval command. Run that command too to finish.
+To install from a terminal, run the command below. It lists the permissions the plugin requests and prints an approval command. Run that command too to finish. On Linux, the command may be named `orca-ide` instead of `orca`.
 
 ```sh
 orca plugin install yjun1806/OrcaBotFlow
@@ -167,8 +169,8 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
 | Gray arrow | A job delegated from one bot to another. A faded arrow is a message between bots that did not start a job |
 | Moving dashes | A running job. Each lane leaves the border of its avatar, merges into one trunk at "Now" and branches off to the bot's card |
 | Icon on a lane | The current action, such as running a command, editing, reading or thinking. Its name and elapsed time are on the right. Narrow panels show only the time |
-| Pause icon and solid line | A job waiting for a background command, a delegated subtask or an answer from the bot that delegated it |
-| Orange card | A question that needs your answer. When you scroll past it, it stays within reach as a button at the bottom |
+| Pause icon and solid line | A job waiting for a background command, a delegated subtask or an answer from the bot that delegated it. The label on the right, "Awaiting result" or "Asking bot", says which |
+| Orange card | A question that needs your answer, or a job that cannot continue until you answer or approve. When you scroll past it, it stays within reach as a button at the bottom |
 | **N** | A job started within the last minute |
 | Avatar and arrow before a job | The bot that delegated it. A person icon marks a job you requested yourself |
 | Icon next to the elapsed time | The agent running the job, such as Claude, Codex or Gemini |
@@ -191,11 +193,13 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 **Work delegated outside the group.** When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards. The section leaves out that bot's other work and disappears when the delegated work ends. A bot that belongs to another group appears only in that group's timeline. Work delegated more than 12 hours ago is not shown.
 
-**Stopped and idle.** A bot with no running job is stopped, idle or waiting for a person. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job or chat that cannot continue until a person answers or approves is listed separately, in orange, as "Needs you". If the bot has filed a question from the same chat, only the question appears. A bot paused in Orca is labeled "Paused" and shows no next scheduled run. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
+**Stopped and idle.** A bot with no running job is stopped, idle or waiting for a person. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job or chat that cannot continue until a person answers or approves is listed with the open questions at the top, under "waiting for your answer". If the bot has filed a question from the same chat, only the question appears. A bot paused in Orca is labeled "Paused" and shows no next scheduled run. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
 
 **Groups.** Open "Choose bots" with the button to the left of Pause. A bot belongs to one group at a time. Click a group title to collapse it.
 
-**Status bar and notifications.** The status bar item appears only while a question is open, and clicking it opens the one that has waited longest. Work listed as "Needs you" is not included in its count. Desktop notifications are off by default and can be enabled at the bottom of the "Choose bots" screen. Questions snoozed in Orca appear in neither the panel, the status bar nor the notifications.
+**Status bar and notifications.** The status bar item appears only while a question is open, and clicking it opens the one that has waited longest. Jobs that wait for an answer or approval without a filed question are not included in its count. Desktop notifications are off by default and can be enabled at the bottom of the "Choose bots" screen. Questions snoozed in Orca appear in neither the panel, the status bar nor the notifications.
+
+**When a read fails.** If the panel cannot read your bots or your saved groups, it shows a notice that fits the cause and retries automatically. Click **Try again** to retry at once. If a change to your groups or the notification setting cannot be saved, a **Save again** button appears. If bots are turned off in the Orca settings of a host, a notice at the top of the panel explains how to turn them on. Jobs and questions on that host cannot be read, so its bots may appear as idle.
 
 **Localization and accessibility.** The panel follows Orca's language: Korean when Orca is in Korean, English otherwise. Animations are disabled when the system is set to reduce motion.
 
@@ -240,6 +244,7 @@ flowchart TB
 - **Instructions can be missing or have no timestamp.** Orca returns only the last 100 entries of a chat, without timestamps. Bot Flow shows a time only for instructions that arrived while the panel was open.
 - **It relies on an internal Orca API.** If an update breaks compatibility, Bot Flow falls back to the public `orca` CLI, and avatars become initials.
 - **Usage limits in a local bot's own chat are not shown.** Orca does not report them. Limits on the jobs delegated to a local bot are shown.
+- **Details vary by agent.** Orca provides no transcript for some terminal agents. While running, their jobs show "Working" instead of the current action. The only progress text shown is a progress note, if the bot left one.
 - **It is verified on macOS only.** On Windows and Linux, the automated tests pass, but the panel has not been tried there.
 
 <details>

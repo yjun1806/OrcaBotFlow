@@ -14,7 +14,7 @@ export const SHAPES = {
     bots: list({ id: s, name: s, agent: text, specialty: text, paused: z.catch(z.nullish(z.boolean()), null), server: maybe({ name: s, on: s }) }),
     unreachable: z.nullish(list({ name: s }))
   }),
-  chats: z.object({ chats: list({ id: s, title: text, home: z.optional(z.boolean()), closed: z.optional(z.boolean()), lastActivityAt: z.nullish(z.union([s, z.number()])), lastAsked: text }) }),
+  chats: z.object({ chats: list({ id: s, title: text, home: z.optional(z.boolean()), homeOf: z.catch(text, null), closed: z.optional(z.boolean()), lastActivityAt: z.nullish(z.union([s, z.number()])), lastAsked: text }) }),
   jobs: z.object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n, source: z.catch(maybe({ title: text }), null) }) }),
   asks: z.object({ items: list({
     uid: s, number: n, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
@@ -41,10 +41,10 @@ export const SHAPES = {
     }),
     transcript: maybe({ messages: list({
       role: s, timestamp: n, completedAt: n,
-      blocks: list({ type: s, text, name: text, state: text, input: z.catch(maybe({ description: text }), null), failure: z.catch(maybe({ kind: text, usageLimit: z.catch(maybe({ resetsAt: n }), null) }), null) })
+      blocks: list({ type: s, text, name: text, state: text, callId: z.catch(text, null), input: z.catch(maybe({ description: text }), null), failure: z.catch(maybe({ kind: text, usageLimit: z.catch(maybe({ resetsAt: n }), null) }), null) })
     }) })
   }),
-  chat: z.object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
+  chat: z.object({ entries: list({ kind: s, role: text, text, name: text, state: text, tools: z.catch(z.nullish(list({ name: text, state: text })), null) }) })
 }
 
 type Shapes = { [K in keyof typeof SHAPES]: z.infer<(typeof SHAPES)[K]> }

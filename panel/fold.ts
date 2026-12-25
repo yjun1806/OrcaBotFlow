@@ -4,12 +4,12 @@ import { DOING, icon, type Icon } from './icons.ts'
 import { held, type Layout, MORE, type Solo } from './layout.ts'
 import { botKey } from './related.ts'
 import type { State } from './state.ts'
-import { labelOf, titleOf } from './story.ts'
+import { kindIn, labelOf, titleOf } from './story.ts'
 import { esc } from './text.ts'
 import { t } from './words.ts'
 
 const MARKS = 4, KINDS = 4 // 한 줄로 접은 카드에 늘어놓는 상태의 수, 나머지 봇의 줄에 세어 적는 상태의 가짓수
-const iconOf = (work: Work): Icon => (held(work) ? 'pause' : DOING[work.doing?.kind ?? 'unknown'])
+const iconOf = (work: Work): Icon => (held(work) ? 'pause' : DOING[kindIn(work.doing)])
 
 /** 봇이 많은 그룹에서 이 카드를 펼쳐 둘지. 카드나 위의 얼굴을 눌렀을 때와, 그래프에서 그 봇의 작업을 눌렀을 때 펼친다. */
 export const isOpen = ({ id, jobs }: Solo, state: State): boolean => state.card === id || state.open === botKey(id) || jobs.some((work) => work.id === state.job)
@@ -21,7 +21,7 @@ export const cover = (id: string, name: string, jobs: readonly Work[], open: boo
 /** 한 줄로 접은 카드. 마지막에 시작한 일을 준 봇과 제목, 하는 일마다 상태 아이콘 하나를 둔다. */
 export const brief = (jobs: readonly Work[], bot: string): string => {
   const last = jobs.at(-1), shown = jobs.length > MARKS ? jobs.slice(1 - MARKS) : jobs, rest = jobs.length - shown.length
-  return `${last ? giverMark(last, bot) : ''}<span class="brief" data-key="brief">${last ? esc(titleOf(last)) : ''}</span><span class="marks" data-key="marks">${rest ? `<small>+${rest}</small>` : ''}${shown.map((work) => `<i class="${held(work) ? 'held' : ''}" data-key="mark-${esc(work.id)}">${icon(iconOf(work))}</i>`).join('')}</span>`
+  return `${last ? giverMark(last, bot) : ''}<span class="brief" data-key="brief" dir="auto">${last ? esc(titleOf(last)) : ''}</span><span class="marks" data-key="marks">${rest ? `<small>+${rest}</small>` : ''}${shown.map((work) => `<i class="${held(work) ? 'held' : ''}" data-key="mark-${esc(work.id)}">${icon(iconOf(work))}</i>`).join('')}</span>`
 }
 /** 「+12」. 두 자리를 넘으면 얼굴 자리에 들어가지 않는다. */
 export const plus = ({ folded, lanes }: Layout): string => `+${Math.min(99, folded.length || (lanes.at(-1)?.bots.length ?? 0))}`

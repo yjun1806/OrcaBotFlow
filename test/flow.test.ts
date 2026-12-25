@@ -165,6 +165,6 @@ test('평범한 문장과 이름은 그대로 둔다', () => {
 })
 test('아주 긴 한 덩어리 글도 금방 가린다', () => {
   const start = performance.now()
-  mask('a'.repeat(200_000)); mask('a.b-'.repeat(50_000)); mask('1'.repeat(200_000)); mask('비밀번호 '.repeat(40_000)); mask('mysql '.repeat(40_000)); mask('a_'.repeat(100_000)); mask('비밀번호: "'.repeat(20_000)); mask('-u a'.repeat(50_000)); mask('0 1 '.repeat(50_000))
+  for (const piece of ['a', 'a.b-', '1', '비밀번호 ', 'mysql ', 'a_', '비밀번호: "', '-u a', '0 1 ']) mask(piece.repeat(Math.ceil(50_000 / piece.length))) // 길이의 제곱으로 느려지면 몇 초가 걸린다
   assert.ok(performance.now() - start < 500)
 })

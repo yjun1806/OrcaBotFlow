@@ -11,8 +11,8 @@ export const crewMark = (work: Work): string => {
   const { length } = crewOf(work), [short, long] = t.crew(length)
   return length ? `<b class="crew-count pop" data-key="crew" title="${long}">${icon('fork')}${short}</b>` : ''
 }
-const rowOf = ({ id, title, doing, since }: Helper, now: number) =>
-  `<p class="kid fade" role="listitem" data-key="kid-${esc(id)}">${icon(doing ? DOING[doing] : 'fork')}<span class="title" title="${esc(title)}">${esc(title) || t.untitled}</span><span class="do">${doing ? t.doing[doing][0] : ''}</span>${since ? `<span data-since="${since}">${measured(elapsed(now - since))}</span>` : ''}</p>`
+const rowOf = ({ id, title, doing: known, since }: Helper, now: number, doing = known && known in DOING ? known : null) =>
+  `<p class="kid fade" role="listitem" data-key="kid-${esc(id)}">${icon(doing ? DOING[doing] : 'fork')}<span class="title" dir="auto" title="${esc(title)}">${esc(title) || t.untitled}</span><span class="do">${doing ? t.doing[doing][0] : ''}</span>${since ? `<span data-since="${since}">${measured(elapsed(now - since))}</span>` : ''}</p>`
 /** 펼친 작업의 「지금」 아래에, 하위 에이전트마다 맡은 일과 지금 하는 동작, 시작한 뒤로 흐른 시간을 한 줄로 적는다. */
 export const crewList = (work: Work, now: number): string => {
   const crew = crewOf(work), rest = crew.length - ROWS, [, label] = t.crew(crew.length)

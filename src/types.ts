@@ -2,7 +2,8 @@
 export type Lang = 'ko' | 'en'
 
 export type Said = { text: string; at: number | null }
-export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'asks' | 'background' | 'think' | 'limit'
+/** busy는 일하는 중이지만 Orca가 출력을 읽지 못하는 에이전트라 무엇을 하는지는 모르는 것이다. */
+export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'asks' | 'background' | 'think' | 'busy' | 'limit'
 /** 사용 한도에 걸려 멈춘 것. at은 한도가 풀리거나 이어서 할 때, auto는 Orca가 알아서 이어서 하는지다. open은 계정을 바꾸어 그때를 기다리지 않고 지금 이어서 할 수 있는 것이다. */
 export type Limit = { at: number; auto: boolean; open?: boolean }
 /** blocked는 사람이 답하거나 승인해야 이어지는 것, asks는 작업이 자기를 맡긴 봇에게 묻고 기다리는 것이다. limit은 한도에 걸린 일에만 있고, 언제 풀리는지 모르면 없다. */
@@ -19,7 +20,7 @@ export type Pass = Letter & { job: string | null }
 
 export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
 /** sign은 같은 말인지 맞춰 볼 때 쓰는 앞머리다. long은 직접 한 말치고 길다는 뜻이다. 봇이 스스로 걸어 둔 한 번짜리 예약일 수 있다. */
-export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; sign?: string }
+export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; mine?: boolean; sign?: string }
 
 /** 사람의 답을 기다리는 일. */
 export type Ask = { id: string; number: number | null; title: string; text: string; at: number | null; chat: string | null }
@@ -52,6 +53,8 @@ export type Bot = { id: string; name: string; about: string; host: string; look:
 /** 연결된 컴퓨터는 Orca에 등록된 이름을, 이 컴퓨터는 운영체제의 종류만 담는다. */
 export type Machine = { id: string; name?: string; os?: string }
 export type Face = { image: string | null; emoji: string | null }
+/** 얼굴의 한 부분. 그림이 더 남았으면 next가 다음에 받을 자리다. */
+export type FacePart = Face & { next?: number }
 
 /** 사람이 봇에게 직접 한 말. Orca에는 말한 때가 남지 않아, 지켜보던 중에 들은 것만 exact다. 나머지의 at은 앞뒤로 받은 메시지에서 짐작한 자리다. */
 export type Told = { id: string; bot: string; chat: string; text: string; body?: string | null; pictures?: number; at: number; exact: boolean }
@@ -61,6 +64,7 @@ export type BotFlow = { id: string; seen: number | null; asks: Ask[]; waits: Wai
 /** waits는 기다리는 일 가운데 새것 몇 건이고, held는 전체 수다.
  * unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. outside는 이 그룹의 봇이 맡긴 일을 하는, 어느 그룹에도 없는 봇이다. 맡긴 일만 담는다. */
 export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[]; outside: BotFlow[] }
-export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
-export type Roster = { bots: Bot[]; offline: string[]; hosts: Machine[] }
+export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; off: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
+/** off는 Orca 설정에서 봇 기능을 꺼 둔 컴퓨터다. 봇의 이름은 그대로 오지만 맡긴 일과 묻는 일은 읽을 수 없다. */
+export type Roster = { bots: Bot[]; offline: string[]; off: string[]; hosts: Machine[] }
 export type Opened = { opened: boolean }

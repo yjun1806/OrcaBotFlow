@@ -9,11 +9,12 @@ const IDLE_MS = 20_000 // 화면을 닫으면 연결도 닫는다
 const OPEN_MS = 1_000 // 여는 중이면 이만큼까지 기다린다. 요청이 몰릴 때 저마다 새로 연결하지 않게 한다
 const AGAIN_MS = 30_000 // 열지 못했으면 이만큼 지난 뒤에 다시 연다. 그동안은 요청마다 새로 연결한다
 const GREET_MS = 8_000 // 연결은 받았는데 인사에 답하지 않는 컴퓨터가 있다. 이만큼 기다리고 버린다
-const REPLY_MS = 5_000 // 잠자기에서 깨면 끊긴 줄 모르는 연결이 남는다. 이만큼 답이 없으면 버린다
+const REPLY_MS = 5_000 // 잠자기에서 깨면 끊긴 줄 모르는 연결이 남는다. 답을 기다리는데 이만큼 아무것도 오지 않으면 버린다
+const LONG_MS = 45_000 // 상대가 아직 하는 중이라고 알리면 이만큼까지 더 기다린다
 
 /** 연결에 쓰는 주소와 열쇠. 연결 모듈에 그대로 넘기기만 하고, 읽거나 적지 않는다. */
 export type Connection = { endpoint: string; hostPublicKeyB64: string; credential: unknown }
-type Reply = { id?: string; ok?: boolean; result?: unknown }
+type Reply = { id?: string; ok?: boolean; result?: unknown; _keepalive?: unknown }
 type Send = (method: string, params: unknown, timeoutMs: number, envelope: unknown, signal?: AbortSignal, options?: { prepareRequest?: unknown; beforeSend?: () => void }) => Promise<Reply>
 type Socket = { send(data: unknown): void; terminate(): void; on(event: string, listener: (...args: never[]) => void): void }
 type Handshake = { helloText(): string; sealAuth(credential: unknown, options: { clientCapabilities: unknown }): unknown; classifyAuthReply(text: string): { kind: string }; channel: { sealText(text: string): unknown } }
@@ -29,6 +30,7 @@ export type Parts = {
   REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES: number
   remoteRuntimeConnectOptions(options: { maxPayload: number }): unknown
   remoteRuntimeUnavailableError(message?: string): Error
+  remoteRuntimeTimeoutError?(): Error
   invalidRemoteRuntimeResponseError(message: string): Error
   remoteRuntimeReadyError(ready: unknown, context: { pairingStage: string }): Error | null
   acceptSealedReady(handshake: Handshake, frame: unknown): unknown
@@ -63,15 +65,17 @@ const partsOf = (from: string): Parts => {
 }
 
 /** free는 요청이 차지한 자리를 돌려준다. 연결 모듈은 한 프로세스에서 답을 기다리는 요청을 512개까지만 받으므로, 끝난 요청이 자리를 쥐고 있으면 그 뒤로는 모두 거절된다. */
-type Waiting = { resolve: (reply: Reply) => void; reject: (error: Error) => void; free: () => void; timer: NodeJS.Timeout }
+type Waiting = { at: number; resolve: (reply: Reply) => void; reject: (error: Error) => void; free: () => void; timer: NodeJS.Timeout }
 /** 암호화 연결을 맺고, 준비되면 요청을 보내는 함수를 돌려준다. */
 export const dial = (parts: Parts, connection: Connection, handshake: Handshake, onEnd: () => void) => new Promise<Open>((ready, fail) => {
   const socket = new parts.Socket(connection.endpoint, parts.remoteRuntimeConnectOptions({ maxPayload: parts.REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES }))
-  let stage: 'hello' | 'auth' | 'open' | 'ended' = 'hello', waiting: ReadonlyMap<string, Waiting> = new Map(), listeners: ReadonlyMap<string, Listener> = new Map(), idle: NodeJS.Timeout | undefined
+  let stage: 'hello' | 'auth' | 'open' | 'ended' = 'hello', waiting: ReadonlyMap<string, Waiting> = new Map(), listeners: ReadonlyMap<string, Listener> = new Map(), idle: NodeJS.Timeout | undefined, silence: NodeJS.Timeout | undefined
+  let last = 0, working = 0 // 무엇이든 마지막으로 받은 때와, 상대가 아직 하는 중이라고 마지막으로 알린 때
   const end = (error: Error) => {
     if (stage === 'ended') return
     stage = 'ended'
     clearTimeout(idle)
+    clearTimeout(silence)
     clearTimeout(greeting)
     for (const { reject, free, timer } of waiting.values()) { clearTimeout(timer); free(); reject(error) }
     waiting = new Map()
@@ -83,12 +87,28 @@ export const dial = (parts: Parts, connection: Connection, handshake: Handshake,
   }
   const greeting = setTimeout(() => end(parts.remoteRuntimeUnavailableError('인사에 답이 없습니다')), GREET_MS)
   const rest = () => { clearTimeout(idle); idle = setTimeout(() => end(parts.remoteRuntimeUnavailableError()), IDLE_MS); idle.unref() }
+  const alive = () => { last = Date.now() }
+  /** 느린 요청 하나 때문에 함께 나간 요청까지 끊지 않도록, 요청이 아니라 연결이 조용한지를 본다. */
+  const watch = () => {
+    clearTimeout(silence)
+    const left = last + REPLY_MS - Date.now()
+    if (!waiting.size || stage === 'ended') return
+    if (left <= 0) return end(parts.remoteRuntimeUnavailableError())
+    silence = setTimeout(watch, left)
+  }
   const settle = (id: string) => { const item = waiting.get(id); clearTimeout(item?.timer); item?.free(); waiting = forget(waiting, id); return item }
+  const late = (id: string, timeoutMs: number) => {
+    const item = waiting.get(id), left = item ? Math.min(working, item.at + LONG_MS) + timeoutMs - Date.now() : 0
+    if (item && left > 0) waiting = put(waiting, id, { ...item, timer: setTimeout(late, left, id, timeoutMs) })
+    else settle(id)?.reject(parts.remoteRuntimeTimeoutError?.() ?? parts.remoteRuntimeUnavailableError())
+  }
   const request: Send = (method, params, timeoutMs, envelope, signal, options = {}) => new Promise((resolve, reject) => {
     if (stage !== 'open') throw parts.remoteRuntimeUnavailableError()
     signal?.throwIfAborted()
     const { requestId, pendingRequest } = parts.prepareRuntimeSocketRequest(connection, method, params, envelope, options.prepareRequest)
-    waiting = put(waiting, requestId, { resolve, reject, free: () => parts.releaseRemoteRuntimePreparedRequest(pendingRequest), timer: setTimeout(() => end(parts.remoteRuntimeUnavailableError()), Math.min(timeoutMs, REPLY_MS)) })
+    const first = !waiting.size
+    waiting = put(waiting, requestId, { at: Date.now(), resolve, reject, free: () => parts.releaseRemoteRuntimePreparedRequest(pendingRequest), timer: setTimeout(late, timeoutMs, requestId, timeoutMs) })
+    if (first) { alive(); watch() }
     try {
       options.beforeSend?.()
       socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)))
@@ -133,12 +153,14 @@ export const dial = (parts: Parts, connection: Connection, handshake: Handshake,
       return ready({ request, listen, rest })
     }
     const reply = parts.parseRemoteRuntimeReplyText(opened.text)
+    if (reply?._keepalive === true) return void (working = Date.now())
     const listener = reply?.id ? listeners.get(reply.id) : undefined
     if (reply && listener) hear(listener, reply)
     else if (reply?.id) settle(reply.id)?.resolve(reply)
   }
   socket.on('open', () => socket.send(handshake.helloText()))
-  socket.on('message', (data: unknown, binary: boolean) => { try { receive(parts.readSealedFrame(data, binary)) } catch (error) { end(error instanceof Error ? error : new Error(messageOf(error))) } })
+  socket.on('upgrade', ({ socket: wire }: { socket?: { on(event: 'data', listener: () => void): void } }) => wire?.on('data', alive)) // 큰 답은 다 받은 뒤에야 message로 온다. 그동안 조금씩 오는 것도 살아 있는 것이다
+  socket.on('message', (data: unknown, binary: boolean) => { alive(); try { receive(parts.readSealedFrame(data, binary)) } catch (error) { end(error instanceof Error ? error : new Error(messageOf(error))) } })
   socket.on('error', (error: Error) => end(parts.remoteRuntimeUnavailableError(error.message)))
   socket.on('close', () => end(parts.remoteRuntimeUnavailableError()))
 })

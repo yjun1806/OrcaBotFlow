@@ -2,8 +2,9 @@ import type { z } from 'zod/mini'
 import { put } from '../util/maps.ts'
 import { codeOf, messageOf } from '../util/run.ts'
 import { ask, type Shape } from './cli.ts'
+import { offsetOf, shifted } from './clock.ts'
 import { call } from './link.ts'
-import { isAway } from './reach.ts'
+import { downError, isAway, isDown } from './reach.ts'
 import { SHAPES } from './shapes.ts'
 
 /** 읽기 하나. 바로 묻는 요청과, 그 길이 막혔을 때 쓸 orca 명령을 함께 담는다. 둘은 같은 것을 돌려준다. */
@@ -38,26 +39,32 @@ const RETRY_MS = 300_000, AGAIN_MS = 60_000 // 막힌 길을 다시 시도하기
 const MISSING = 'method_not_found'
 /** command: 명령으로만 읽는다. direct: 명령도 안 되니 띄우지 않는다. missing: 그 Orca에 없는 기능이라 묻지 않는다. */
 let blocked: ReadonlyMap<string, { until: number; way: 'command' | 'direct' | 'missing' }> = new Map()
+/** 봇 기능을 꺼 둔 Orca인지. 이름과 대화는 그대로 주지만 맡긴 일과 묻는 일은 거절한다. */
+export const isClosed = (error: unknown): boolean => codeOf(error) === 'bots_disabled'
 /** 그 컴퓨터의 Orca에 아직 없는 기능인지. */
 export const isMissing = (error: unknown): boolean => codeOf(error) === MISSING
 
-type Ways = { direct?: typeof call; command?: typeof ask; now?: number }
+type Ways = { direct?: typeof call; command?: typeof ask; now?: number; knock?: boolean }
 /** 하나를 읽는다. 바로 묻는 길이 실패했는데 명령은 되면, 그 요청은 한동안 명령으로 읽는다. 둘 다 모르는 요청이면 한동안 묻지 않는다. */
-export const get = async <T>({ method, params, args, shape }: Read<T>, host = '', { direct = call, command = ask, now = Date.now() }: Ways = {}): Promise<T> => {
+export const get = async <T>({ method, params, args, shape }: Read<T>, host = '', { direct = call, command = ask, now = Date.now(), knock = false }: Ways = {}): Promise<T> => {
+  if (host && !knock && isDown(host, now)) throw downError()
   const key = `${host} ${method}`, old = blocked.get(key), way = old && old.until > now ? old.way : null, missing = (cause?: unknown) => Object.assign(new Error(`이 Orca에는 ${method}가 없습니다`, { cause }), { code: MISSING })
   if (way === 'missing') throw missing()
-  if (way === 'command') return command(args, shape, host)
+  if (way === 'command') return shifted(await command(args, shape, host), offsetOf(host))
   try {
-    return shape.parse(await direct(method, params, host))
+    return shifted(shape.parse(await direct(method, params, host)), offsetOf(host))
   } catch (error) {
-    if (isAway(error) || way === 'direct') throw error // 명령으로 물어도 같다
+    if (isAway(error) || isClosed(error) || way === 'direct') throw error // 명령으로 물어도 같다
     const found = await command(args, shape, host).catch((other: unknown) => {
       const gone = isMissing(error)
       blocked = put(blocked, key, gone ? { until: now + RETRY_MS, way: 'missing' } : { until: now + AGAIN_MS, way: 'direct' })
-      throw gone ? missing(other) : other
+      if (!gone) console.error(`${method}를 읽지 못했습니다. 바로 물은 결과:`, messageOf(error), '/ 명령으로 물은 결과:', messageOf(other))
+      throw gone ? missing(other) : isAway(other) ? error : other // 바로 물었을 때 답은 왔으므로, 명령이 늦은 것을 컴퓨터가 꺼진 것으로 보지 않는다
     })
     console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error))
     blocked = put(blocked, key, { until: now + RETRY_MS, way: 'command' })
-    return found
+    return shifted(found, offsetOf(host))
   }
 }
+/** 꺼진 것으로 본 컴퓨터가 돌아왔는지 확인한다. */
+export const knock = (host: string): Promise<unknown> => get(READS.working(), host, { knock: true })
