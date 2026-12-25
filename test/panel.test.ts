@@ -147,6 +147,11 @@ test('내가 한 봇에게 이어서 한 말은 말풍선 하나에 모이고, �
   assert.deepEqual(layout(team([said('t1', '이걸 하자', { at: AT - 1 }), said('t2', '저것도 하자', { at: AT + 1 })])).rows.map((row) => row.type), ['told', 'start', 'told'])
   assert.deepEqual(layout(team([said('t1', '이걸 하자'), said('t2', '저것도 하자', { bot: '2' })])).rows.map((row) => row.type), ['told', 'told', 'start'])
 })
+test('접힌 말풍선은 이어서 한 말의 수가 몇 자리든 그만큼 넓어지고, 한마디면 넓어지지 않는다', () => {
+  know([{ id: '1', name: '하나', host: '', look: '' }, { id: '2', name: '둘', host: '', look: '' }])
+  const digits = (count: number) => page(team(Array.from({ length: count }, (_, i) => said(`t${i}`, `말 ${i}`)))).match(/data-told[^>]*--digits:(\d+)/)?.[1]
+  assert.deepEqual([1, 2, 9, 10, 120].map(digits), [undefined, '1', '1', '2', '3'])
+})
 test('언제 했는지 모르는 말에는 시각을 적지 않고, 그다음 줄의 시각도 지우지 않는다', () => {
   const times = (told: Told[]) => [...page(team(told)).matchAll(/<article class="(?:told|event)[^]*?<time>(.*?)<\/time>/g)].map((found) => found[1])
   assert.deepEqual(times([said('t1', '가', { at: AT, exact: false })]), ['', '09:30'])
