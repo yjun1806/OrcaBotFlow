@@ -38,10 +38,11 @@ const keysOf = (lives: readonly Live[], itemOf: ReadonlyMap<string, Item>, rootO
     return works.flatMap((live) => { const found = root(live); return found && (split(found) || found.id === only) ? [] : [[live.work.id, only ? `item ${only}` : `said ${said.id}`] as const] })
   }))
   const known = new Map([...byItem, ...bySaid])
-  /** 일을 넘긴 봇이 하는 일이 하나뿐이면 거기에서 나온 일이다. */
+  /** 일을 넘긴 봇이 하는 일이 하나뿐이고 넘기기 전부터 하던 것이면 거기에서 나온 일이다. 서로 넘겨 돌고 돌면 그 고리의 일을 한데 묶는다. */
   const from = ({ bot, work }: Live, seen: readonly string[]): string => {
-    const givers = work.by && work.by.from !== bot ? lives.filter((other) => other.bot === work.by?.from) : [], [giver] = givers
-    return known.get(work.id) ?? (giver && givers.length === 1 && !seen.includes(giver.work.id) ? from(giver, [...seen, work.id]) : `work ${work.id}`)
+    const { by } = work, givers = by && by.from !== bot ? lives.filter((other) => other.bot === by.from) : [], [giver] = givers, path = [...seen, work.id]
+    if (known.has(work.id) || !by || !giver || givers.length > 1 || (giver.work.at ?? 0) > by.at) return known.get(work.id) ?? `work ${work.id}`
+    return path.includes(giver.work.id) ? `work ${path.slice(path.indexOf(giver.work.id)).toSorted()[0]}` : from(giver, path)
   }
   return new Map(lives.map((live) => [live.work.id, from(live, [])]))
 }
@@ -50,7 +51,7 @@ const keysOf = (lives: readonly Live[], itemOf: ReadonlyMap<string, Item>, rootO
 const giverOf = (lead: string, own: Work | null, works: readonly Live[], said: Told | undefined): Giver | null => {
   if (said) return { kind: 'me', bot: '', at: said.exact ? said.at : null }
   if (own?.asked?.kind === 'direct' || own?.asked?.kind === 'schedule') return { kind: own.asked.kind === 'direct' ? 'me' : 'schedule', bot: '', at: own.at }
-  const by = [own, ...works.filter(({ bot }) => bot === lead).map(({ work }) => work)].flatMap((work) => (work?.by && work.by.from !== lead ? [work.by] : [])).toSorted((a, b) => a.at - b.at)[0]
+  const given = (own?.by ? [own] : works.filter(({ bot }) => bot === lead).map(({ work }) => work)).flatMap((work) => (work.by && work.by.from !== lead ? [work.by] : [])).toSorted((a, b) => a.at - b.at), [by] = new Set(given.map((pass) => pass.from)).size === 1 ? given : []
   return by ? { kind: 'bot', bot: by.from, at: by.at } : null
 }
 
@@ -68,9 +69,11 @@ export const bundlesOf = (group: GroupFlow): Bundles => {
   const keys = keysOf(lives, itemOf, rootOf, (root) => under.has(root.id), told)
   const found = [...Map.groupBy(lives, ({ work }) => keys.get(work.id) ?? '')].map(([id, works]): Bundle => {
     const [kind, name = ''] = [id.slice(0, 4), id.slice(5)], item = kind === 'item' ? byId.get(name) ?? null : null, said = told.findLast((one) => (kind === 'said' ? one.said.id === name : one.said.bot === item?.bot && one.works.some((live) => works.includes(live))))?.said
-    const source = kind === 'work' ? byWork.get(name) : undefined, lead = item?.bot ?? source?.bot ?? said?.bot ?? '', own = source?.work ?? works.find(({ bot, work }) => bot === lead && work.kind === 'chat')?.work ?? null
-    const shared = inOrder((under.get(name) ?? []).map((child) => partOf(child.bot, works.flatMap(({ work }) => (itemOf.get(work.id) === child ? [work] : [])), child)))
-    const rest = works.filter(({ work }) => work !== own && !shared.some((part) => part.works.includes(work))).map(({ bot, work }) => partOf(bot, [work], itemOf.get(work.id) !== item ? itemOf.get(work.id) ?? null : null))
+    const source = kind === 'work' ? byWork.get(name) : undefined, lead = item?.bot ?? source?.bot ?? said?.bot ?? ''
+    const shared = inOrder((under.get(name) ?? []).map((child) => partOf(child.bot, works.flatMap(({ work }) => (itemOf.get(work.id) === child ? [work] : [])), child))), others = works.filter(({ work }) => !shared.some((part) => part.works.includes(work)))
+    const own = source?.work ?? others.find(({ bot, work }) => bot === lead && work.kind === 'chat')?.work ?? null
+    // 한 봇이 할 일 하나로 돌리는 작업들은 한 줄이다
+    const rest = [...Map.groupBy(others.filter(({ work }) => work !== own), ({ bot, work }) => { const mine = itemOf.get(work.id); return mine && mine !== item ? `${mine.id} ${bot}` : work.id })].map(([id, same]) => ({ ...partOf(same[0]?.bot ?? '', same.map(({ work }) => work), id === same[0]?.work.id ? null : itemOf.get(same[0]?.work.id ?? '') ?? null), id }))
     return { id, title: item?.title || (kind === 'said' ? said?.text ?? '' : own ? titleOf(own) : ''), said: kind === 'said' && !!said?.text, lead, item, own, by: giverOf(lead, own, works, said), shared, parts: inOrder([...shared, ...rest]), made: item?.made ?? said?.at ?? own?.at ?? Math.min(...works.flatMap(({ work }) => work.at ?? [])) }
   })
   /** 혼자 하는 일은 업무로 묶지 않는다. 제목이 두 번 적힐 뿐이다. 내가 한 말을 다른 봇이 맡아 하면 말과 일이 달라 묶어 둔다. */

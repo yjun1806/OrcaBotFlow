@@ -35,7 +35,7 @@ orca plugin dev unload .
 A change that breaks one of these needs a very good reason:
 
 - **Read-only.** Bot Flow never messages a bot or changes its work.
-- **Private.** No telemetry. Data moves only between the user's own hosts, and job and message text is redacted before it reaches the panel.
+- **Private.** No telemetry. Data moves only between the user's own hosts, and job, item and message text is redacted before it reaches the panel.
 - **Consistent with Orca.** Names and avatars come from Orca, and host icons match the ones Orca uses. Nothing is tailored to one person's setup.
 - **The present first.** The panel shows what is happening now and what led to it. It is not a history.
 - **Calm.** Few lines, few colors, little motion, and no motion when the system asks for less.

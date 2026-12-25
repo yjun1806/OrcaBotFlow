@@ -16,7 +16,7 @@ import { millis } from '../panel/text.ts'
 import { flowView } from '../panel/view.ts'
 import { unreadIn } from '../src/flow/unread.ts'
 import type { BotFlow, GroupFlow, Pass, Told, Work } from '../src/types.ts'
-import { rulesOf, type Shade, shadesIn, share, tone } from '../panel/tones.ts'
+import { palettesOf, rulesOf, type Shade, shadesIn, share, tone } from '../panel/tones.ts'
 
 const pass = (from: string, to: string, more: Partial<Pass> = {}): Pass => ({ id: `${from}>${to}`, from, to, run: null, kind: 'handoff', title: '맥락', body: null, at: 1, job: null, ...more })
 const work = (id: string, more: Partial<Work> = {}): Work => ({ id, kind: 'job', title: `일 ${id}`, agent: 'claude', where: '', state: 'working', at: null, doing: { kind: 'think', since: null }, now: null, before: null, by: null, got: [], ...more })
@@ -305,4 +305,9 @@ test('접힌 카드에도 작업마다 누구에게 받은 일인지 제목 앞�
   assert.match(page(group([bot('1'), bot('2'), bot('3', work('a', by('1')))])), /class="from"[^]*?<\/span><span class="title"[^]*?class="state[^>]*><[^>]*class="agent/) // 얼굴과 화살표 바로 뒤가 제목이고, 에이전트는 상태 칸에 있다
   const lean = crowd(12), html = flowView([{ group: lean, title: '', layout: layout(lean) }], START, AT)
   assert.match(html, /class="from"[^>]*><span class="avatar tiny" data-bot="1"[\s\S]*?class="brief"/)
+})
+
+test('업무를 나눠 맡은 봇은 제 그룹의 색을 쓰고, 어느 그룹에도 없는 봇은 한 곳에서만 색을 받는다', () => {
+  const teams = [{ id: '1', bots: ['가'] }, { id: '2', bots: ['나'] }], items = [{ bot: '나' }, { bot: '밖' }]
+  assert.deepEqual(palettesOf(teams, [{ id: '1', outside: [{ id: '곁' }], items }, { id: '2', outside: [], items }]), [['가', '곁', '밖'], ['나']])
 })

@@ -56,6 +56,33 @@ test('두 보기에 나오는 움직이는 일은 늘 같다', () => {
   const { bundles, loose } = bundlesOf(one), shown = [...bundles.flatMap(({ own, parts }) => [...(own ? [own.id] : []), ...parts.flatMap((part) => part.works.map(({ id }) => id))]), ...loose.flatMap((part) => part.works.map(({ id }) => id))]
   assert.deepEqual(shown.sort(), ['a', 'b', 'c', 'd', 'e'])
 })
+const keysIn = (html: string) => [...html.matchAll(/data-key="([^"]+)"/g)].map(([, key]) => key)
+test('서로 일을 넘긴 봇들의 일은 한 업무로 한 번씩만 나온다', () => {
+  const two = group([bot('이끎', work('a', { by: pass('둘째', '이끎') })), bot('둘째', work('b', { by: pass('이끎', '둘째') }))])
+  assert.deepEqual(shape(two), [[['작업 a', '둘째 작업 b run']], []])
+  const three = group([bot('이끎', work('a', { by: pass('셋째', '이끎') })), bot('둘째', work('b', { by: pass('이끎', '둘째') })), bot('셋째', work('c', { by: pass('둘째', '셋째') }))])
+  assert.deepEqual(shape(three), [[['작업 a', '둘째 작업 b run', '셋째 작업 c run']], []])
+})
+test('이끄는 봇이 나눈 몫을 직접 해도 그 일은 한 줄로만 나온다', () => {
+  const items = [item('윗일', '이끎', 'waiting'), item('제 몫', '이끎', 'working', { parent: '윗일', chat: 'a' }), item('몫', '둘째', 'working', { parent: '윗일', jobs: ['d-b'], at: AT + MIN })]
+  const [bundle] = bundlesOf(group([bot('이끎', work('a', { kind: 'chat' })), bot('둘째', work('b'))], { items })).bundles
+  assert.deepEqual([bundle?.own, bundle?.parts.map((part) => part.id).sort()], [null, ['몫', '제 몫']])
+})
+test('할 일 하나로 도는 작업이 둘이면 한 줄로 묶는다', () => {
+  const by = pass('이끎', '둘째'), one = group([bot('이끎'), bot('둘째', work('a', { by }), work('b', { by, at: AT + MIN }))], { items: [item('x', '둘째', 'working', { jobs: ['d-a', 'd-b'] })], told: [said('t', '해 줘', AT - MIN)] })
+  const { bundles } = bundlesOf(one), keys = keysIn(worksPart(one, START, NOW))
+  assert.deepEqual(bundles.map(({ parts }) => parts.map((part) => part.works.map(({ id }) => id))), [[['a', 'b']]])
+  assert.equal(new Set(keys).size, keys.length)
+})
+test('일을 넘긴 뒤에 시작한 일에는 묶지 않는다', () => {
+  const given = work('c', { by: pass('이끎', '셋째', AT) })
+  assert.deepEqual(shape(group([bot('이끎', work('a', { at: AT + 5 * MIN })), bot('셋째', given)])), [[], ['작업 c', '작업 a']])
+})
+test('이끄는 봇에게 시킨 봇이 여럿이면 누가 시켰는지 적지 않는다', () => {
+  const items = [item('윗일', '이끎', 'waiting'), item('몫 1', '이끎', 'working', { parent: '윗일', jobs: ['d-a'] }), item('몫 2', '이끎', 'working', { parent: '윗일', jobs: ['d-b'] })]
+  const by = (second: string) => bundlesOf(group([bot('이끎', work('a', { by: pass('둘째', '이끎') }), work('b', { by: pass(second, '이끎', AT + MIN) }))], { items })).bundles[0]?.by?.bot
+  assert.deepEqual([by('셋째'), by('둘째')], [undefined, '둘째'])
+})
 test('막힌 일과 사용 한도에 걸린 일은 업무에 남고, 무엇 때문인지 적는다', () => {
   const items = [item('윗일', '이끎', 'waiting'), item('막힘', '둘째', 'working', { parent: '윗일', jobs: ['d-a'] }), item('한도', '셋째', 'working', { parent: '윗일', jobs: ['d-b'] })]
   const one = group([bot('이끎'), bot('둘째', work('a', { doing: { kind: 'blocked', since: AT } })), bot('셋째', work('b', { at: AT + MIN, doing: { kind: 'limit', since: AT, limit: { at: AT + 90 * MIN, auto: true, open: false } } }))], { items })

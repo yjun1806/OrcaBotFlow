@@ -19,10 +19,10 @@ export const itemsOf = (items: readonly RawItem[]): Own[] => items.flatMap((item
   }]
 })
 
-/** 적어 둔 번호를 윗일로 잇는다. 번호는 컴퓨터마다 따로 매겨지므로 한 컴퓨터의 것끼리만 넣는다. 돌고 도는 것은 잇지 않는다. */
+/** 적어 둔 번호를 윗일로 잇는다. 번호는 컴퓨터마다 따로 매겨지므로 한 컴퓨터의 것끼리만 넣는다. 돌고 도는 것과 번호가 겹치는 것은 잇지 않는다. 맡은 봇이 바뀌어 두 봇에게서 읽힌 할 일은 앞에 넣은 것만 쓴다. */
 export const linkItems = (bots: readonly { id: string; items: readonly Own[] }[]): Item[] => {
-  const all = bots.flatMap(({ id, items }) => items.map((item) => ({ ...item, bot: id }))), byNumber = new Map(all.flatMap((item) => (item.number === null ? [] : [[item.number, item] as const])))
-  const upOf = ({ under }: Own) => (under === null ? undefined : byNumber.get(under))
+  const all = [...new Map(bots.flatMap(({ id, items }) => items.map((item) => [item.id, { ...item, bot: id }] as const)).toReversed()).values()].toReversed(), byNumber = Map.groupBy(all, (item) => item.number)
+  const upOf = ({ under }: Own) => { const [up, ...more] = under === null ? [] : byNumber.get(under) ?? []; return more.length ? undefined : up }
   const loops = (item: Own, seen: readonly string[] = []): boolean => { const up = upOf(item); return !!up && (seen.includes(up.id) || up.id === item.id || loops(up, [...seen, item.id])) }
   return all.map((item) => { const { under: _under, ...rest } = item; return { ...rest, parent: loops(item) ? null : upOf(item)?.id ?? null } })
 }

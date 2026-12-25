@@ -14,7 +14,7 @@ const items = z.object({
     uid: s, number: n, title: text, status: s, description: z.catch(text, null), doneMeans: z.catch(text, null), closeNote: z.catch(text, null), snoozedUntil: n, createdAt: n, updatedAt: n, closedAt: n, chat: maybe({ id: text }), wait: maybe({ text, at: n }),
     question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) }), links: z.catch(z.nullish(list({ kind: text, ref: text, active: z.nullish(z.boolean()), wakesAt: n })), null)
   }),
-  counts: z.catch(z.nullish(z.record(s, z.number())), null)
+  counts: z.catch(z.nullish(z.record(s, z.number())), null), nextCursor: z.catch(text, null)
 })
 
 export const SHAPES = {

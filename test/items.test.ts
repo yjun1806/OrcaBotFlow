@@ -45,11 +45,17 @@ test('그룹에는 나눠 맡은 업무 전체와 지금 하거나 기다리는 
 const orca = (items: Record<string, ReturnType<typeof raw>[]>) => {
   const asked: string[] = [], read: Reader = async ({ method, params, shape }) => {
     if (method !== 'bots.items.list') return shape.parse({ items: [], chats: [] })
-    const { botId, statuses, limit } = z.object({ botId: z.string(), statuses: z.array(z.string()), limit: z.number() }).parse(params), mine = items[botId] ?? []
+    const { botId, statuses, limit, cursor } = z.object({ botId: z.string(), statuses: z.array(z.string()), limit: z.number(), cursor: z._default(z.string(), '0') }).parse(params), mine = items[botId] ?? [], from = Number(cursor), found = mine.filter((item) => statuses.includes(item.status))
     asked.push(`${botId} ${statuses.join('+')}`)
-    return shape.parse({ items: mine.filter((item) => statuses.includes(item.status)).slice(0, limit), counts: Object.fromEntries([...Map.groupBy(mine, (item) => item.status)].map(([status, list]) => [status, list.length])) })
+    return shape.parse({ items: found.slice(from, from + limit), ...(found.length > from + limit ? { nextCursor: String(from + limit) } : {}), counts: Object.fromEntries([...Map.groupBy(mine, (item) => item.status)].map(([status, list]) => [status, list.length])) })
   }
   return { asked, read }
+}
+/** 물은 것마다 다르게 답하게 한다. 실패하게 하려면 null을 돌려준다. */
+const faulty = (read: Reader, answer: (statuses: readonly string[]) => 'fail' | 'ok'): Reader => async (request, host) => {
+  const { statuses } = z.object({ statuses: z._default(z.array(z.string()), []) }).parse(request.params)
+  if (answer(statuses) === 'fail') throw new Error('끊김')
+  return read(request, host)
 }
 const who = (host: string, ...ids: string[]) => ids.map((id) => ({ id: `${host}-${id}`, name: id, host }))
 test('윗일을 적지 않은 컴퓨터에서는 끝난 일을 읽지 않고, 고르지 않은 봇의 할 일도 읽지 않는다', async () => {
@@ -67,4 +73,35 @@ test('윗일을 처음 보면 함께 읽은 봇의 끝난 일까지 곧바로 �
   asked.length = 0
   await readAside('묶음', who('묶음', '밖'), read)
   assert.deepEqual(asked, [])
+})
+
+const many = (from: number, count: number, status: string, more = {}) => Array.from({ length: count }, (_, i) => raw(from + i, status, more))
+test('할 일이 아주 많아도 기다리는 일과 나에게 묻는 일은 밀려나지 않는다', async () => {
+  const { read } = orca({ '많음-가': [...many(100, 100, 'planned'), raw(1, 'waiting', { wait: { at: 1, text: '검토를 기다림' } })], '많음-나': [...many(300, 100, 'working'), raw(2, 'needs_you', { question: { text: '어느 쪽으로 할까요?' } })] })
+  const [first, second] = await readBots('많음', who('많음', '가', '나'), null, read)
+  assert.deepEqual([first?.waits.length, first?.held, second?.asks.length], [1, 1, 1])
+})
+test('끝난 일이 많이 쌓여도 나눠 맡은 업무의 끝난 몫은 남는다', async () => {
+  const part = { description: 'Parent: #1' }, { read } = orca({ '쌓임-가': [raw(1, 'waiting'), raw(2, 'working', part), ...many(100, 240, 'done'), ...many(3, 2, 'done', part)] })
+  const [bot] = await readBots('쌓임', who('쌓임', '가'), null, read)
+  assert.deepEqual(bot?.items.filter((item) => item.under === 1).map(({ id }) => id).sort(), ['u2', 'u3', 'u4'])
+})
+test('일부를 읽지 못해도 앞서 읽은 할 일을 버리지 않는다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  const part = { description: 'Parent: #1' }, { read } = orca({ '끊김-가': [raw(1, 'waiting'), raw(2, 'working', part), raw(3, 'done', part)] }), team = who('끊김', '가')
+  const seen = async (reader: Reader) => { t.mock.timers.tick(120_000); return (await readBots('끊김', team, null, reader))[0]?.items.map(({ id }) => id).sort() }
+  assert.deepEqual(await seen(read), ['u1', 'u2', 'u3'])
+  for (const lost of ['done', 'working', 'waiting']) assert.deepEqual(await seen(faulty(read, (statuses) => (statuses.includes(lost) ? 'fail' : 'ok'))), ['u1', 'u2', 'u3'], lost)
+})
+test('기다리는 일에 윗일을 나중에 적어도 알아챈다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  const team = who('나중', '가'), before = orca({ '나중-가': [raw(1, 'working'), raw(2, 'waiting')] }), after = orca({ '나중-가': [raw(1, 'working'), raw(2, 'waiting', { description: 'Parent: #1' }), raw(3, 'done', { description: 'Parent: #1' })] })
+  await readBots('나중', team, null, before.read)
+  t.mock.timers.tick(120_000)
+  const [bot] = await readBots('나중', team, null, after.read)
+  assert.deepEqual(bot?.items.map(({ id }) => id).sort(), ['u1', 'u2', 'u3'])
+})
+test('두 봇에게서 읽힌 할 일은 한 번만 쓰고, 번호가 겹치면 잇지 않는다', () => {
+  assert.deepEqual(linkItems([{ id: '가', items: [own(1)] }, { id: '나', items: [own(1), own(2, 1)] }]).map(({ id, bot, parent }) => [id, bot, parent]), [['u1', '가', null], ['u2', '나', 'u1']])
+  assert.deepEqual(linkItems([{ id: '가', items: [own(1), { ...own(1), id: '다른 할 일' }, own(2, 1)] }]).map(({ parent }) => parent), [null, null, null])
 })

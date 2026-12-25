@@ -15,6 +15,7 @@ import { flip, type Kept, START, type State } from './state.ts'
 import { openingOf, type Spot } from './story.ts'
 import { icon, type Icon } from './icons.ts'
 import { duration, elapsed, esc, heldFor, measured } from './text.ts'
+import { palettesOf } from './tones.ts'
 import { flowView, type Shown, summary } from './view.ts'
 import { viewSwitch } from './works.ts'
 import { drawWires, point, type Route, send } from './wires.ts'
@@ -46,7 +47,7 @@ const mark = () => { const id = hovered || unfolded(); for (const box of boxes()
 /** 그룹마다 제목과 자리, 봇의 색을 정한다. */
 const arrangeViews = ({ groups: found }: Flow, teams: readonly Team[]): Shown[] => {
   const width = flow.clientWidth
-  tint(teams.map(({ id, bots }) => { const group = found.find((item) => item.id === id); return [...new Set([...bots, ...[...group?.outside ?? []].map((bot) => bot.id), ...[...group?.items ?? []].map((item) => item.bot)])] }))
+  tint(palettesOf(teams, found))
   return found.flatMap((group): Shown[] => {
     const i = teams.findIndex((team) => team.id === group.id), team = teams[i]
     return team?.bots.length ? [{ group, title: titleOf(team, i), layout: layoutOf(group, width) }] : []

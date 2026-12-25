@@ -2408,7 +2408,8 @@ var items = object({
     question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) }),
     links: _catch(nullish2(list({ kind: text, ref: text, active: nullish2(boolean2()), wakesAt: n })), null)
   }),
-  counts: _catch(nullish2(record(s, number2())), null)
+  counts: _catch(nullish2(record(s, number2())), null),
+  nextCursor: _catch(text, null)
 });
 var SHAPES = {
   bots: object({
@@ -2446,15 +2447,17 @@ var SHAPES = {
 // src/orca/reads.ts
 var botArg = (name) => `--bot=${name}`;
 var read = (shape, method, params, ...args) => ({ method, params, args, shape });
-var items2 = ({ id, name }, statuses, limit) => read(SHAPES.items, "bots.items.list", { botId: id, statuses, limit }, "bot", "item", "list", botArg(name), "--status", statuses.join().replace("working", "in_progress"), "--limit", String(limit));
+var MOST = 100;
+var items2 = ({ id, name }, statuses, limit, cursor) => read(SHAPES.items, "bots.items.list", { botId: id, statuses, limit, ...cursor ? { cursor } : {} }, "bot", "item", "list", botArg(name), "--status", statuses.join().replace("working", "in_progress"), "--limit", String(limit), ...cursor ? ["--cursor", cursor] : []);
 var READS = {
   bots: () => read(SHAPES.bots, "bots.roster", { allComputers: true }, "bot", "list"),
   chats: ({ id, name }) => read(SHAPES.chats, "bots.chats", { excludeWorkers: true, botId: id }, "bot", "chats", botArg(name)),
   jobs: ({ id, name }) => read(SHAPES.jobs, "bots.work.list", { botId: id }, "bot", "work", "list", botArg(name)),
-  asks: (who) => items2(who, ["needs_you", "working"], 100),
-  waits: (who) => items2(who, ["waiting"], 20),
-  later: (who) => items2(who, ["waiting", "planned"], 100),
-  closed: (who) => items2(who, ["done"], 50),
+  asks: (who) => items2(who, ["needs_you"], MOST),
+  doing: (who) => items2(who, ["needs_you", "working"], MOST),
+  waits: (who, limit = 20) => items2(who, ["waiting"], limit),
+  planned: (who) => items2(who, ["planned"], MOST),
+  closed: (who, cursor) => items2(who, ["done"], MOST, cursor),
   sessions: () => read(SHAPES.sessions, "agent.list", {}, "agent", "list"),
   working: () => read(SHAPES.sessions, "agent.list", { state: "working" }, "agent", "list", "--state", "working"),
   asking: (state) => read(SHAPES.sessions, "agent.list", { state }, "agent", "list", "--state", state),
@@ -2568,10 +2571,10 @@ var hide2 = (text) => {
 };
 
 // src/util/text.ts
-var MOST = 20000;
+var MOST2 = 20000;
 var cut = (text, max) => text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : text;
-var mask = (text, max = 90) => cut(hide2((text ?? "").slice(0, MOST)).trim(), max);
-var unmark = (text) => hide2(text.slice(0, MOST)).replace(/```[\s\S]*?(```|$)/g, " ").replace(/\[([^\]\n]+)\]\([^)\s]*\)?/g, "$1").replace(/^[ \t]*(#+|[-*])[ \t]+/gm, "").replace(/\*\*|`/g, "");
+var mask = (text, max = 90) => cut(hide2((text ?? "").slice(0, MOST2)).trim(), max);
+var unmark = (text) => hide2(text.slice(0, MOST2)).replace(/```[\s\S]*?(```|$)/g, " ").replace(/\[([^\]\n]+)\]\([^)\s]*\)?/g, "$1").replace(/^[ \t]*(#+|[-*])[ \t]+/gm, "").replace(/\*\*|`/g, "");
 var spoken = (text, max = 170) => mask((unmark(text ?? "").trim().split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " "), max);
 var bodyOf = (text) => mask(unmark(text ?? "").replace(/\n{3,}/g, `
 
@@ -3007,8 +3010,11 @@ var itemsOf = (items) => items.flatMap((item) => {
   }];
 });
 var linkItems = (bots) => {
-  const all = bots.flatMap(({ id, items }) => items.map((item) => ({ ...item, bot: id }))), byNumber = new Map(all.flatMap((item) => item.number === null ? [] : [[item.number, item]]));
-  const upOf = ({ under }) => under === null ? undefined : byNumber.get(under);
+  const all = [...new Map(bots.flatMap(({ id, items }) => items.map((item) => [item.id, { ...item, bot: id }])).toReversed()).values()].toReversed(), byNumber = Map.groupBy(all, (item) => item.number);
+  const upOf = ({ under }) => {
+    const [up, ...more] = under === null ? [] : byNumber.get(under) ?? [];
+    return more.length ? undefined : up;
+  };
   const loops = (item, seen = []) => {
     const up = upOf(item);
     return !!up && (seen.includes(up.id) || up.id === item.id || loops(up, [...seen, item.id]));
@@ -3070,33 +3076,75 @@ var readJobs = async ({ id, name, host }, ask) => {
     source: job.source?.title ?? null
   }] : []);
 };
-var readItems = async ({ id, name, host }, old, now, ask) => {
-  const whole = shared.has(host), none = { waits: [], held: 0, items: [] }, keyOf = (counts) => counts ? `${whole} ${JSON.stringify(counts)}` : null;
-  const read = async () => {
-    const [found, closed] = await Promise.all([ask(whole || !old ? READS.later({ id, name }) : READS.waits({ id, name }), host), whole ? ask(READS.closed({ id, name }), host).catch(() => null) : null]), waiting = found.items.filter((item) => item.status === "waiting");
-    return { waits: waitsOf(found, now).slice(0, 5), held: found.counts?.waiting ?? waiting.length, items: itemsOf([...found.items, ...closed?.items ?? []]) };
-  };
-  const asked = ask(READS.asks({ id, name }), host).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null);
-  const [found, first] = await Promise.all([asked, old ? null : read().catch(() => null)]), counts = keyOf(found?.counts), doing = itemsOf(found?.items ?? []);
-  if ([...doing, ...first?.items ?? []].some((item) => item.under !== null))
-    shared = add(shared, host);
-  if (found?.counts && !found.counts.waiting && !whole)
-    return { found, doing, whole, waiting: none, counted: { counts, at: now } };
-  if (old && counts !== null && counts === old.counted.counts && now - old.counted.at < SAFE_MS)
-    return { found, doing, whole, waiting: null, counted: old.counted };
-  const waiting = first ?? await read().catch(() => null);
-  return { found, doing, whole, waiting, counted: { counts: waiting && counts, at: now } };
+var joined = (...lists) => [...new Map(lists.flat().map((item) => [item.id, item])).values()];
+var readDoing = async (who, ask) => {
+  const found = await ask(READS.doing(who), who.host), asking = found.items.filter((item) => item.status === "needs_you").length;
+  if (found.items.length < MOST || (found.counts?.needs_you ?? MOST) <= asking)
+    return found;
+  const { items } = await ask(READS.asks(who), who.host);
+  return { ...found, items: [...items, ...found.items.filter((item) => item.status !== "needs_you")] };
 };
-var joined = (later, doing) => [...new Map([...later, ...doing].map((item) => [item.id, item])).values()];
+var PAGES = 5;
+var readClosed = async (who, ask, pages, cursor) => {
+  const { items, nextCursor } = await ask(READS.closed(who, cursor), who.host), found = itemsOf(items);
+  if (!nextCursor || pages <= 1)
+    return { items: found, more: !!nextCursor };
+  const rest = await readClosed(who, ask, pages - 1, nextCursor);
+  return { items: [...found, ...rest.items], more: rest.more };
+};
+var closedOf = (seen, found) => {
+  if (!found)
+    return seen;
+  const oldest = Math.min(...found.items.map((item) => item.at ?? Infinity));
+  return found.more ? joined(seen.filter((item) => item.under !== null && (item.at ?? 0) < oldest), found.items) : found.items;
+};
+var readItems = async (who, old, now, ask) => {
+  const { host } = who, whole = shared.has(host), none = { waits: [], held: 0, items: [], sure: true }, keyOf = (counts) => counts ? `${whole} ${JSON.stringify(counts)}` : null, kept = (state) => (old?.later ?? []).filter((item) => item.state === state);
+  const read = async () => {
+    const [found, planned, closed] = await Promise.all([
+      ask(READS.waits(who, whole ? MOST : undefined), host),
+      whole || !old ? ask(READS.planned(who), host).then(({ items }) => itemsOf(items), () => null) : [],
+      whole ? readClosed(who, ask, old?.whole ? 1 : PAGES).catch(() => null) : { items: [], more: false }
+    ]);
+    return { waits: waitsOf(found, now).slice(0, 5), held: found.counts?.waiting ?? found.items.length, items: joined(closedOf(kept("done"), closed), planned ?? kept("planned"), itemsOf(found.items)), sure: !!planned && !!closed };
+  };
+  const asked = readDoing(who, ask).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null);
+  const [found, first] = await Promise.all([asked, old ? null : read().catch(() => null)]), counts = keyOf(found?.counts), doing = itemsOf(found?.items ?? []), base = { found, doing, whole, sure: true };
+  const noted = (items) => {
+    if (items.some((item) => item.under !== null))
+      shared = add(shared, host);
+  };
+  noted([...doing, ...first?.items ?? []]);
+  if (found?.counts && !found.counts.waiting && !whole)
+    return { ...base, waiting: none, counted: { counts, at: now } };
+  if (old && counts !== null && counts === old.counted.counts && now - old.counted.at < SAFE_MS)
+    return { ...base, waiting: null, counted: old.counted };
+  const waiting = first ?? await read().catch(() => null);
+  noted(waiting?.items ?? []);
+  return { ...base, waiting, sure: waiting?.sure ?? true, counted: { counts: waiting?.sure ? counts : null, at: now } };
+};
 var aside = new Map;
-var readAside = async (host, bots, ask = get) => shared.has(host) ? pool(bots, 6, async (who) => {
-  const old = aside.get(who.id), at = Date.now();
-  if (old && at - old.at < AWAY_MS)
-    return { id: who.id, items: old.items };
-  const { found, doing, whole, waiting, counted } = await readItems(who, old, at, ask), later = waiting?.items ?? old?.later ?? [], items = found ? joined(later, doing) : old?.items ?? [];
-  aside = put(aside, who.id, { at, later, whole, counted, items });
-  return { id: who.id, items };
-}) : [];
+var freshening = new Set;
+var readAside = async (host, bots, ask = get, now = Date.now()) => {
+  if (!shared.has(host))
+    return [];
+  const load = (list) => pool(list, 6, async (who) => {
+    const old = aside.get(who.id), { found, doing, whole, waiting, counted } = await readItems(who, old, now, ask), later = waiting?.items ?? old?.later ?? [];
+    aside = put(aside, who.id, { at: now, later, whole, counted, items: found ? joined(later, doing) : old?.items ?? [] });
+  });
+  const stale = bots.filter(({ id }) => {
+    const old = aside.get(id);
+    return old && now - old.at >= AWAY_MS;
+  });
+  if (stale.length && !freshening.has(host)) {
+    freshening = add(freshening, host);
+    load(stale).catch(() => null).finally(() => {
+      freshening = new Set([...freshening].filter((other) => other !== host));
+    });
+  }
+  await load(bots.filter(({ id }) => !aside.has(id)));
+  return bots.map(({ id }) => ({ id, items: aside.get(id)?.items ?? [] }));
+};
 var readBot = async (who, signal = null, ask = get) => {
   const { id, name, host } = who, old = lists.get(id), at = Date.now(), due = old ? dueOf(old, signal, at) : "all";
   if (old && !due)
@@ -3106,7 +3154,7 @@ var readBot = async (who, signal = null, ask = get) => {
     lists = put(lists, id, { ...old, worked: at, moved: jobs ? null : "jobs", bot });
     return bot;
   }
-  const [chats, jobs, { found, doing, whole, waiting, counted }] = await Promise.all([ask(READS.chats({ id, name }), host).catch(() => null), readJobs(who, ask), readItems(who, old, at, ask)]);
+  const [chats, jobs, { found, doing, whole, waiting, sure, counted }] = await Promise.all([ask(READS.chats({ id, name }), host).catch(() => null), readJobs(who, ask), readItems(who, old, at, ask)]);
   const later = waiting?.items ?? old?.later ?? [];
   const bot = {
     id,
@@ -3119,9 +3167,9 @@ var readBot = async (who, signal = null, ask = get) => {
     held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: jobs ?? [],
-    items: joined(later, doing)
+    items: found ? joined(later, doing) : old?.bot.items ?? joined(later)
   };
-  lists = put(lists, id, { at, worked: at, marks: marked(signal, bot), moved: null, bot, later, whole, counted });
+  lists = put(lists, id, { at, worked: at, marks: marked(signal, bot), moved: sure ? null : "all", bot, later, whole, counted });
   return bot;
 };
 var readBots = async (host, bots, signal, ask = get) => {
@@ -3415,7 +3463,7 @@ var linkedIn2 = ({ works, handoffs, members }) => {
   const pairs = [...works.flatMap(({ bot, by }) => by ? [[by.from, bot]] : []), ...handoffs.map((item) => [item.from, item.to])].filter(([from, to]) => from !== to && members.includes(from));
   return [...new Set(pairs.flat())];
 };
-var MOST2 = 5;
+var MOST3 = 5;
 var RECENT = 30 * 60000;
 var FAR = 12 * 3600000;
 var show = ({ id, bot, chat, text, body, pictures, at, after, before }, until) => ({ id, bot, chat, text, body, ...pictures ? { pictures } : {}, exact: at !== null, at: Math.max(after ?? 0, at !== null && at <= until ? at : Math.min(at ?? before ?? until, until) - 1) });
@@ -3442,7 +3490,7 @@ var toldFor = (group, heard, now) => {
   if (!group.works.length)
     return [];
   const recent = group.members.flatMap((bot) => recentIn(of(bot), now)), told = [...new Map([...recent, ...all].map((item) => [item.id, item])).values()];
-  return inOrder2(told, heard).sort((a, b) => a.at - b.at).slice(-MOST2);
+  return inOrder2(told, heard).sort((a, b) => a.at - b.at).slice(-MOST3);
 };
 
 // src/work/plans.ts
@@ -3483,11 +3531,11 @@ var STALE_MS = 300000;
 var CHECK_MS = 1e4;
 var BUSY_MS2 = 15000;
 var FORGET_MS = 24 * 3600000;
-var PAGES = 300;
+var PAGES2 = 300;
 var TAIL_MS = 3600000;
 var pages = new Map;
 var store = (id, page, now) => {
-  pages = new Map([...put(pages, id, page)].filter(([, item]) => now - item.checked < FORGET_MS).sort((a, b) => a[1].checked - b[1].checked).slice(-PAGES));
+  pages = new Map([...put(pages, id, page)].filter(([, item]) => now - item.checked < FORGET_MS).sort((a, b) => a[1].checked - b[1].checked).slice(-PAGES2));
   return page;
 };
 var tails = new Map;
