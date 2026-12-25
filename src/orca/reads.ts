@@ -15,12 +15,20 @@ type Who = { id: string; name: string }
 export const botArg = (name: string): string => `--bot=${name}`
 
 const read = <S extends z.ZodMiniType>(shape: S, method: string, params: unknown, ...args: string[]): Read<z.infer<S>> => ({ method, params, args, shape: shape as unknown as Shape<z.infer<S>> })
+export const MOST = 100 // 한 번에 읽을 수 있는 할 일
+/** 하는 중인 할 일을 바로 물을 때는 working, orca 명령에서는 in_progress라고 부른다. */
+const items = ({ id, name }: Who, statuses: readonly string[], limit: number, cursor?: string) => read(SHAPES.items, 'bots.items.list', { botId: id, statuses, limit, ...(cursor ? { cursor } : {}) }, 'bot', 'item', 'list', botArg(name), '--status', statuses.join().replace('working', 'in_progress'), '--limit', String(limit), ...(cursor ? ['--cursor', cursor] : []))
 export const READS = {
   bots: () => read(SHAPES.bots, 'bots.roster', { allComputers: true }, 'bot', 'list'),
   chats: ({ id, name }: Who) => read(SHAPES.chats, 'bots.chats', { excludeWorkers: true, botId: id }, 'bot', 'chats', botArg(name)),
   jobs: ({ id, name }: Who) => read(SHAPES.jobs, 'bots.work.list', { botId: id }, 'bot', 'work', 'list', botArg(name)),
-  asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 100 }, 'bot', 'item', 'list', botArg(name), '--status', 'needs_you', '--limit', '100'),
-  waits: ({ id, name }: Who) => read(SHAPES.waits, 'bots.items.list', { botId: id, statuses: ['waiting'], limit: 5 }, 'bot', 'item', 'list', botArg(name), '--status', 'waiting', '--limit', '5'),
+  asks: (who: Who) => items(who, ['needs_you'], MOST),
+  /** 내 답을 기다리거나 하는 중인 할 일. */
+  doing: (who: Who) => items(who, ['needs_you', 'working'], MOST),
+  waits: (who: Who, limit = 20) => items(who, ['waiting'], limit),
+  /** 여러 봇의 할 일을 한 업무로 묶을 때만 읽는 것. */
+  planned: (who: Who) => items(who, ['planned'], MOST),
+  closed: (who: Who, cursor?: string) => items(who, ['done'], MOST, cursor),
   sessions: () => read(SHAPES.sessions, 'agent.list', {}, 'agent', 'list'),
   working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
   /** 사람을 기다리는 세션. 에이전트마다 둘 중 하나로 적혀 둘 다 물어야 한다. */

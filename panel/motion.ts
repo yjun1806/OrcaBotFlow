@@ -15,7 +15,7 @@ export const follow = (wire: () => void): void => {
 
 type Heights = ReadonlyMap<HTMLElement, number>
 /** 펼치면 제목과 상태 글의 줄 수가 한 번에 바뀐다. 그 글줄의 높이를 바뀌기 전에 재 둔다. */
-export const heights = (flow: Element): Heights => (calm.matches ? new Map() : new Map([...flow.querySelectorAll<HTMLElement>(':is(.job, .rest, .stop, .told) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)])))
+export const heights = (flow: Element): Heights => (calm.matches ? new Map() : new Map([...flow.querySelectorAll<HTMLElement>(':is(.job, .rest, .stop, .told) > button, .part > .line, .top')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)])))
 /** 말풍선의 폭이 커지는 도중에 재면 글이 좁은 폭에 접혀 높이가 몇 배로 나온다. 폭의 전환을 끝으로 감아 다 펼친 높이를 재고, 하던 자리로 되돌린다. left는 폭이 다 커질 때까지 남은 시간이다. */
 const settled = (node: HTMLElement, motions: readonly Animation[]): { height: number; left: number } => {
   const widening = motions.filter((motion) => isTransition(motion) && ['width', '--open'].includes(motion.transitionProperty)).map((motion) => ({ motion, at: Number(motion.currentTime ?? 0), end: Number(motion.effect?.getComputedTiming().endTime ?? 0) }))

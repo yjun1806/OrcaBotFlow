@@ -228,8 +228,8 @@ time { color: var(--muted); font-size: var(--f1); }
 .told > button { display: flex; align-items: flex-start; gap: var(--s1); width: var(--pill); min-width: calc(var(--pill) + (min(100%, var(--to) - var(--axis) + var(--s4)) - var(--pill)) * var(--open)); max-width: 100%; margin-left: calc(max(0px, min(var(--to) - var(--axis) - var(--pill) / 2, 100% - var(--pill))) * (1 - var(--open))); padding: calc((var(--h1) - var(--l1)) / 2) var(--pad); overflow: clip; background: var(--bubble); color: var(--bg); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w2); transform-origin: 50% 100%; transition: var(--touch), --open var(--t2) var(--ease), width var(--t2) var(--ease), scale var(--t2) var(--pop), opacity var(--t2) var(--ease); }
 .told > button:is(:hover, :focus-visible, [aria-expanded=true]) { --open: 1; width: fit-content; }
 .told > button:hover { transition-delay: 60ms; } /* 스쳐 지나갈 때는 펼치지 않는다 */
-.told.many { --pill: 40px; } /* 이어서 한 말의 수가 들어갈 만큼 넓다 */
-.told > button > .count { flex: none; min-width: 1ch; font-weight: inherit; font-variant-numeric: tabular-nums; }
+.told.many { --pill: calc(var(--pad) + var(--i1) + var(--s1) + var(--digits) * 1ch + var(--pad) + var(--s0)); } /* 이어서 한 말의 수가 자릿수대로 들어가고, 오른쪽은 아이콘 왼쪽만큼 비운다 */
+.told > button > .count { flex: none; min-width: calc(var(--digits, 1) * 1ch); padding: 0; text-align: center; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .told > button > :not(.icon, .count) { opacity: 0; transition: opacity var(--t1) var(--ease); }
 .told > button:is(:hover, :focus-visible, [aria-expanded=true]) > :not(.icon, .count) { opacity: 1; transition: opacity var(--t2) var(--ease) var(--t1); }
 .told:has(> button:hover) { --bubble: color-mix(in srgb, var(--mine) 86%, var(--bg)); }

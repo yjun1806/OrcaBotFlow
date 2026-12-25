@@ -3,20 +3,21 @@ import type { Traced } from '../mail/handoffs.ts'
 import { WINDOW } from '../mail/origin.ts'
 import { type Kept, readSignal, type Signal, still } from '../orca/signal.ts'
 import { get } from '../orca/reads.ts'
-import type { Bot, BotFlow, Lang, Letter, Next } from '../types.ts'
+import type { Bot, BotFlow, Item, Lang, Letter, Next } from '../types.ts'
 import { drop, put } from '../util/maps.ts'
 import { messageOf, pause, pool } from '../util/run.ts'
 import { nextOf } from '../work/asked.ts'
 import { type LiveTalk, readChat, watchOf } from '../work/chats.ts'
 import { forgetOutputs, type LiveJob, readJob } from '../work/jobs.ts'
-import { type BotLists, ended, readBot, watchLists } from '../work/lists.ts'
+import { linkItems } from '../work/items.ts'
+import { type BotLists, ended, readAside, readBots, watchLists } from '../work/lists.ts'
 import { type Plans, readPlans } from '../work/plans.ts'
 import { readSessions } from '../work/sessions.ts'
 import { limitsOf } from './limits.ts'
 import { NOBODY, type Outside, readOutside } from './outside.ts'
 import { noteTail } from './told.ts'
 
-export type HostFlow = { host: string; planned: Plans; bots: BotLists[]; next: ReadonlyMap<string, Next | null>; limits: ReadonlyMap<string, NonNullable<BotFlow['limit']> | null>; letters: Letter[]; sessionBot: (readonly [string, string])[]; truncated: boolean; work: (LiveJob | LiveTalk)[]; past: Traced[]; outside: Outside }
+export type HostFlow = { host: string; planned: Plans; bots: BotLists[]; next: ReadonlyMap<string, Next | null>; limits: ReadonlyMap<string, NonNullable<BotFlow['limit']> | null>; letters: Letter[]; sessionBot: (readonly [string, string])[]; truncated: boolean; work: (LiveJob | LiveTalk)[]; past: Traced[]; outside: Outside; items: Item[] }
 
 const BACK_MS = 2_000 // 처음에도 오래된 메시지는 이만큼만 기다린다
 const activeOf = (bots: readonly BotLists[]) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)))
@@ -43,7 +44,7 @@ export const readHost = async (host: string, picked: readonly Bot[], all: readon
 }
 /** 작업, 대화, 메시지를 읽는다. 서로 기다릴 필요가 없는 것은 함께 읽는다. */
 const readAll = async (host: string, picked: readonly Bot[], all: readonly Bot[], lang: Lang, signal: Signal | null): Promise<HostFlow> => {
-  const reading = pool(picked, 8, (bot) => readBot(bot, signal)), sessions = readSessions(host, Date.now(), get, signal), known = readPlans(host, signal)
+  const reading = readBots(host, picked, signal), sessions = readSessions(host, Date.now(), get, signal), known = readPlans(host, signal)
   const readTalks = async () => {
     const [bots, { working, asking }, plans] = await Promise.all([reading, sessions, known]), byId = new Map([...working, ...asking].map((agent) => [agent.orcaSessionId, agent]))
     const talks = bots.flatMap((bot) => bot.chats.flatMap((chat) => { const session = byId.get(chat.id); return session ? [{ bot, chat, session }] : [] }))
@@ -55,12 +56,13 @@ const readAll = async (host: string, picked: readonly Bot[], all: readonly Bot[]
   const now = Date.now(), byName = new Map(all.filter((bot) => bot.host === host).map((bot) => [bot.name, bot.id]))
   const past = bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null })), chatsOf = (list: readonly BotLists[]) => list.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id] as const))
   const sessionBot = [...names.flatMap(({ id, title }) => { const bot = byName.get(title ?? ''); return id && bot ? [[id, bot] as const] : [] }), ...chatsOf(bots)]
-  const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots]
+  const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots], seen = new Set(read.map((bot) => bot.id))
+  const aside = await readAside(host, all.filter((bot) => bot.host === host && !seen.has(bot.id)))
   forgetOutputs(now)
   watchLists(host, { working, names }, read)
   watchOf(host).done(read.map((bot) => bot.id), new Set([...chats, ...outside.work].map((item) => item.id)), now)
   return {
-    host, planned, bots, letters, truncated, outside, past, work: [...jobs, ...chats], next: new Map(picked.map((bot) => [bot.id, nextOf(planned.plans, bot, now)])), limits: limitsOf(bots, signal, now),
+    host, planned, bots, letters, truncated, outside, past, work: [...jobs, ...chats], next: new Map(picked.map((bot) => [bot.id, nextOf(planned.plans, bot, now)])), limits: limitsOf(bots, signal, now), items: linkItems([...read, ...aside]),
     sessionBot: [...sessionBot, ...chatsOf(outside.bots)]
   }
 }

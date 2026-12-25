@@ -61,6 +61,15 @@ export const share = (ids: readonly string[], shades: ReadonlyMap<string, readon
   return free ? new Map([...given, [id, free]]) : given
 }, new Map())
 
+type Team = { id: string; bots: readonly string[] }
+type Around = { id: string; outside: readonly { id: string }[]; items?: readonly { bot: string }[] }
+/** 색을 함께 나눌 봇들. 업무를 나눠 맡은 다른 봇은 제 그룹에서 고른 색을 그대로 쓰고, 어느 그룹에도 없으면 처음 나온 그룹에서 색을 받는다. */
+export const palettesOf = (teams: readonly Team[], groups: readonly Around[]): string[][] => {
+  const near = teams.map(({ id, bots }) => [...bots, ...(groups.find((group) => group.id === id)?.outside.map((bot) => bot.id) ?? [])]), placed = new Set(near.flat())
+  const first = new Map(groups.flatMap(({ id, items }) => (items ?? []).flatMap(({ bot }) => (placed.has(bot) ? [] : [[bot, id] as const]))).toReversed())
+  return near.map((bots, i) => [...new Set([...bots, ...[...first].flatMap(([bot, group]) => (group === teams[i]?.id ? [bot] : []))])])
+}
+
 const nameOf = (id: string) => `--tone-${id.replace(/[^\w-]/g, '_')}`
 /** 얼굴을 아직 받지 못한 봇은 회색이다. 여러 봇을 모은 줄은 줄기와 같은 색이다. 받으면 화면을 다시 그리지 않아도 색이 바뀐다. */
 export const tone = (id: string): string => id === MORE ? 'var(--trunk)' : `var(${nameOf(id)}, var(--pass))`

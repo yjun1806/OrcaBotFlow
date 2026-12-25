@@ -13,6 +13,7 @@ import { icon } from './icons.ts'
 import { esc } from './text.ts'
 import { tone } from './tones.ts'
 import { t } from './words.ts'
+import { worksPart } from './works.ts'
 
 /** 화면에 놓을 그룹 하나와 그 제목, 자리. */
 export type Shown = { group: GroupFlow; title: string; layout: Layout }
@@ -47,5 +48,5 @@ const resting = (group: GroupFlow, now: number) => { const { run, needs, unread 
 /** 그룹마다 타임라인 하나씩 위아래로 놓는다. 그룹이 하나뿐이면 제목이 없다. */
 export const flowView = (groups: readonly Shown[], state: State, now: number): string => `${groups.map(({ group, title, layout }) => {
   const several = groups.length > 1, folded = several && state.folded.includes(group.id)
-  return `<section class="group" data-key="group-${esc(group.id)}">${several ? headingOf(group, title, folded, now) : ''}${folded ? '' : `<div class="inside fade" data-key="inside">${askBox(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div></div>`}</section>`
+  return `<section class="group" data-key="group-${esc(group.id)}">${several ? headingOf(group, title, folded, now) : ''}${folded ? '' : `<div class="inside fade" data-key="inside">${askBox(group, state, now)}${state.view === 'work' ? `<div class="works" data-key="works">${worksPart(group, state, now)}</div>` : `<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div>`}</div>`}</section>`
 }).join('')}${groups.length && !state.data?.off.length && groups.every(({ group }) => resting(group, now)) ? `<p class="hint fade" data-key="hint">${t.quietHint}</p>` : ''}`

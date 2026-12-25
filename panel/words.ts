@@ -1,4 +1,5 @@
 import type { AskedKind, DoingKind, Lang, LetterKind } from '../src/types.ts'
+import { subjectMark } from './josa.ts'
 import type { Cause } from './orca.ts'
 
 type Pair = readonly [short: string, long: string]
@@ -27,6 +28,8 @@ const KO = {
   causes: { late: 'Orca의 응답이 늦습니다. 다시 읽고 있습니다.', down: 'Bot Flow의 백그라운드 프로그램이 멈췄습니다. Orca의 설정 › 플러그인에서 Bot Flow를 껐다 켜세요.', draw: '받은 내용을 화면에 그리지 못했습니다. 플러그인을 막 갱신했다면 패널을 닫았다 다시 여세요.', other: '계속되면 터미널에서 「orca plugin logs yjun1806.bot-flow」를 실행해 원인을 확인하세요.' } satisfies Record<Cause, string>,
   botsOff: (names: string) => `${names}에서 봇 기능이 꺼져 있습니다. Orca의 설정 › 봇에서 「봇 활성화」를 켜세요.`, quietHint: '봇에게 일을 시키면 지금 하는 일이 여기에 나옵니다. 얼굴을 누르면 대화가 열립니다.',
   offline: (names: string) => `${names}에 연결하지 못했습니다.`, partial: (names: string) => `${names}의 목록을 읽지 못했습니다.`, others: '나머지 봇만 표시합니다.', truncated: '실행 중인 세션이 많아 일부만 받았습니다.',
+  views: { bot: '봇별', work: '업무별' }, viewing: '보기 전환', order: (from: string, to: string) => `${from ? `${from}${subjectMark(from)}` : '내가'} ${to}에게 시킴`, booked1: '예약으로 시작', progress: (all: number, done: number) => [`${all}개 중 `, `${done}개`, ' 끝'] as readonly [string, string, string], quoted: (text: string) => `“${text}”`,
+  modes: { run: '하는 중', held: '결과 대기', limit: '사용 한도', open: '진행 중', wait: '대기', plan: '예정', done: '끝남' }, goal: '완료 기준', soFar: '지금까지', loose: '따로 하는 일', moreWorks: (n: number) => `업무 ${n}개 더 보기`, quietItems: (n: number) => `움직임 없는 할 일 ${n}개`, nothing: '지금 움직이는 일이 없습니다.', parentHint: ['여러 봇의 할 일을 한 업무로 묶으려면, 할 일(Orca의 「항목」) 설명의 첫 줄에 ', 'Parent: #번호', '를 적으라고 봇에게 말해 두세요.'] as readonly [string, string, string],
   resume: '다시 시작', pause: '일시정지', done: '완료', retry: '다시 읽기',
   group: (n: number) => `그룹 ${n}`, groupName: '그룹 이름', addGroup: '그룹 추가', removeGroup: '그룹 지우기', removeNamed: (name: string) => `${name} 지우기`, all: '모두 고르기', none: '모두 빼기', noneLeft: '모든 봇이 다른 그룹에 있습니다.', notify: '내 답이 필요하면 알림 받기', notifyHint: '이 화면을 닫아 두어도 알려 줍니다.', noBots: '아직 봇이 없습니다. Orca에서 봇을 만들면 여기에 나옵니다.'
 }
@@ -56,6 +59,8 @@ const EN: Words = {
   causes: { late: 'Orca is slow to answer. Still trying.', down: 'The Bot Flow background process has stopped. Turn Bot Flow off and on in Orca under Settings › Plugins.', draw: 'The panel could not display what it received. If you just updated the plugin, close and reopen the panel.', other: 'If this continues, run “orca plugin logs yjun1806.bot-flow” in a terminal to see why.' } satisfies Record<Cause, string>,
   botsOff: (names: string) => `Bots are turned off on ${names}. Turn on Enable bots in Orca under Settings › Bots.`, quietHint: 'Give a bot a job and it shows up here. Click a face to open its chat.',
   offline: (names: string) => `Could not reach ${names}.`, partial: (names: string) => `Could not read the lists of ${names}.`, others: 'Showing the other bots.', truncated: 'Many sessions are running, so only some are shown.',
+  views: { bot: 'By bot', work: 'By work' }, viewing: 'View', order: (from: string, to: string) => `${from || 'You'} asked ${to}`, booked1: 'Started by a schedule', progress: (all: number, done: number) => ['', `${done} of ${all}`, ' done'] as readonly [string, string, string], quoted: (text: string) => `“${text}”`,
+  modes: { run: 'Working', held: 'Awaiting result', limit: 'Usage limit', open: 'In progress', wait: 'Waiting', plan: 'Planned', done: 'Done' }, goal: 'Done when', soFar: 'So far', loose: 'Other work', moreWorks: (n: number) => `Show ${n} more`, quietItems: (n: number) => `${count(n, 'item')} with no activity`, nothing: 'Nothing is moving right now.', parentHint: ['To group the items of several bots into one piece of work, tell your bots to start an item’s description with ', 'Parent: #number', '.'] as readonly [string, string, string],
   resume: 'Resume', pause: 'Pause', done: 'Done', retry: 'Try again',
   group: (n: number) => `Group ${n}`, groupName: 'Group name', addGroup: 'Add group', removeGroup: 'Delete group', removeNamed: (name: string) => `Delete ${name}`, all: 'Select all', none: 'Clear all', noneLeft: 'Every bot is in another group.', notify: 'Notify me when a bot needs my answer', notifyHint: 'Works while this panel is closed.', noBots: 'No bots yet. Bots you create in Orca appear here.'
 }

@@ -8,6 +8,14 @@ const list = <T extends z.core.$ZodLooseShape>(shape: T) => z.pipe(
   z.transform((items) => items.filter((item) => item !== null))
 )
 const maybe = <T extends z.core.$ZodLooseShape>(shape: T) => z.nullish(z.object(shape))
+/** 할 일. 어떤 상태의 것을 물어도 모양은 같다. */
+const items = z.object({
+  items: list({
+    uid: s, number: n, title: text, status: s, description: z.catch(text, null), doneMeans: z.catch(text, null), closeNote: z.catch(text, null), snoozedUntil: n, createdAt: n, updatedAt: n, closedAt: n, chat: maybe({ id: text }), wait: maybe({ text, at: n }),
+    question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) }), links: z.catch(z.nullish(list({ kind: text, ref: text, active: z.nullish(z.boolean()), wakesAt: n })), null)
+  }),
+  counts: z.catch(z.nullish(z.record(s, z.number())), null), nextCursor: z.catch(text, null)
+})
 
 export const SHAPES = {
   bots: z.object({
@@ -16,14 +24,7 @@ export const SHAPES = {
   }),
   chats: z.object({ chats: list({ id: s, title: text, home: z.optional(z.boolean()), homeOf: z.catch(text, null), closed: z.optional(z.boolean()), lastActivityAt: z.nullish(z.union([s, z.number()])), lastAsked: text }) }),
   jobs: z.object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n, source: z.catch(maybe({ title: text }), null) }) }),
-  asks: z.object({ items: list({
-    uid: s, number: n, title: text, status: s, snoozedUntil: n, updatedAt: n, chat: maybe({ id: text }),
-    question: maybe({ gist: text, text, decisions: z.catch(z.nullish(list({ question: text })), null) })
-  }), counts: z.catch(z.nullish(z.record(s, z.number())), null) }),
-  waits: z.object({
-    items: list({ uid: s, title: text, status: s, wait: maybe({ text, at: n }), links: z.catch(z.nullish(list({ active: z.nullish(z.boolean()), wakesAt: n })), null) }),
-    counts: z.catch(maybe({ waiting: n }), null)
-  }),
+  items,
   spaces: z.object({ worktrees: list({ worktreeId: s, bot: text, botHome: z.nullish(z.boolean()) }) }),
   sessions: z.object({ agents: list({ orcaSessionId: text, paneKey: text, title: text, worktreeId: text, hostId: text, agent: text, state: s, updatedAt: n }), truncated: z.optional(z.boolean()) }),
   hosts: z.object({ hosts: list({ id: s, name: s, kind: s }) }),
@@ -51,8 +52,8 @@ type Shapes = { [K in keyof typeof SHAPES]: z.infer<(typeof SHAPES)[K]> }
 export type RawBots = Shapes['bots']
 export type RawChat = Shapes['chats']['chats'][number]
 export type RawJob = Shapes['jobs']['items'][number]
-export type RawAsk = Shapes['asks']['items'][number]
-export type RawWaits = Shapes['waits']
+export type RawItems = Shapes['items']
+export type RawItem = RawItems['items'][number]
 export type RawSession = Shapes['sessions']['agents'][number]
 export type RawPlan = Shapes['plans']['automations'][number]
 export type RawLetter = NonNullable<Shapes['inbox']['messages'][number]>

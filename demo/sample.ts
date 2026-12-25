@@ -1,4 +1,4 @@
-import type { Ask, Bot, BotFlow, Doing, Face, Flow, Helper, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
+import type { Ask, Bot, BotFlow, Doing, Face, Flow, Helper, Item, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
 
 // 소개 그림과 화면 확인에 쓰는 지어낸 팀. 실제 봇이나 작업이 아니다.
 const MIN = 60_000
@@ -41,7 +41,8 @@ export const sample = (lang: Lang, now: number) => {
   }
   const told: Told[] = [
     { id: 't1', bot: 'maple', chat: 'home', text: say(['Carts should follow people from phone to laptop. Ship it this week.', '휴대폰에서 담은 장바구니가 노트북에서도 보이게 해 줘. 이번 주에 내보내자.']), at: ago(76), exact: true },
-    { id: 't2', bot: 'maple', chat: 'home', text: say(['The checkout design is approved. Start building it.', '결제 화면 디자인 확정됐어. 만들기 시작해 줘.']), pictures: 2, at: ago(53), exact: true }
+    { id: 't2', bot: 'maple', chat: 'home', text: say(['The checkout design is approved. Start building it.', '결제 화면 디자인 확정됐어. 만들기 시작해 줘.']), pictures: 2, at: ago(53), exact: true },
+    { id: 't3', bot: 'maple', chat: 'home', text: say(['Compare three carriers and switch us to the cheapest.', '배송사 세 곳 비교해서 더 싼 데로 바꿔 줘.']), at: ago(15), exact: true }
   ]
   const news = pass('n1', 'river', 'wren', 9, 'news', ['Cart totals now include shipping', '장바구니 합계에 배송비가 들어감'])
   const work: Partial<Record<BotId, Work[]>> = {
@@ -68,6 +69,18 @@ export const sample = (lang: Lang, now: number) => {
     maple: [{ id: 'h1', title: say(['Release the new carts', '새 장바구니 내보내기']), text: say(['Moss sends the test results, then I ask you when to release.', 'Moss의 시험 결과가 오면 배포할 때를 여쭙습니다.']), at: ago(26), wakes: null }],
     otto: [{ id: 'h2', title: say(['December receipts', '12월 영수증']), text: say(['The card statement arrives on Friday. I sort the receipts after that.', '금요일에 카드 명세서가 오면 영수증을 정리합니다.']), at: ago(190), wakes: now + 95 * MIN }]
   }
+  // 업무별 보기의 할 일. 이끄는 봇의 일 하나를 넷이 나눠 맡았다.
+  const item = (number: number, bot: BotId, state: Item['state'], title: Said, minutes: number, more: Partial<Item> = {}): Item => ({ id: `i${number}`, number, bot, state, title: say(title), parent: 'i101', jobs: [], chat: null, goal: null, note: null, at: ago(minutes), made: ago(minutes), ...more })
+  const items: Item[] = [
+    item(101, 'maple', 'waiting', ['Make carts follow the shopper across devices', '여러 기기에서 장바구니를 이어 쓰게 만들기'], 26, { parent: null, made: ago(75), goal: say(['A cart filled on the phone shows up on the laptop.', '휴대폰에서 담은 장바구니가 노트북에서도 보인다.']), note: say(['The server is almost done. The page and the tests are next.', '서버는 거의 다 됐고, 화면과 시험이 남았습니다.']) }),
+    item(102, 'fern', 'done', ['Decide how long a cart is kept', '장바구니를 얼마나 보관할지 정하기'], 58, { note: say(['Ninety days, as before.', '지금처럼 90일로 정했습니다.']) }),
+    item(103, 'river', 'working', ['Store carts on the server and sync them', '장바구니를 서버에 저장하고 기기끼리 맞추기'], 73, { jobs: ['w1'] }),
+    item(104, 'wren', 'working', ['Add the shipping line to the new checkout page', '새 결제 화면의 합계 아래에 배송비 줄 넣기'], 51, { jobs: ['w2'] }),
+    item(105, 'moss', 'working', ['Test the path from cart to payment on two devices', '두 기기로 장바구니에 담고 결제까지 가는 흐름 시험'], 20, { jobs: ['w4'] }),
+    item(106, 'maple', 'planned', ['Update the help page for shared carts', '바뀐 장바구니에 맞춰 사용 안내 고치기'], 70),
+    item(107, 'maple', 'waiting', ['Renew the test server certificate', '시험 서버의 인증서 갱신'], 1500, { parent: null, note: say(['The hosting company replies on Monday.', '호스팅 회사가 월요일에 답합니다.']) }),
+    item(108, 'otto', 'waiting', ['December receipts', '12월 영수증'], 190, { parent: null, note: say(['The card statement arrives on Friday.', '금요일에 카드 명세서가 옵니다.']) })
+  ]
   const people: Bot[] = TEAM.map(({ id, name, host, about }) => ({ id, name, host, about: say(about), look: id }))
   const botOf = (id: string): BotFlow => ({ id, seen: ago(id === 'otto' ? 190 : 12), asks: asks[id as BotId] ?? [], waits: waits[id as BotId] ?? [], held: waits[id as BotId]?.length ?? 0, next: id === 'otto' ? { at: now + 95 * MIN, title: say(['Sort receipts', '영수증 정리']) } : null, work: work[id as BotId] ?? [] })
   return {
@@ -75,7 +88,7 @@ export const sample = (lang: Lang, now: number) => {
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
       at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: HOSTS,
-      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
+      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), items: items.filter((one) => group.bots.includes(one.bot) || (one.parent && group.bots.includes('maple'))), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
     })
   }
 }

@@ -44,8 +44,10 @@ const present = (work: Work, now: number): string => {
   return `<li class="now" data-key="now"><i class="mark">${icon(DOING[kind])}</i><div class="row"><b>${t.now}</b><div>${said ? `<p class="saying" data-key="saying" dir="auto">${esc(said.text)}</p>` : ''}${doing}${crewList(work, now)}</div></div></li>`
 }
 
+/** 시작부터 지금까지의 걸음. */
+export const trail = (work: Work, bot: string, state: State, now: number): string => `<ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state, now)).join('')}${present(work, now)}</ol>`
 /** 펼친 작업. 누가 시켜 시작했고 그 뒤 무엇을 받았는지가 위에서 아래로 이어져 지금으로 끝난다. 그래프와 시간의 방향이 같다. */
 export const story = (work: Work, bot: string, state: State, now: number): string => {
   const spot = spotOf(work), chat = spot ? `<button class="chip" data-key="talk" ${talkTo(state, bot, spot)} title="${esc(t.openChat(nameOf(bot)))}">${icon('chat')}${t.openThis}</button>` : ''
-  return `<div class="story fade" data-key="story"><ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state, now)).join('')}${present(work, now)}</ol><p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
+  return `<div class="story fade" data-key="story">${trail(work, bot, state, now)}<p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
 }
