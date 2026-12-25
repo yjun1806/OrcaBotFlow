@@ -53,7 +53,7 @@ export const sample = (lang: Lang, now: number) => {
       job({ id: 'w2', title: ['New checkout page', '새 결제 화면'], agent: 'cursor', ago: 51, doing: 'edit', for: 0.4, by: given.wren, got: [news], now: ['Shipping is in the total now. Fixing the layout on narrow phones.', '합계에 배송비를 넣었습니다. 좁은 휴대폰에서 어긋나는 배치를 고칩니다.'] }),
       job({ id: 'w3', title: ['Replace the old icons', '옛 아이콘 바꾸기'], agent: 'codex', ago: 18, doing: 'think', for: 0.2, now: ['34 of 41 icons are done. The rest need a decision about their size.', '41개 가운데 34개를 바꿨습니다. 나머지는 크기를 정해야 합니다.'] })
     ],
-    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'claude', ago: 20, doing: 'delegate', for: 6, by: given.moss, now: ['12 of 15 checks passed. Three subagents are running the rest.', '15가지 가운데 12가지를 통과했습니다. 나머지는 하위 에이전트 셋이 나눠 돌리고 있습니다.'],
+    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'gemini', ago: 20, doing: 'delegate', for: 6, by: given.moss, now: ['12 of 15 checks passed. Three subagents are running the rest.', '15가지 가운데 12가지를 통과했습니다. 나머지는 하위 에이전트 셋이 나눠 돌리고 있습니다.'],
       helpers: [[['Add on the phone, open on the laptop', '휴대폰에서 담고 노트북에서 열기'], 'web', 6], [['Lose the connection halfway', '도중에 통신이 끊기는 경우'], 'command', 5.4], [['Change both carts at once', '두 기기에서 동시에 바꾸기'], 'edit', 1.3]] })],
     juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'opencode', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
   }

@@ -32,7 +32,7 @@ export const origin = ({ at, asked }: Work): string => (asked ? [at ? clock(at) 
 /** 한도에 걸린 일은 얼마나 됐는지보다 언제 풀리는지가 궁금하므로, 흐른 시간을 적지 않는다. */
 const timer = (doing: Doing | null, now: number) => (doing?.since && doing.kind !== 'limit' ? `<span data-since="${doing.since}">${measured(elapsed(now - doing.since))}</span>` : '')
 /** 하위 에이전트가 몇이고 무엇을 하는지는 따로 적히므로, 그것을 기다리는 일의 상태에는 결과를 기다린다고만 적는다. */
-const labelOf = (work: Work, now: number) => (work.doing?.kind === 'delegate' && crewOf(work).length ? [t.doing.background[0], t.doing.delegate[1]] as const : wordsOf(work.doing, now))
+export const labelOf = (work: Work, now = Date.now()): readonly [short: string, long: string] => (work.doing?.kind === 'delegate' && crewOf(work).length ? [t.doing.background[0], t.doing.delegate[1]] as const : wordsOf(work.doing, now))
 const status = (work: Work, now: number, bare: boolean) => `<b class="state ${work.doing?.since ? 'timed' : ''}" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${labelOf(work, now)[1]}">${bare ? agentIcon(work.agent) : icon(DOING[work.doing?.kind ?? 'unknown'])}<span class="do">${labelOf(work, now)[0]}</span>${timer(work.doing, now)}</b>`
 /** 방금 시작한 일의 표시. */
 export const newMark = (): string => `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>`

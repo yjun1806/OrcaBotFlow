@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { know } from '../panel/bots.ts'
+import { cover } from '../panel/fold.ts'
 import { layoutOf } from '../panel/layout.ts'
 import { START, type State } from '../panel/state.ts'
 import { flowView } from '../panel/view.ts'
@@ -102,6 +103,7 @@ test('하위 에이전트를 기다리는 일은 결과를 기다린다고 적�
   const doing = { kind: 'delegate', since: NOW, note: '나눈 일' } as const, open = draw(work({ helpers: helpers(2), doing }), { job: 'w' })
   assert.match(draw(work({ helpers: helpers(2), doing })), /<span class="do">결과 대기<\/span>/)
   assert.ok(!open.includes('맡긴 하위 작업을 기다리는 중: 나눈 일'))
+  assert.match(cover('1', '하나', [work({ helpers: helpers(2), doing })], false), /장바구니 시험 \(결과 대기\)/) // 한 줄로 접힌 카드의 도움말도 같은 말을 쓴다
   assert.match(draw(work({ doing }), { job: 'w' }), /맡긴 하위 작업을 기다리는 중: 나눈 일/) // 누구에게 맡겼는지 모르면 지금처럼 적는다
 })
 test('아주 많으면 여덟 줄까지만 보이고 나머지는 수로 적는다', () => {
