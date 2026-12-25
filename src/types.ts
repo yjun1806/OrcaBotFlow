@@ -7,6 +7,8 @@ export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool
 export type Limit = { at: number; auto: boolean; open?: boolean }
 /** limit은 한도에 걸린 일에만 있고, 언제 풀리는지 모르면 없다. */
 export type Doing = { kind: DoingKind; since: number | null; note?: string; limit?: Limit }
+/** 봇이 부른 하위 에이전트. doing은 지금 쓰는 도구에서 읽은 동작으로, Orca가 알려 주지 않으면 null이다. since는 Orca가 처음 본 때다. */
+export type Helper = { id: string; title: string; doing: DoingKind | null; since: number | null }
 export type Live = { run: string | null; doing: Doing | null; now: Said | null; before: Said | null }
 
 export type LetterKind = 'question' | 'handoff' | 'trouble' | 'done' | 'answer' | 'news'
@@ -41,6 +43,8 @@ export type Work = Omit<Live, 'run'> & {
   asked?: Pick<Asked, 'kind' | 'text' | 'body' | 'pictures'> | null
   by: Pass | null
   got: Pass[]
+  /** 지금 도는 하위 에이전트. 끝나면 빠진다. */
+  helpers?: Helper[]
 }
 
 export type Bot = { id: string; name: string; about: string; host: string; look: string }

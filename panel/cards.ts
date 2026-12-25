@@ -1,5 +1,6 @@
 import type { Work } from '../src/types.ts'
 import { avatar, hostIcon, nameOf, whereOf } from './bots.ts'
+import { crewMark } from './crew.ts'
 import { brief, cover, isOpen } from './fold.ts'
 import { isFresh } from './fresh.ts'
 import { blocked, held, type Solo } from './layout.ts'
@@ -32,8 +33,8 @@ const mark = (work: Work) => {
 }
 /** 지금 하는 일 하나. 위에서 갈라진 줄이 이 제목 앞까지 이어진다. 그래프에 시작점이나 내 말이 나온 작업(drawn)은 언제 누가 시켰는지를 되풀이하지 않는다. */
 const jobNow = (work: Work, bot: string, state: State, now: number, drawn: boolean, dim: boolean) => {
-  const open = state.job === work.id, said = lastOf(work), start = drawn || (!said && bare(work)) ? '' : startOf(work)
-  const short = start || said ? `<span class="act" data-key="act">${start}${said ? `<span class="said" data-key="said-${esc(said.key)}">${said.mark ? sign(said.mark.name, said.mark.label) : ''}${esc(said.text)}</span>` : ''}</span>` : ''
+  const open = state.job === work.id, said = lastOf(work), start = drawn || (!said && bare(work)) ? '' : startOf(work), crew = crewMark(work)
+  const short = crew || start || said ? `<span class="act" data-key="act">${crew}${start}${said ? `<span class="said" data-key="said-${esc(said.key)}">${said.mark ? sign(said.mark.name, said.mark.label) : ''}${esc(said.text)}</span>` : ''}</span>` : ''
   return `<article class="job fade ${held(work) ? 'waits' : ''} ${open ? 'open' : ''} ${dim ? 'dim' : ''}" data-key="job-${esc(work.id)}" data-tip="${esc(work.id)}" ${work.by ? `data-pass="${esc(work.by.id)}"` : ''}>${mark(work)}
     <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, null, now, { fresh: isFresh(work, state.sights, now), marked: true, from: start && work.asked?.kind === 'direct' ? '' : giverMark(work, bot) })}${open ? '' : short}</button>
     ${open ? story(work, bot, state, now) : ''}</article>`

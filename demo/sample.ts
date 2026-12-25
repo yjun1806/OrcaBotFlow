@@ -1,9 +1,10 @@
-import type { Ask, Bot, BotFlow, Doing, Face, Flow, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
+import type { Ask, Bot, BotFlow, Doing, Face, Flow, Helper, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
 
 // 소개 그림과 화면 확인에 쓰는 지어낸 팀. 실제 봇이나 작업이 아니다.
 const MIN = 60_000
 type Said = readonly [en: string, ko: string]
-type Job = { id: string; title: Said; agent: string; ago: number; doing: Doing['kind']; for: number; now: Said; before?: Said; by?: Pass; got?: Pass[] }
+type Job = { id: string; title: Said; agent: string; ago: number; doing: Doing['kind']; for: number; now: Said; before?: Said; by?: Pass; got?: Pass[]; helpers?: Help[] }
+type Help = readonly [title: Said, doing: Helper['doing'], ago: number]
 
 const HOSTS: Machine[] = [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }]
 const TEAM = [
@@ -30,7 +31,7 @@ export const sample = (lang: Lang, now: number) => {
   const pass = (id: string, from: BotId, to: BotId, minutes: number, kind: Pass['kind'], title: Said, body: Said = title): Pass => ({ id, from, to, run: null, kind, title: say(title), body: say(body), at: ago(minutes), job: null })
   const job = (item: Job): Work => ({
     id: item.id, kind: 'job', title: say(item.title), agent: item.agent, where: '', dispatch: item.id, state: 'working', at: ago(item.ago), doing: { kind: item.doing, since: ago(item.for) },
-    now: { text: say(item.now), at: ago(item.for) }, before: item.before ? { text: say(item.before), at: ago(item.for + 4) } : null, by: item.by ?? null, got: item.got ?? []
+    now: { text: say(item.now), at: ago(item.for) }, before: item.before ? { text: say(item.before), at: ago(item.for + 4) } : null, by: item.by ?? null, got: item.got ?? [], ...(item.helpers ? { helpers: item.helpers.map(([title, doing, minutes], i) => ({ id: `${item.id}-${i}`, title: say(title), doing, since: ago(minutes) })) } : {})
   })
   const given = {
     river: pass('g1', 'maple', 'river', 74, 'handoff', ['Save carts across devices', '장바구니를 기기끼리 이어 주기'], ['A cart should follow the shopper from phone to laptop. Keep the old carts readable.', '휴대폰에서 담은 것이 노트북에서도 보여야 합니다. 옛 장바구니도 그대로 읽히게 해 주세요.']),
@@ -45,13 +46,15 @@ export const sample = (lang: Lang, now: number) => {
   const news = pass('n1', 'river', 'wren', 9, 'news', ['Cart totals now include shipping', '장바구니 합계에 배송비가 들어감'])
   const work: Partial<Record<BotId, Work[]>> = {
     river: [
-      job({ id: 'w1', title: ['Save carts across devices', '장바구니를 기기끼리 이어 주기'], agent: 'claude', ago: 73, doing: 'command', for: 1.4, by: given.river, now: ['Old carts load correctly. Running the full test suite once more before I hand it over.', '옛 장바구니도 잘 읽힙니다. 넘기기 전에 전체 시험을 한 번 더 돌리고 있습니다.'], before: ['The new table is in place and copying took 40 seconds.', '새 표를 만들었고 옮기는 데 40초 걸렸습니다.'] })
+      job({ id: 'w1', title: ['Save carts across devices', '장바구니를 기기끼리 이어 주기'], agent: 'claude', ago: 73, doing: 'command', for: 1.4, by: given.river, now: ['Old carts load correctly. Running the full test suite once more before I hand it over.', '옛 장바구니도 잘 읽힙니다. 넘기기 전에 전체 시험을 한 번 더 돌리고 있습니다.'], before: ['The new table is in place and copying took 40 seconds.', '새 표를 만들었고 옮기는 데 40초 걸렸습니다.'],
+        helpers: [[['Check the old cart format', '옛 장바구니 형식 확인'], 'read', 3.2], [['Review the copy script', '옮기는 코드 검토'], 'command', 2.1]] })
     ],
     wren: [
       job({ id: 'w2', title: ['New checkout page', '새 결제 화면'], agent: 'cursor', ago: 51, doing: 'edit', for: 0.4, by: given.wren, got: [news], now: ['Shipping is in the total now. Fixing the layout on narrow phones.', '합계에 배송비를 넣었습니다. 좁은 휴대폰에서 어긋나는 배치를 고칩니다.'] }),
       job({ id: 'w3', title: ['Replace the old icons', '옛 아이콘 바꾸기'], agent: 'codex', ago: 18, doing: 'think', for: 0.2, now: ['34 of 41 icons are done. The rest need a decision about their size.', '41개 가운데 34개를 바꿨습니다. 나머지는 크기를 정해야 합니다.'] })
     ],
-    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'gemini', ago: 20, doing: 'background', for: 6, by: given.moss, now: ['12 of 15 checks passed. Waiting for the slow network run to finish.', '15가지 가운데 12가지를 통과했습니다. 느린 통신에서 돌린 결과를 기다립니다.'] })],
+    moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'gemini', ago: 20, doing: 'delegate', for: 6, by: given.moss, now: ['12 of 15 checks passed. Three subagents are running the rest.', '15가지 가운데 12가지를 통과했습니다. 나머지는 하위 에이전트 셋이 나눠 돌리고 있습니다.'],
+      helpers: [[['Add on the phone, open on the laptop', '휴대폰에서 담고 노트북에서 열기'], 'web', 6], [['Lose the connection halfway', '도중에 통신이 끊기는 경우'], 'command', 5.4], [['Change both carts at once', '두 기기에서 동시에 바꾸기'], 'edit', 1.3]] })],
     juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'opencode', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
   }
   // 어느 그룹에도 없는 봇이 Maple에게 받은 일

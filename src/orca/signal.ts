@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 import type { Limit } from '../types.ts'
 import { add, drop, put } from '../util/maps.ts'
 import { messageOf } from '../util/run.ts'
+import { isBehind, type Kid, kidsIn, kidsMark } from './kids.ts'
 import { inForce, limitIn } from './limits.ts'
 import { held, stay, subscribe } from './line.ts'
 import { isAway } from './reach.ts'
@@ -14,27 +15,27 @@ import { get, type Reader, READS } from './reads.ts'
 export type Change = { rev: number; since: number }
 /** 에이전트 하나가 달라진 것. at은 달라진 때로 Orca가 적은 시각이다. */
 export type Moved = Change & { at?: number | null }
-/** phase는 일을 시작하거나 멈췄는지를 가르는 값이다. busy는 소식으로 일하는 중임을 아는 것, limit은 걸린 적이 있는 사용 한도다. */
-type Mark = Moved & { phase: string; at: number | null; busy: boolean; limit: Limit | null }
+/** phase는 일을 시작하거나 멈췄는지를 가르는 값이다. busy는 소식으로 일하는 중임을 아는 것, limit은 걸린 적이 있는 사용 한도, kids는 지금 도는 하위 에이전트, behind는 봇은 말을 마쳤고 뒤에서 돌린 것만 도는지다. */
+type Mark = Moved & { phase: string; at: number | null; busy: boolean; limit: Limit | null; kids: readonly Kid[]; behind: boolean }
 /** rev는 무엇이든 달라진 차례, turn은 어느 에이전트가 일을 시작하거나 멈춘 차례다. 차례는 늘기만 하므로, 앞서 본 것과 같으면 그사이 달라진 것이 없다. */
 type State = Change & { turn: number; marks: ReadonlyMap<string, Mark> }
 type Key = string | null | undefined
 /** limit은 지금 사용 한도에 걸려 멈춘 것만 돌려준다. 이 컴퓨터의 상태에는 한도가 적히지 않아 늘 null이다. lifted는 한도에 걸렸다가 풀렸다고 Orca가 적어 둔 것이다. */
-export type Signal = Change & { turn: number; of: (key: Key) => Moved | null; at: (key: Key) => number | null; busy: (key: Key) => boolean; limit: (key: Key, now: number) => Limit | null; lifted: (key: Key, now: number) => boolean }
+export type Signal = Change & { turn: number; of: (key: Key) => Moved | null; at: (key: Key) => number | null; busy: (key: Key) => boolean; kids: (key: Key) => readonly Kid[]; behind: (key: Key) => boolean; limit: (key: Key, now: number) => Limit | null; lifted: (key: Key, now: number) => boolean }
 let count = 0
 const change = (): Change => ({ rev: count += 1, since: Date.now() })
 
 export const signalOf = ({ rev, since, turn, marks }: State): Signal => {
   const of = (key: Key) => marks.get(key ?? '') ?? null
   return {
-    rev, since, turn, of, at: (key) => of(key)?.at ?? null, busy: (key) => !!of(key)?.busy,
+    rev, since, turn, of, at: (key) => of(key)?.at ?? null, busy: (key) => !!of(key)?.busy, kids: (key) => of(key)?.kids ?? [], behind: (key) => !!of(key)?.behind,
     limit: (key, now) => { const mark = of(key); return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null },
     lifted: (key, now) => { const limit = of(key)?.limit; return !!limit && !inForce(limit, now) }
   }
 }
-type Row = { [field: string]: unknown; status?: unknown; state?: unknown; children?: unknown; backgroundTasks?: unknown; updatedAt?: unknown; usageLimitContinue?: unknown }
+type Row = { [field: string]: unknown; status?: unknown; state?: unknown; mainAgent?: unknown; children?: unknown; subagentObservation?: unknown; backgroundTasks?: unknown; updatedAt?: unknown; usageLimitContinue?: unknown }
 /** 말을 마쳤어도 뒤에서 도는 명령이나 하위 에이전트가 있으면 Orca는 일하는 것으로 본다. */
-const markOf = (row: Row, now: Change): Mark => ({ ...now, phase: JSON.stringify([row.status ?? row.state, row.children, row.backgroundTasks]), at: typeof row.updatedAt === 'number' ? row.updatedAt : null, busy: row.status === 'working', limit: limitIn(row.usageLimitContinue) })
+const markOf = (row: Row, now: Change): Mark => ({ ...now, phase: JSON.stringify([row.status ?? row.state, kidsMark(row.children), row.backgroundTasks]), at: typeof row.updatedAt === 'number' ? row.updatedAt : null, busy: row.status === 'working', limit: limitIn(row.usageLimitContinue), kids: kidsIn(row), behind: isBehind(row) })
 
 const SESSION = z.looseObject({ sessionId: z.string() })
 const NEWS = z.union([

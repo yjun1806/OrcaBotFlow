@@ -8,7 +8,7 @@ type Text = string | null | undefined
 const TOOLS: Readonly<Record<string, DoingKind>> = { Bash: 'command', Edit: 'edit', Write: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Read: 'read', Grep: 'read', Glob: 'read', Task: 'delegate', Agent: 'delegate', WebSearch: 'web', WebFetch: 'web' }
 /** 한국어로 볼 때는 봇이 섞어 쓰는 영어 혼잣말을 빼고, 다른 언어로 볼 때는 모두 보여 준다. */
 const readable = (text: Text, lang: Lang) => (lang === 'ko' ? korean(text) : !!text?.trim())
-const toolKind = (name: Text): DoingKind => TOOLS[name ?? ''] ?? 'tool'
+export const toolKind = (name: Text): DoingKind => TOOLS[name ?? ''] ?? 'tool'
 
 const talks = (message: Message | undefined) => message?.role === 'assistant' && message.blocks.every((block) => block.type === 'text')
 const behind = (messages: readonly Message[]) => messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))

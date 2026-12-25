@@ -4,7 +4,7 @@ import { DOING, icon, type Icon } from './icons.ts'
 import { held, type Layout, MORE, type Solo } from './layout.ts'
 import { botKey } from './related.ts'
 import type { State } from './state.ts'
-import { titleOf, wordsOf } from './story.ts'
+import { labelOf, titleOf } from './story.ts'
 import { esc } from './text.ts'
 import { t } from './words.ts'
 
@@ -15,7 +15,7 @@ const iconOf = (work: Work): Icon => (held(work) ? 'pause' : DOING[work.doing?.k
 export const isOpen = ({ id, jobs }: Solo, state: State): boolean => state.card === id || state.open === botKey(id) || jobs.some((work) => work.id === state.job)
 /** 카드의 줄 전체를 누르는 자리. 값이 비어 있으면 닫는다. */
 export const cover = (id: string, name: string, jobs: readonly Work[], open: boolean): string => {
-  const label = esc(`${name}: ${jobs.map((work) => `${titleOf(work)} (${wordsOf(work.doing)[0]})`).join(', ')}`)
+  const label = esc(`${name}: ${jobs.map((work) => `${titleOf(work)} (${labelOf(work)[0]})`).join(', ')}`)
   return `<button class="cover" data-card="${open ? '' : esc(id)}" aria-expanded="${open}" aria-label="${label}" title="${open ? '' : label}"></button>`
 }
 /** 한 줄로 접은 카드. 마지막에 시작한 일을 준 봇과 제목, 하는 일마다 상태 아이콘 하나를 둔다. */

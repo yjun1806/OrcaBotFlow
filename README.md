@@ -112,6 +112,19 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <h3>See running subagents</h3>
+      <p>When a job runs subagents, the bot's card shows how many. Expand the job to see each subagent's task, current action and running time.</p>
+      <p>Subagents leave the list when they finish.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/crew-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/crew-light.webp" width="100%" alt="An open job lists three running subagents, each with its task, what it is doing now and how long it has been running.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <h3>Track work delegated outside the group</h3>
       <p>When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards.</p>
       <p>The section leaves out that bot's other work and disappears when the delegated work ends.</p>
@@ -173,6 +186,8 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 **Graph.** Every bot that delegates or receives work has a lane, and time runs from top to bottom. Handoffs sent by one bot within the same minute share a row. When more than six rows start jobs, the window widens step by step, up to 12 hours, but a row never spans one of your instructions. Click a row to list its jobs. Jobs requested from outside the group have a ring but no arrow. Bots that work alone are left out of the graph, and jobs you requested from them are labeled "Asked by you" on the card.
 
 **Large groups.** The panel draws as many lanes as fit its width and gathers the other bots in one "+N" lane. Up to three bots with two or more delegations or instructions from you keep their own lanes, along with the most recently active bots. With more than eight working bots, each card folds to one line. A folded card shows the most recently started job, the bot that delegated it and a status icon for each job. Click it to expand.
+
+**Subagents.** When a job or chat runs subagents, the second line of its entry on the card starts with their number. If the card is folded to one line, expand it to see the number. Expand the job or chat to see each subagent's task, current action and running time. The list shows up to eight and gives a count of the rest. Running time is counted from when Orca first detected the subagent. While a job is only waiting for subagents or a background command, its status reads "Awaiting result". What the list shows depends on what each agent reports to Orca.
 
 **Work delegated outside the group.** When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards. The section leaves out that bot's other work and disappears when the delegated work ends. A bot that belongs to another group appears only in that group's timeline. Work delegated more than 12 hours ago is not shown.
 

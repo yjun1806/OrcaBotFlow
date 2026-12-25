@@ -1,8 +1,9 @@
 import { get, type Reader, READS } from '../orca/reads.ts'
 import { roomNow } from '../orca/room.ts'
 import { quiet, type Signal } from '../orca/signal.ts'
-import type { Lang, Live } from '../types.ts'
+import type { Helper, Lang, Live } from '../types.ts'
 import { drop, tail } from '../util/maps.ts'
+import { helpersOf, waitingOn } from './helpers.ts'
 import type { Job } from './lists.ts'
 import { liveOf, settled, unsure } from './live.ts'
 import { workerOf } from './workers.ts'
@@ -31,12 +32,12 @@ const readOutput = async (id: string, dispatch: string, { host, at }: Job, lang:
 }
 
 const STILL: Live = { run: null, doing: null, now: null, before: null }
-export type LiveJob = Job & Live & { kind: 'job' }
+export type LiveJob = Job & Live & { kind: 'job'; helpers?: Helper[] }
 export const readJob = async (job: Job, lang: Lang, signal: Signal | null = null, { read = get, room = roomNow }: { read?: Reader; room?: typeof roomNow } = {}): Promise<LiveJob> => {
   if (job.state === 'blocked') return { ...job, ...STILL, kind: 'job', doing: { kind: 'blocked', since: null } }
   if (job.state === 'unverifiable') return { ...job, ...STILL, kind: 'job' } // Orca도 살아 있는지 모르는 작업
   const { dispatch, host } = job, live = (dispatch && job.state !== 'waiting' ? await readOutput(job.id, dispatch, job, lang, signal, read).catch(() => null) : null) ?? STILL
   const key = signal && dispatch ? await workerOf(dispatch, host, read) : null, now = Date.now()
-  const doing = settled(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), limit = doing?.kind === 'limit' ? doing.limit : null
-  return { ...job, ...live, doing: doing && limit && room({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, kind: 'job' }
+  const helpers = helpersOf(signal, key), doing = waitingOn(settled(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), helpers, !!signal?.behind(key)), limit = doing?.kind === 'limit' ? doing.limit : null
+  return { ...job, ...live, doing: doing && limit && room({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, helpers, kind: 'job' }
 }
