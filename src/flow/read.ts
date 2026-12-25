@@ -12,7 +12,7 @@ import { type HostFlow, readHost } from './host.ts'
 import { outsideOf } from './outside.ts'
 import { heardNow, readHeard } from './told.ts'
 import { trace } from './trace.ts'
-import { unreadIn } from './unread.ts'
+import { offlineIn, unreadIn } from './unread.ts'
 
 const GROUPS = z.object({ groups: z.array(z.object({ id: z.string(), bots: z.array(z.string()).check(z.maxLength(1_000)) })).check(z.maxLength(30)), lang: z._default(z.enum(['ko', 'en']), 'ko') })
 
@@ -55,7 +55,7 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now()
   return {
     at: now, truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
-    offline: [...new Set([...offline, ...away.map((id) => machines.find((item) => id && item.id === id)?.name ?? id)])], off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
+    offline: offlineIn(offline, away, machines), off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
     groups: own.map((group) => ({
       id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside,
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))

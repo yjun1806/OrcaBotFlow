@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as z from 'zod/mini'
+import { offlineIn } from '../src/flow/unread.ts'
 import { mailOf, reachBack, readMail } from '../src/mail/box.ts'
 import { learn, offsetOf, shifted } from '../src/orca/clock.ts'
 import { downError, isDown, reach } from '../src/orca/reach.ts'
 import { get, type Reader, READS } from '../src/orca/reads.ts'
-import { compare, signalOf } from '../src/orca/signal.ts'
+import { roomNow } from '../src/orca/room.ts'
+import { compare, readSignal, signalOf } from '../src/orca/signal.ts'
 import { within } from '../src/util/run.ts'
 import { readJob } from '../src/work/jobs.ts'
 import { readSessions } from '../src/work/sessions.ts'
@@ -101,15 +103,33 @@ test('늦으면 앞서 읽은 것을 쓰고, 늦게 실패해도 프로그램을
 test('달라지지 않은 작업은 아무리 많아도 다시 읽지 않는다', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: NOW })
   const ids = Array.from({ length: 600 }, (_, i) => `많음${i}`), signal = signalOf(compare(undefined, ids.map((id) => ({ orcaSessionId: id, state: 'working', updatedAt: NOW - 30 * MIN }))))
-  let outputs = 0
+  let outputs = 0, workers = 0
   const read: Reader = async ({ method, params, shape }) => {
-    if (method === 'orchestration.workerShow') return shape.parse({ dispatch: { assigneePaneKey: z.object({ dispatch: z.string() }).parse(params).dispatch } })
+    if (method === 'orchestration.workerShow') { workers += 1; return shape.parse({ dispatch: { assigneePaneKey: z.object({ dispatch: z.string() }).parse(params).dispatch } }) }
     outputs += 1
     return shape.parse({ projection: { runId: null, stage: { activity: 'working', backgroundWait: null } }, transcript: null })
   }
   const all = () => Promise.all(ids.map((id) => readJob({ id, bot: '1', host: '', title: '', note: null, agent: 'claude', where: '', state: 'working', at: null, dispatch: id }, 'ko', signal, { read, room: () => false })))
   t.mock.timers.tick(5_000); await all()
-  assert.equal(outputs, 600)
+  assert.deepEqual([outputs, workers], [600, 600])
   t.mock.timers.tick(5_000); await all()
-  assert.equal(outputs, 600)
+  assert.deepEqual([outputs, workers], [600, 600])
+})
+test('에이전트가 달라질 때 적힌 시각으로 시계 차이를 재고, 사용량을 잰 때도 함께 맞춘다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW })
+  const host = '앞선 시계', read: Reader = async ({ method, shape }) => {
+    const agent = { orcaSessionId: '1', state: 'working', updatedAt: Date.now() + 5 * MIN - offsetOf(host) }
+    return shape.parse(method === 'worktree.ps' ? { worktrees: [{ agents: [agent] }] } : { agents: [agent] })
+  }
+  for (let i = 0; i < 5; i += 1) { await readSignal(host, read); t.mock.timers.tick(MIN) }
+  assert.equal(offsetOf(host), 5 * MIN)
+  // 멈춘 지 1분 뒤인데 사용량은 멈추기 1분 전에 잰 것이다. 시계를 맞추지 않으면 멈춘 뒤에 잰 것으로 보인다
+  const since = Date.now() - MIN, usage = { status: 'ok', rateLimits: { updatedAt: since - MIN + 5 * MIN, five: { usedPercent: 10, resetsAt: null } } }, stop = { host, session: 's1', limit: { at: Date.now() + 60 * MIN } as Parameters<typeof roomNow>[0]['limit'], since }
+  roomNow(stop, Date.now(), async () => usage)
+  await new Promise((done) => setTimeout(done, 5))
+  assert.equal(roomNow(stop, Date.now(), async () => usage), false)
+})
+test('연결하지 못한 컴퓨터는 등록된 이름으로 한 번만 적는다', () => {
+  const machines = [{ id: '', os: 'darwin' as const }, { id: 'env-1', name: 'Studio' }]
+  assert.deepEqual(offlineIn(['Studio', 'Attic'], ['env-1', '', 'env-9'], machines), ['Studio', 'Attic', '', 'env-9'])
 })
