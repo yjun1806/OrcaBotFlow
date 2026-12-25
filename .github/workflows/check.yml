@@ -86,5 +86,10 @@ jobs:
           mkdir "$RUNNER_TEMP/bin"
           ln -s "$RUNNER_TEMP/orca/opt/Orca/resources/bin/orca-ide" "$RUNNER_TEMP/bin/orca"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      - name: Orca has the modules Bot Flow uses
+        run: ORCA_APP_RESOURCES_PATH="$RUNNER_TEMP/orca/opt/Orca/resources" node scripts/check-orca.ts
       - run: orca plugin validate .
       - run: orca plugin release-entry .

@@ -2731,9 +2731,11 @@ var linkTo = (bot, item) => {
     throw new Error("링크로 열 수 없는 할 일입니다");
   return `orca://bot/${bot}?botItem=${item}`;
 };
-var openerOf = (link, platform = process.platform, bundle = BUNDLE) => platform === "darwin" ? ["/usr/bin/open", [...bundle ? ["-a", bundle] : [], link]] : platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", link]] : ["xdg-open", [link]];
-var openLink = async (link) => {
-  const [command, args] = openerOf(link);
+var openerOf = (link, platform = process.platform, bundle = BUNDLE, screen = !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) => platform === "darwin" ? ["/usr/bin/open", [...bundle ? ["-a", bundle] : [], link]] : platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", link]] : screen ? ["xdg-open", [link]] : null;
+var openLink = async (link, opener = openerOf(link)) => {
+  if (!opener)
+    throw new Error("이 컴퓨터에서는 플러그인이 링크를 열 수 없습니다");
+  const [command, args] = opener;
   await exec2(command, [...args], { timeout: 9000, windowsHide: true });
 };
 
@@ -2761,15 +2763,15 @@ var openJob = async ({ host: where }, dispatch, show = showPlace, find = workerO
   const key = await find(dispatch, where);
   return { opened: !!key && await shown(key, where, show) };
 };
-var openAsk = async (host, bot, { item, chat }, open = openLink) => {
+var openAsk = async (host, bot, { item, chat }, open = openLink, talk = openChat) => {
   if (!item)
-    return openChat(host, bot, chat);
+    return talk(host, bot, chat);
   try {
     await open(linkTo(bot.id, item));
     return { opened: true };
   } catch (error) {
     console.error("답하는 화면을 열지 못해 대화를 엽니다:", messageOf(error));
-    return openChat(host, bot, chat);
+    return talk(host, bot, chat);
   }
 };
 

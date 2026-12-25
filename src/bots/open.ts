@@ -32,13 +32,13 @@ export const openJob = async ({ host: where }: Pick<Bot, 'host'>, dispatch: stri
   return { opened: !!key && await shown(key, where, show) }
 }
 /** 내 답을 기다리는 일을, 답할 수 있는 화면으로 연다. 번호가 없거나 링크를 열 수 없는 컴퓨터에서는 그 일이 나온 대화를 연다. */
-export const openAsk = async (host: Host, bot: Pick<Bot, 'id' | 'name' | 'host'>, { item, chat }: { item: number | null | undefined; chat: string | null | undefined }, open = openLink): Promise<Opened> => {
-  if (!item) return openChat(host, bot, chat)
+export const openAsk = async (host: Host, bot: Pick<Bot, 'id' | 'name' | 'host'>, { item, chat }: { item: number | null | undefined; chat: string | null | undefined }, open = openLink, talk: (host: Host, bot: Pick<Bot, 'name' | 'host'>, chat: string | null | undefined) => Promise<Opened> = openChat): Promise<Opened> => {
+  if (!item) return talk(host, bot, chat)
   try {
     await open(linkTo(bot.id, item))
     return { opened: true }
   } catch (error) {
     console.error('답하는 화면을 열지 못해 대화를 엽니다:', messageOf(error))
-    return openChat(host, bot, chat)
+    return talk(host, bot, chat)
   }
 }
