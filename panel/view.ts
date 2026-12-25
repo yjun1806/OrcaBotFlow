@@ -40,7 +40,7 @@ const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) =
 }
 const headingOf = (group: GroupFlow, title: string, folded: boolean, now: number) => {
   const { bots, run, needs, unread } = summary([group]), stops = stopsIn(group, now).length, quiet = !unread ? (stops ? t.stopped(stops) : !needs ? t.allIdle : folded ? '' : t.needs(needs)) : group.bots.length ? t.someUnread(unread) : t.allUnread
-  return `<h2 data-key="title"${folded && needs ? ` data-asking="${esc(group.id)}"` : ''}><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : quiet}${folded && needs ? `<b>${t.needs(needs)}</b>` : ''}</span>${icon('chevron', 'chev')}</button></h2>`
+  return `<h2 data-key="title"${folded && needs ? ` data-asking="${esc(group.id)}"` : ''}><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name" dir="auto">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : quiet}${folded && needs ? `<b>${t.needs(needs)}</b>` : ''}</span>${icon('chevron', 'chev')}</button></h2>`
 }
 /** 봇마다 쉬기만 하면 화면이 거의 비므로, 여기에 무엇이 나오는지 적는다. */
 const resting = (group: GroupFlow, now: number) => { const { run, needs, unread } = summary([group]); return !run && !needs && !unread && !stopsIn(group, now).length }

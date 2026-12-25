@@ -20,7 +20,7 @@ export type Pass = Letter & { job: string | null }
 
 export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
 /** sign은 같은 말인지 맞춰 볼 때 쓰는 앞머리다. long은 직접 한 말치고 길다는 뜻이다. 봇이 스스로 걸어 둔 한 번짜리 예약일 수 있다. */
-export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; sign?: string }
+export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; mine?: boolean; sign?: string }
 
 /** 사람의 답을 기다리는 일. */
 export type Ask = { id: string; number: number | null; title: string; text: string; at: number | null; chat: string | null }

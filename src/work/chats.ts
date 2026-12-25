@@ -37,7 +37,7 @@ export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { 
   if (read) seen(chat.id, read)
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id }
   const heard = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }))
-  const asked = heard?.kind === 'direct' && isMates(chat) ? { ...heard, kind: 'message' as const } : heard
+  const asked = heard?.kind === 'direct' && !heard.mine && isMates(chat) ? { ...heard, kind: 'message' as const } : heard
   // 메시지는 자주 와서 그때마다 새 시작으로 보지 않는다.
   const at = asked && ['schedule', 'direct'].includes(asked.kind) ? asked.at ?? watch.startOf({ bot: bot.id, chat: chat.id, asked }, Date.now()) : null
   const title = asked && (chat.home || asked.kind === 'schedule') ? asked.title : chat.home ? '' : mask(chat.title)

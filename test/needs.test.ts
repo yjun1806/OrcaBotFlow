@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { know } from '../panel/bots.ts'
 import { layoutOf } from '../panel/layout.ts'
 import { START, type State } from '../panel/state.ts'
+import { floatView } from '../panel/asks.ts'
 import { flowView, summary } from '../panel/view.ts'
 import { speak } from '../panel/words.ts'
 import { botOf } from '../src/bots/roster.ts'
@@ -66,15 +67,17 @@ const draw = (item: GroupFlow, more: Partial<State> = {}, several = false) => fl
 speak('ko')
 know([{ id: 'a', name: '가람', host: '', look: '' }, { id: 'b', name: '나래', host: '', look: '', paused: true }])
 
-test('사람을 기다리는 일은 주황으로 펼쳐 두고, 내 답이 필요한 것으로 센다', () => {
+test('사람을 기다리는 일은 질문과 함께 맨 위에 두고, 내 답이 필요한 것으로 센다', () => {
   const stuck = group(bot('a', { work: [work('1', 'blocked')] })), html = draw(stuck)
-  assert.match(html, /class="rest fade blocked"[^>]*data-key="rest-1"/)
-  assert.match(html, /사람의 답이나 승인을 기다리는 중/)
+  assert.match(html, /내 답을 기다리는 일 1건[^]*data-key="stuck-1" data-talk="a" data-chat="1"[^]*사람의 답이나 승인을 기다리는 중[^]*class="timeline"/)
+  assert.match(draw(group(bot('a', { work: [work('1', 'blocked', { now: { text: '배포해도 될까요?', at: NOW } })] }))), /data-key="stuck-1"[^]*class="said"[^>]*>배포해도 될까요\?</) // 봇이 한 말이 있으면 그 말을 적는다
+  assert.match(draw(group(bot('a', { work: [work('2', 'blocked', { kind: 'job', dispatch: 'ctx_1' })] }))), /data-key="stuck-2" data-talk="a" data-dispatch="ctx_1"/)
+  assert.match(floatView([stuck], { ...START, unseen: ['g'] }, NOW), /1건/) // 화면 밖에 있으면 떠 있는 단추에도 들어간다
   assert.deepEqual([summary([stuck]).needs, summary([stuck]).run], [1, 0])
   // 봇이 같은 대화에서 질문을 따로 올렸으면 한 번만 보인다.
   const both = group(bot('a', { work: [work('1', 'blocked')], asks: [askFor('1')] }))
   assert.equal(summary([both]).needs, 1)
-  assert.doesNotMatch(draw(both), /data-key="rest-1"/)
+  assert.doesNotMatch(draw(both), /data-key="stuck-1"/)
   assert.equal(summary([group(bot('a', { work: [work('1', 'blocked')], asks: [askFor('2')] }))]).needs, 2)
 })
 test('내 답이 필요한 일이 남은 그룹은 모두 쉬는 중이라고 적지 않는다', () => {
@@ -98,6 +101,6 @@ test('일시정지한 봇에는 다음 예약 대신 일시정지됨을 적는�
   assert.match(html('b', null), /title="나래, 일시정지됨"/)
   // 기다리는 일이 있어 멈춘 봇에도 적는다. 이유는 그대로 둔다.
   const stopped = (id: string) => draw(group(bot(id, { waits: [{ id: 'w', title: '검토', text: '검토를 기다림', at: NOW, wakes: null }], held: 1 })))
-  assert.match(stopped('b'), /<span class="said">일시정지됨 · 검토를 기다림<\/span>/)
-  assert.match(stopped('a'), /<span class="said">검토를 기다림<\/span>/)
+  assert.match(stopped('b'), /<span class="said"[^>]*>일시정지됨 · 검토를 기다림<\/span>/)
+  assert.match(stopped('a'), /<span class="said"[^>]*>검토를 기다림<\/span>/)
 })

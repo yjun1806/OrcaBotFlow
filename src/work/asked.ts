@@ -15,7 +15,7 @@ const ITEM = /^─+ From: ORCA:ITEMS [\s\S]*?\(item \d+ "(.+?)"\)/ // 할 일이
 const PICTURE = /\[image(?: #\d+)?\]/gi // 글 안의 자리는 번호와 함께, 붙인 그림은 번호 없이 끝에 한 번 더 적힌다
 /** 붙인 그림의 수. Orca는 그림 대신 자리만 알려 준다. */
 const picturesIn = (text: string): number => { const found = text.match(PICTURE) ?? [], numbered = new Set(found.filter((item) => item.includes('#')).map((item) => item.toLowerCase())).size; return Math.max(numbered, found.filter((item) => !item.includes('#')).length) }
-const NOTE = /^(?:\[Orca: [^\]\n]*\]\s*)+/, MATE = 'a teammate your owner shared you with' // 말 앞에 붙는 Orca의 안내. 봇을 함께 쓰는 사람이 한 말이면 그렇게 적혀 있다
+const NOTE = /^(?:\[Orca: [^\]\n]*\]\s*)+/, MATE = /teammates? your owner shared you with/, OWNER = 'this message is from your owner, in ' // 말 앞에 붙는 Orca의 안내. 봇을 함께 쓰는 사람의 대화이면 그렇게 적혀 있고, 거기에 내가 한 말도 따로 적혀 있다
 const GIVEN = /^\[Orca: your owner just handed you the workspace ([^\n]+?) \(id:/, WORDS = "Your owner's words:" // 공간을 봇에게 넘길 때 Orca가 대신 보내는 안내. 목표를 적었으면 맨 끝에 있다
 const LONG = 250 // 사람이 채팅에 직접 쓰는 말은 대부분 이보다 짧다
 const SIGN = 180 // Orca가 목록에 적어 주는 마지막 말은 줄바꿈 없이 앞 200자뿐이다
@@ -53,7 +53,7 @@ const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>)
   const given = givenIn(text)
   if (given) return said('direct', given)
   const channel = channelOf(text), note = text.match(NOTE)?.[0] ?? '', words = text.slice(note.length)
-  return channel ? said(channel.mine ? 'direct' : 'message', channel.text) : note.includes(MATE) ? said('message', words) : typed(words)
+  return channel ? said(channel.mine ? 'direct' : 'message', channel.text) : note.includes(OWNER) ? { ...typed(words), mine: true } : MATE.test(note) ? said('message', words) : typed(words)
 }
 
 /** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰고, 일시정지한 봇의 예약은 실행되지 않으므로 알리지 않는다. */

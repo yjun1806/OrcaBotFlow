@@ -16,9 +16,11 @@ const wordsOf = (text: string) => [...new Set((plain(text).match(WORD) ?? []).fl
 const stem = (word: string) => (/[가-힣]/.test(word) && word.length > 2 ? word.slice(0, -1) : word)
 const shared = (stems: readonly string[], text: string) => (stems.length ? stems.filter((word) => text.includes(word)).length / stems.length : 0)
 
-/** 제목의 맨 앞에 나온 봇의 이름. sure는 그 뒤에 쌍점이 와서 이름인 것이 분명한지다. */
+/** 제목의 맨 앞에 나온 봇의 이름. sure는 「QA:」, 「QA 요청:」처럼 이름인 것이 분명한지다. 「QA 체크리스트: …」는 이름이 아닐 수 있고, 「DevOps」는 Dev의 이름이 아니다. */
+const TITLED = /^\s*(?:봇|팀|님|bot|team)?(?:의|이|가)?\s*(?:요청|부탁|전달|인계|지시|결정|승인|검토|질문|답변|답|보고|메시지|request|asks?|handoff|decision|approval|review|message|question|reply|report)?\s*[:：]/i
+const runsOn = (name: string, title: string) => /[\p{Script=Latin}\p{Nd}]$/u.test(name) && /^[\p{Script=Latin}\p{Nd}]/u.test(title.slice(name.length))
 type Called = { bot: string; sure: boolean }
-const calledIn = (title: string, bots: readonly string[], aliases: Aliases): Called | undefined => bots.flatMap((bot) => { const name = (aliases.get(bot) ?? [bot]).find((item) => title.startsWith(item)); return name ? [{ bot, sure: /^\s*(?:\S{1,12}\s*)?[:：]/.test(title.slice(name.length)) }] : [] })[0]
+const calledIn = (title: string, bots: readonly string[], aliases: Aliases): Called | undefined => bots.flatMap((bot) => { const name = (aliases.get(bot) ?? [bot]).find((item) => title.startsWith(item) && !runsOn(item, title)); return name ? [{ bot, sure: TITLED.test(title.slice(name.length)) }] : [] })[0]
 /** 낱말이 겹치는 만큼, 시작과 가까운 만큼, 맥락을 넘긴 메시지일수록 높다. 제목이 「QA 요청: …」처럼 봇 이름을 밝히고 시작하면 그 봇이 보낸 것만 본다. 「QA 체크리스트」처럼 이름과 우연히 같은 낱말일 수 있으면 조금 높게만 본다. */
 const scoreOf = (job: Started, stems: readonly string[], called: Called | undefined, item: Sent): number => {
   const named = called?.bot === item.from

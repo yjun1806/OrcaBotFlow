@@ -25,8 +25,12 @@ const talks = (message: Message | undefined) => message?.role === 'assistant' &&
 const openTool = (messages: readonly Message[]) => {
   const last = messages.at(-1), running = last?.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
   if (!last || running || talks(last)) return running && { name: running.name, input: running.input, at: last?.timestamp ?? null }
-  const blocks = messages.flatMap((message) => message.blocks.map((block) => ({ ...block, at: message.timestamp ?? null })))
-  return blocks.findLast(({ type, state, callId }, i) => type === 'tool-call' && !state && !blocks.slice(i + 1).some((later) => later.type === 'tool-result' && (!callId || !later.callId || later.callId === callId)))
+  // Orca는 내용이 없는 결과를 빼고 넘긴다. 그래서 마지막으로 부른 도구만 보고, 그 뒤에 누가 말을 했으면 끝난 것으로 본다.
+  const from = messages.findLastIndex((message) => message.blocks.some((block) => block.type === 'tool-call')), called = messages[from], after = messages.slice(from + 1)
+  if (!called || after.some((message) => message.role !== 'tool' && message.blocks.some((block) => block.type === 'text'))) return
+  const done = [...called.blocks, ...after.flatMap((message) => message.blocks)].filter((block) => block.type === 'tool-result')
+  const open = called.blocks.findLast(({ type, state, callId }) => type === 'tool-call' && !state && !done.some((result) => !callId || !result.callId || result.callId === callId))
+  return open && { name: open.name, input: open.input, at: called.timestamp ?? null }
 }
 const behind = (messages: readonly Message[]) => messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))
 type Stage = RawOutput['projection']['stage']

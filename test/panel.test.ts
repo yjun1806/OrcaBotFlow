@@ -141,7 +141,7 @@ test('내가 한 봇에게 이어서 한 말은 말풍선 하나에 모이고, �
   know([{ id: '1', name: '하나', host: '', look: '' }, { id: '2', name: '둘', host: '', look: '' }])
   const item = team([said('t1', '이걸 하자'), said('t2', '저것도 하자')])
   assert.deepEqual(layout(item).rows.map((row) => [row.type, row.events.length]), [['told', 2], ['start', 1]])
-  assert.match(page(item), /나 → 하나: 이걸 하자 \/ 저것도 하자.*class="count pop"[^>]*>2<.*class="subject">저것도 하자<.*하나 → 둘, 작업 시작/s)
+  assert.match(page(item), /나 → 하나: 이걸 하자 \/ 저것도 하자.*class="count pop"[^>]*>2<.*class="subject"[^>]*>저것도 하자<.*하나 → 둘, 작업 시작/s)
   // 누르면 두 말이 모두 나온다. 사이에 다른 일이 있거나 다른 봇에게 한 말이면 모으지 않는다.
   assert.equal([...flowView([{ group: item, title: '팀', layout: layout(item) }], { ...START, open: 't2' }, AT).matchAll(/class="line"/g)].length, 2)
   assert.deepEqual(layout(team([said('t1', '이걸 하자', { at: AT - 1 }), said('t2', '저것도 하자', { at: AT + 1 })])).rows.map((row) => row.type), ['told', 'start', 'told'])

@@ -1947,6 +1947,7 @@ var put = (map, key, value) => new Map([...map, [key, value]]);
 var drop = (map, key) => new Map([...map].filter(([item]) => item !== key));
 var add = (set, item) => new Set([...set, item]);
 var without = (set, item) => new Set([...set].filter((other) => other !== item));
+var only = (map, keep) => new Map([...map].filter(([, value]) => keep(value)));
 var tail = (map, size) => new Map([...map].slice(-size));
 
 // src/util/run.ts
@@ -1968,6 +1969,13 @@ var once = (key, run) => {
   });
   running = put(running, key, now);
   return now;
+};
+var pause = (ms) => new Promise((done) => {
+  setTimeout(done, ms).unref();
+});
+var within = (run, ms, spare) => {
+  run.catch(() => {});
+  return Promise.race([run, pause(ms).then(() => spare)]);
 };
 var messageOf = (error) => error instanceof Error ? error.message : String(error);
 var codeOf = (error) => typeof error === "object" && error !== null && ("code" in error) ? error.code : undefined;
@@ -1991,19 +1999,23 @@ var above = (path) => {
   const up = dirname(path);
   return up === path ? [path] : [path, ...above(up)];
 };
-var resourcesFrom = (starts, exists = existsSync) => starts.filter((start) => start !== undefined).flatMap(above).flatMap((folder) => [folder, join(folder, "resources"), join(folder, "Resources")]).find((folder) => exists(join(folder, MARK))) ?? null;
+var resourcesFrom = (starts, exists = existsSync, marks = [MARK]) => starts.filter((start) => start !== undefined).flatMap(above).flatMap((folder) => [folder, join(folder, "resources"), join(folder, "Resources")]).find((folder) => marks.some((mark) => exists(join(folder, mark)))) ?? null;
 var commandIn = (resources, platform = process.platform, exists = existsSync) => {
   const names = COMMANDS[platform] ?? ["orca"];
   return resources && names.map((name) => join(resources, "bin", name)).find(exists) || names[0] || "orca";
 };
 var LINKS = { ...COMMANDS, win32: ["orca.cmd", "orca.exe"] };
-var linkedIn = (paths, platform = process.platform, exists = existsSync, real = realpathSync) => {
-  const found = paths.split(delimiter).filter(Boolean).flatMap((folder) => (LINKS[platform] ?? ["orca"]).map((name) => join(folder, name))).find(exists);
-  return found && real(found);
-};
+var linkedIn = (paths, platform = process.platform, exists = existsSync, real = realpathSync) => paths.split(delimiter).filter(Boolean).flatMap((folder) => (LINKS[platform] ?? ["orca"]).map((name) => join(folder, name))).filter(exists).flatMap((path) => {
+  try {
+    return [real(path)];
+  } catch {
+    return [];
+  }
+});
 var electron = process.resourcesPath;
-var RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC, linkedIn(process.env.PATH ?? "")]);
-var CLI = commandIn(RESOURCES);
+var STARTS = [process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC, ...linkedIn(process.env.PATH ?? "")];
+var RESOURCES = resourcesFrom(STARTS);
+var CLI = commandIn(RESOURCES ?? resourcesFrom(STARTS, existsSync, [join("bin", COMMANDS[process.platform]?.[0] ?? "orca")]));
 var bundleOf = (resources) => resources?.match(/^(.+\.app)\/Contents\/Resources$/)?.[1] ?? null;
 var BUNDLE = bundleOf(RESOURCES);
 var app = () => {
@@ -2033,6 +2045,43 @@ var ask = async (args, shape, host = "") => {
   return shape.parse(result);
 };
 
+// src/orca/clock.ts
+var OFF_MS = 30000;
+var AGREE_MS = 1e4;
+var SAMPLES = 3;
+var APART_MS = 5000;
+var samples = new Map;
+var offsets = new Map;
+var offsetOf = (host) => offsets.get(host) ?? 0;
+var learn = (host, stamp, now = Date.now()) => {
+  const off = offsetOf(host), old = samples.get(host) ?? [], last = old.at(-1), ahead = stamp + off - now;
+  const list = last && now - last.at < APART_MS ? [...old.slice(0, -1), { at: last.at, ahead: Math.max(last.ahead, ahead) }] : [...old, { at: now, ahead }].slice(-SAMPLES);
+  samples = put(samples, host, list);
+  const most = Math.max(...list.map((item) => item.ahead)), least = Math.min(...list.map((item) => item.ahead)), next = Math.abs(most) < OFF_MS ? 0 : most;
+  if (list.length < SAMPLES || most - least > AGREE_MS || next === off || next && Math.abs(next - off) < AGREE_MS)
+    return;
+  offsets = put(offsets, host, next);
+  console.error(next ? `다른 컴퓨터의 시계가 ${Math.round(next / 1000)}초 어긋나 있어 맞춰 읽습니다` : "다른 컴퓨터의 시계가 다시 맞습니다");
+};
+var EPOCH = Date.UTC(2020, 0);
+var TIME = /(?:^at|^since|timestamp|At|_at|Until)$/;
+var FIXED = /resets/i;
+var timeIn = (key, value, by) => {
+  if (!TIME.test(key) || FIXED.test(key))
+    return value;
+  if (typeof value === "number")
+    return value > EPOCH ? value - by : value;
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return time > EPOCH ? new Date(time - by).toISOString() : value;
+};
+var shifted = (value, by) => {
+  if (!by || typeof value !== "object" || value === null)
+    return value;
+  if (Array.isArray(value))
+    return value.map((item) => shifted(item, by));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, typeof item === "object" ? shifted(item, by) : timeIn(key, item, by)]));
+};
+
 // src/orca/link.ts
 import { createRequire as createRequire2 } from "node:module";
 import { join as join3 } from "node:path";
@@ -2045,6 +2094,7 @@ var OPEN_MS = 1000;
 var AGAIN_MS = 30000;
 var GREET_MS = 8000;
 var REPLY_MS = 5000;
+var LONG_MS = 45000;
 var partsOf = (from) => {
   const use = createRequire(join2(from, "cli", "index.js")), shared = (...path) => use(join2(from, "shared", ...path)), remote = (...path) => shared("remote-runtime", ...path);
   const surface = shared("agent-session", "capabilities", "structured-agent-session-surface-capabilities.js"), session = shared("agent-session", "capabilities", "agent-session-runtime-capabilities.js");
@@ -2076,12 +2126,14 @@ var partsOf = (from) => {
 };
 var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) => {
   const socket = new parts.Socket(connection.endpoint, parts.remoteRuntimeConnectOptions({ maxPayload: parts.REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES }));
-  let stage = "hello", waiting = new Map, listeners = new Map, idle;
+  let stage = "hello", waiting = new Map, listeners = new Map, idle, silence;
+  let last = 0, working = 0;
   const end = (error) => {
     if (stage === "ended")
       return;
     stage = "ended";
     clearTimeout(idle);
+    clearTimeout(silence);
     clearTimeout(greeting);
     for (const { reject, free, timer } of waiting.values()) {
       clearTimeout(timer);
@@ -2102,6 +2154,18 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
     idle = setTimeout(() => end(parts.remoteRuntimeUnavailableError()), IDLE_MS);
     idle.unref();
   };
+  const alive = () => {
+    last = Date.now();
+  };
+  const watch = () => {
+    clearTimeout(silence);
+    const left = last + REPLY_MS - Date.now();
+    if (!waiting.size || stage === "ended")
+      return;
+    if (left <= 0)
+      return end(parts.remoteRuntimeUnavailableError());
+    silence = setTimeout(watch, left);
+  };
   const settle = (id) => {
     const item = waiting.get(id);
     clearTimeout(item?.timer);
@@ -2109,12 +2173,24 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
     waiting = drop(waiting, id);
     return item;
   };
+  const late = (id, timeoutMs) => {
+    const item = waiting.get(id), left = item ? Math.min(working, item.at + LONG_MS) + timeoutMs - Date.now() : 0;
+    if (item && left > 0)
+      waiting = put(waiting, id, { ...item, timer: setTimeout(late, left, id, timeoutMs) });
+    else
+      settle(id)?.reject(parts.remoteRuntimeTimeoutError?.() ?? parts.remoteRuntimeUnavailableError());
+  };
   const request = (method, params, timeoutMs, envelope, signal, options = {}) => new Promise((resolve, reject) => {
     if (stage !== "open")
       throw parts.remoteRuntimeUnavailableError();
     signal?.throwIfAborted();
     const { requestId, pendingRequest } = parts.prepareRuntimeSocketRequest(connection, method, params, envelope, options.prepareRequest);
-    waiting = put(waiting, requestId, { resolve, reject, free: () => parts.releaseRemoteRuntimePreparedRequest(pendingRequest), timer: setTimeout(() => end(parts.remoteRuntimeUnavailableError()), Math.min(timeoutMs, REPLY_MS)) });
+    const first = !waiting.size;
+    waiting = put(waiting, requestId, { at: Date.now(), resolve, reject, free: () => parts.releaseRemoteRuntimePreparedRequest(pendingRequest), timer: setTimeout(late, timeoutMs, requestId, timeoutMs) });
+    if (first) {
+      alive();
+      watch();
+    }
     try {
       options.beforeSend?.();
       socket.send(handshake.channel.sealText(parts.takeRemoteRuntimePreparedRequest(pendingRequest)));
@@ -2164,6 +2240,8 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
       return ready({ request, listen, rest });
     }
     const reply = parts.parseRemoteRuntimeReplyText(opened.text);
+    if (reply?._keepalive === true)
+      return void (working = Date.now());
     const listener = reply?.id ? listeners.get(reply.id) : undefined;
     if (reply && listener)
       hear(listener, reply);
@@ -2171,7 +2249,9 @@ var dial = (parts, connection, handshake, onEnd) => new Promise((ready, fail) =>
       settle(reply.id)?.resolve(reply);
   };
   socket.on("open", () => socket.send(handshake.helloText()));
+  socket.on("upgrade", ({ socket: wire }) => wire?.on("data", alive));
   socket.on("message", (data, binary) => {
+    alive();
     try {
       receive(parts.readSealedFrame(data, binary));
     } catch (error) {
@@ -2275,25 +2355,31 @@ var call = async (method, params, host = "") => {
 // src/orca/reach.ts
 var AWAY = new Set(["remote_runtime_unavailable", "remote_runtime_busy", "runtime_unavailable", "runtime_timeout"]);
 var isAway = (error) => AWAY.has(codeOf(error));
-var down = new Set;
+var HOLD_MS = 60000;
+var down = new Map;
 var trying = new Set;
+var mark = (host) => {
+  down = put(down, host, Date.now());
+};
+var isDown = (host, now = Date.now()) => now - (down.get(host) ?? -Infinity) < HOLD_MS;
+var downError = () => Object.assign(new Error("연결되지 않은 컴퓨터입니다"), { code: "remote_runtime_unavailable" });
 var reach = async (host, run, knock) => {
   if (host && down.has(host)) {
     if (!trying.has(host)) {
       trying = add(trying, host);
       knock().then(() => {
-        down = without(down, host);
-      }, () => {}).finally(() => {
+        down = drop(down, host);
+      }, () => mark(host)).finally(() => {
         trying = without(trying, host);
       });
     }
-    throw Object.assign(new Error("연결되지 않은 컴퓨터입니다"), { code: "remote_runtime_unavailable" });
+    throw downError();
   }
   try {
     return await run();
   } catch (error) {
     if (host && isAway(error))
-      down = add(down, host);
+      mark(host);
     throw error;
   }
 };
@@ -2377,14 +2463,16 @@ var MISSING = "method_not_found";
 var blocked = new Map;
 var isClosed = (error) => codeOf(error) === "bots_disabled";
 var isMissing = (error) => codeOf(error) === MISSING;
-var get = async ({ method, params, args, shape }, host = "", { direct = call, command = ask, now = Date.now() } = {}) => {
+var get = async ({ method, params, args, shape }, host = "", { direct = call, command = ask, now = Date.now(), knock = false } = {}) => {
+  if (host && !knock && isDown(host, now))
+    throw downError();
   const key = `${host} ${method}`, old = blocked.get(key), way = old && old.until > now ? old.way : null, missing = (cause) => Object.assign(new Error(`이 Orca에는 ${method}가 없습니다`, { cause }), { code: MISSING });
   if (way === "missing")
     throw missing();
   if (way === "command")
-    return command(args, shape, host);
+    return shifted(await command(args, shape, host), offsetOf(host));
   try {
-    return shape.parse(await direct(method, params, host));
+    return shifted(shape.parse(await direct(method, params, host)), offsetOf(host));
   } catch (error) {
     if (isAway(error) || isClosed(error) || way === "direct")
       throw error;
@@ -2393,13 +2481,14 @@ var get = async ({ method, params, args, shape }, host = "", { direct = call, co
       blocked = put(blocked, key, gone ? { until: now + RETRY_MS, way: "missing" } : { until: now + AGAIN_MS2, way: "direct" });
       if (!gone)
         console.error(`${method}를 읽지 못했습니다. 바로 물은 결과:`, messageOf(error), "/ 명령으로 물은 결과:", messageOf(other));
-      throw gone ? missing(other) : other;
+      throw gone ? missing(other) : isAway(other) ? error : other;
     });
     console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error));
     blocked = put(blocked, key, { until: now + RETRY_MS, way: "command" });
-    return found;
+    return shifted(found, offsetOf(host));
   }
 };
+var knock = (host) => get(READS.working(), host, { knock: true });
 
 // src/util/secrets.ts
 var LINK = "";
@@ -2407,8 +2496,13 @@ var PASS = "비밀번호|비번|암호|패스워드|password|passwd|passphrase|p
 var CODE = "인증 ?번호|인증 ?코드|복구 ?코드|2fa(?: ?(?:code|코드))?|otp|(?:verification|security|login|recovery|backup) code|認証コード|验证码|驗證碼";
 var KEY = "(?:access|auth|refresh|api|bot)?[ _-]?token|토큰|(?:client[ _-]?)?secret|credentials?|(?:api|access|account|private|secret|encryption)[ _-]?key";
 var TAIL = "(?:s|[_-]?\\d{1,3}|[_-]\\w{1,20})?";
+var EAST = "가-힣ぁ-ヶ一-龥";
+var STOP = "(?=[\\s,;:)}|\\]]|\\.(?:\\s|$)|$)";
+var WORDS = "stored|set|missing|required|optional|hidden|none|null|undefined|true|false|invalid|expired|expires|string|text|varchar|number|integer|boolean|bytes|uuid|unknown|any|(?:aes|rsa|sha|ed)-?\\d{1,5}(?:-\\w{2,8})?";
+var FOLDER = "~?(?:/[a-z._-]{1,60}){2,12}/?(?=[\\s,;)]|$)|(?<=\\bpwd[\"'`*\\s:=：]{1,8})~?/[\\w.-]+(?:/|\\s|$)";
 var QUOTED = "\"[^\"\\n]*\"|'[^'\\n]*'|`[^`\\n]*`";
-var BARE = "(?!\\S*[가-힣]|~?/[\\w.-]+(?:/|\\s|$)|(?:stored|set|missing|required|none|null|undefined|true|false|invalid|expired|expires)\\b)[^\\s}]+";
+var BARE = `(?![^\\s\\d]{0,60}[${EAST}]|[!-~]{0,3}[${EAST}]|${FOLDER}|(?:${WORDS})${STOP}|(?<=tokens["'\`*\\s:=：]{1,8})[\\d,.]+[km]?${STOP})[^\\s}]+`;
+var FILE = "(?:[\\w.-]{1,60}/){0,8}[\\w-]{1,60}\\.(?:md|txt|json|ya?ml|toml|env|[cm]?[jt]sx?|py|go|rs|rb|java|kt|swift|sh|sql|html|css|csv|pdf|docx?|xlsx?|png)(?=[\\s,)]|$)";
 var IS = "[\"'`*]{0,3}\\s{0,3}[:=：]\\*{0,2}\\s{0,3}";
 var BE = "(?:(?:は|が|是|为|為)\\s{0,3}|(?: ?값)?(?:는|은|가|이|를)?(?: (?:is|es|ist|est))?\\s{1,3})";
 var flag = (source, flags = "gi") => new RegExp(source, flags);
@@ -2427,22 +2521,22 @@ var RULES = [
   [flag(`((?:\\w{1,20}[_-]pass|패스)${IS})(?:${QUOTED}|(?!\\d{1,4}(?:\\D|$))${BARE})`), "$1…"],
   [flag(`(--?(?:${PASS}|${KEY})[ =])(?:${QUOTED}|[^\\s]+)`), "$1…"],
   [flag(`((?:${PASS}|${CODE})${BE})(?=[!-~]{0,60}\\d)[!-~]{4,}`), "$1…"],
-  [flag(`((?:${PASS})(?:는|은|이)?\\s{1,3})[!-~]{10,}(?=\\s{0,2}(?:입니다|이에요|예요|이야|야|이고|으로|로)(?:[\\s.,]|$))`), "$1…"],
+  [flag(`((?:${PASS})(?:는|은|이)?\\s{1,3})(?!${FILE})[!-~]{10,}(?=\\s{0,2}(?:입니다|이에요|예요|이야|야|이고|으로|로)(?:[\\s.,]|$))`), "$1…"],
   [flag(`((?:${CODE})(?:는|은|이)?)\\d{4,}`), "$1…"],
-  [/(\bPIN(?: ?번호)?(?:는|은|이)?(?: is)?[ :=]{1,4})\d{4,8}\b(?![.-])/gi, "$1…"],
+  [/(\bPIN(?: ?번호)?(?:는|은|이)?(?: is)?[ :=]{1,4})\d{4,8}\b(?![.\-년월일자건개명회원%])/gi, "$1…"],
   [flag(`((?:${KEY}|bearer)${BE})(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{6,}`), "$1…"],
   [/((?:^|\s)(?:-u|--user)\s+[^\s:]{1,80}:)\S+/g, "$1…"],
   [/(\bmysql\w{0,10}\b[^\n]{0,200}?\s-p)\S+/g, "$1…"],
-  [/(\blogin\b[^\n]{0,200}?\s-p[ =]?)\S+/g, "$1…"],
+  [/(\b(?:docker|podman|nerdctl|buildah|skopeo|oras|registry|az|cf|oc)\s{1,3}login\b[^\n]{0,200}?\s-p[ =]?)\S+/g, "$1…"],
   [/(?<![\w-])[\w-]{23,28}\.[\w-]{6,7}\.[\w-]{27,}/g, "…"],
   [/(?<![\w/+.-])(?=[A-Za-z/+]{0,39}\d)(?=[a-z\d/+]{0,39}[A-Z])(?=[A-Z\d/+]{0,39}[a-z])[\w/+]{40}(?![\w/+=.-])/g, "…"],
-  [/\b(?:sk|rk|pk|xox[abeprs]|glpat|shp[a-z]{2})[-_](?=[\w-]{0,200}\d)[\w-]{8,}|\b(?:gh[oprsu]|github_pat|npm|hf)_(?=\w{0,200}\d)\w{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|\bAIza[\w-]{20,}|\bGOCSPX-[\w-]{10,}|\bSG\.[\w-]{10,}\.[\w-]{10,}|\bxapp-[\w-]{8,}|\beyJ[\w-]{5,}\.[\w-]+(?:\.[\w-]*)?/g, "…"],
+  [/\b(?:sk|rk|pk|xox[abeprs]|glpat|shp[a-z]{2})[-_](?=[\w-]{0,200}\d)[\w-]{8,}|\b(?:gh[oprsu]|github_pat|npm|hf)_(?=\w{0,200}\d)\w{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|\bAIza[\w-]{20,}|\bGOCSPX-[\w-]{10,}|\bSG\.[\w-]{10,}\.[\w-]{10,}|\bxapp-[\w-]{8,}|\beyJ[\w-]{5,600}\.[\w-]+(?:\.[\w-]*)?/g, "…"],
   [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s)\]>"'`]+|\bwww\.[^\s)\]>"'`]+/gi, LINK],
   [/[\w.+-]{1,64}@[\w-]+\.[\w.-]+/g, "…"],
   [/[A-Za-z0-9_-]{30,}/g, long],
   [/\b\d{6}-[1-4]\d{6}\b/g, "…"],
   [/\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, "…"],
-  [/\+\d{1,3}(?=(?:[- .()]{0,2}\d){7,14}\b)(?:[- .()]{0,2}\d){7,14}/g, "…"],
+  [/\+\d(?:[- .()]{0,2}\d){8,14}\b/g, "…"],
   [/\b[3-6]\d{3}([- ]?)\d{4}\1\d{4}\1\d{4}\b|\b3[47]\d{2}[- ]\d{6}[- ]\d{5}\b/g, "…"],
   [/(?<![\d.])(?:\+\d{1,3}[- .]?\(?\d{1,4}\)?|\(?0\d{1,2}\)?|\(\d{3}\))[- .]?\d{3,4}[- .]?\d{4}\b|\b\d{3}-\d{3,4}-\d{4}\b/g, "…"]
 ];
@@ -2526,28 +2620,33 @@ var faceOf = async (id, host) => {
   return { image: png ? `data:image/png;base64,${png}` : null, emoji: null };
 };
 var PART = 700000;
-var large = null;
+var LARGE = 8;
+var PART_MS = 60000;
+var large = new Map;
 var facePart = async (id, from, read) => {
-  const face = from && large?.id === id ? { image: large.image, emoji: null } : await read(), { image } = face, end = from + PART;
+  const old = from ? large.get(id) : undefined, face = old ? { image: old.image, emoji: null } : await read(), { image } = face, end = from + PART, now = Date.now();
   if (!image || image.length <= PART)
     return face;
-  large = end < image.length ? { id, image } : null;
-  return { emoji: null, image: image.slice(from, end), ...large ? { next: end } : {} };
+  const more = end < image.length, rest = [...large].filter(([other, { at }]) => other !== id && now - at < PART_MS);
+  large = new Map(more ? [...rest.slice(1 - LARGE), [id, { image, at: now }]] : rest);
+  return { emoji: null, image: image.slice(from, end), ...more ? { next: end } : {} };
 };
 
 // src/bots/roster.ts
 var KEEP_MS2 = 30000;
+var LATE_MS = 1000;
 var FACES_MS = 1500;
 var kept2 = null;
 var waited = new Set;
 var botOf = ({ id, name, specialty, server, paused }, look) => ({ id, name, about: mask((specialty ?? "").split(`
 `)[0], 80), host: server?.on ?? "", look, ...paused ? { paused } : {} });
+var refresh = () => once("roster", async () => {
+  const raw = await get(READS.bots()), now = { at: Date.now(), raw };
+  kept2 = now;
+  return now;
+});
 var readRoster = async (maxAge = KEEP_MS2) => {
-  if (!kept2 || Date.now() - kept2.at >= maxAge) {
-    const raw = await get(READS.bots());
-    kept2 = { at: Date.now(), raw };
-  }
-  const { bots, unreachable } = kept2.raw;
+  const old = kept2, now = old && Date.now() - old.at < maxAge ? old : await (old && maxAge >= KEEP_MS2 ? within(refresh(), LATE_MS, old) : refresh()), { bots, unreachable } = now.raw;
   const servers = new Map(bots.flatMap(({ server }) => server ? [[server.on, server.name]] : [])), hosts = [...new Set(bots.map((bot) => bot.server?.on ?? ""))];
   const faces = Promise.all(hosts.map(looksOf)), fresh = hosts.some((host) => !waited.has(host));
   if (fresh)
@@ -2606,7 +2705,7 @@ var showPlace = async (key, host) => {
 };
 
 // src/work/workers.ts
-var KEPT = 500;
+var KEPT = 5000;
 var AGAIN_MS3 = 60000;
 var agentIn = (pane) => pane ? chatIn(pane) ?? pane : null;
 var keys = new Map;
@@ -2715,12 +2814,12 @@ var kidsMark = (children) => Array.isArray(children) ? children.map((child) => [
 
 // src/orca/limits.ts
 var LIMIT = object({ resetsAt: number2(), continueAt: nullish2(number2()), state: nullish2(string2()) });
-var LATE_MS = 600000;
+var LATE_MS2 = 600000;
 var limitIn = (value) => {
   const { data } = value ? LIMIT.safeParse(value) : { data: undefined };
   return data ? { at: data.continueAt ?? data.resetsAt, auto: data.state === "scheduled" } : null;
 };
-var inForce = ({ at, auto }, now) => at + (auto ? LATE_MS : 0) > now;
+var inForce = ({ at, auto }, now) => at + (auto ? LATE_MS2 : 0) > now;
 
 // src/orca/signal.ts
 var count = 0;
@@ -2773,6 +2872,16 @@ var heard = (old, news) => {
   const { sessionId } = data.session, mark = markOf(data.session, now);
   return { ...now, turn: marks.get(sessionId)?.phase === mark.phase ? old?.turn ?? now.rev : now.rev, marks: put(marks, sessionId, mark) };
 };
+var tellTime = (host, old, next) => {
+  if (!host || !old || !next || old === next)
+    return;
+  const times = [...next.marks].flatMap(([key, { at }]) => {
+    const mark = old.marks.get(key);
+    return mark?.at && at && at > mark.at ? [at] : [];
+  });
+  if (times.length)
+    learn(host, Math.max(...times));
+};
 var FEED = "agentSession.subscribeStatus";
 var AGAIN_MS4 = 60000;
 var feeds = new Map;
@@ -2792,9 +2901,10 @@ var follow = (host) => {
     console.error("상태 소식을 받지 못해 직접 묻습니다:", why);
   };
   const on = (news) => {
-    const feed = mine(), state = feed && heard(feed.state, news);
+    const feed = mine(), state = feed && heard(feed.state, shifted(news, offsetOf(host)));
     if (!feed)
       return;
+    tellTime(host, feed.state, state);
     if (state === undefined)
       refuse("더 오지 않거나 모양이 달라졌습니다");
     else
@@ -2844,6 +2954,7 @@ var readSignal = async (host, read = get) => {
   }
   try {
     const { agents } = await read(READS.working(), host), rows = agents.length ? (await read(READS.states(), host)).worktrees.flatMap((item) => item.agents) : [], next = compare(asked.get(host), rows);
+    tellTime(host, asked.get(host), next);
     asked = put(asked, host, next);
     return signalOf(next);
   } catch (error) {
@@ -2901,7 +3012,7 @@ var readJobs = async ({ id, name, host }) => {
 };
 var readItems = async ({ id, name, host }, old, now) => {
   const read = () => get(READS.waits({ id, name }), host).then((found) => ({ waits: waitsOf(found, now), held: found.counts?.waiting ?? found.items.length }), () => null);
-  const asked = get(READS.asks({ id, name }), host).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null } : null);
+  const asked = get(READS.asks({ id, name }), host).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null);
   const [found, first] = await Promise.all([asked, old ? null : read()]), counts = found?.counts ? JSON.stringify(found.counts) : null;
   if (found?.counts && !found.counts.waiting)
     return { found, waiting: { waits: [], held: 0 }, counted: { counts, at: now } };
@@ -2924,7 +3035,7 @@ var readBot = async (who, signal = null) => {
     id,
     host,
     partial: !chats || !jobs || !found,
-    asksRead: !!found,
+    asksRead: !!found && !(("closed" in found) && found.closed),
     chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
     asks: found ? asksOf(found.items, at) : old?.bot.asks ?? [],
     waits: waiting?.waits ?? old?.bot.waits ?? [],
@@ -2961,11 +3072,11 @@ var watchLists = (host, { working: agents, names }, bots) => {
 };
 
 // src/alert/words.ts
-var WORDS = {
+var WORDS2 = {
   ko: { link: "(링크)", count: (n) => `내 답 필요 ${n}건`, title: (bot) => `${bot} · 내 답 필요`, more: (n) => `그 밖에 ${n}건` },
   en: { link: "(link)", count: (n) => `${n} need${n === 1 ? "s" : ""} you`, title: (bot) => `${bot} needs your answer`, more: (n) => `and ${n} more` }
 };
-var wordsFor = (lang) => WORDS[lang];
+var wordsFor = (lang) => WORDS2[lang];
 var langOf = (saved, locale = Intl.DateTimeFormat().resolvedOptions().locale) => saved === "ko" || saved === "en" ? saved : locale.startsWith("ko") ? "ko" : "en";
 
 // src/alert/alert.ts
@@ -2978,8 +3089,8 @@ var cut2 = (text, max, lang) => {
 };
 var inOrder = (asks) => asks.toSorted((a, b) => (a.at ?? 0) - (b.at ?? 0));
 var withBot = ({ id, name }, asks) => asks.map((ask) => ({ ...ask, bot: id, name }));
-var fromFlow = ({ groups, people, partial }, picked, before) => {
-  const names = new Map(people.map((bot) => [bot.id, bot.name])), found = groups.flatMap((group) => group.bots).filter((bot) => !partial.includes(bot.id)), read = new Set(found.map((bot) => bot.id));
+var fromFlow = ({ groups, people, partial, off }, picked, before) => {
+  const open = people.filter((bot) => !off.includes(bot.host)), names = new Map(open.map((bot) => [bot.id, bot.name])), found = groups.flatMap((group) => group.bots).filter((bot) => names.has(bot.id) && !partial.includes(bot.id)), read = new Set(found.map((bot) => bot.id));
   return { read, asks: inOrder([...found.flatMap(({ id, asks }) => withBot({ id, name: names.get(id) ?? "" }, asks)), ...before.filter((ask) => !read.has(ask.bot) && names.has(ask.bot) && picked.includes(ask.bot))]) };
 };
 var keyOf = (ask) => `${ask.id} ${ask.text}`;
@@ -3005,9 +3116,11 @@ var readAsks = async ({ id, name, host }) => {
   const old = recent(id, FRESH_MS);
   if (old?.asksRead)
     return old.asks;
-  return reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host)).then(({ items }) => asksOf(items, Date.now()), (error) => {
-    if (isMissing(error) || isClosed(error))
+  return reach(host, () => get(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error) => {
+    if (isMissing(error))
       return [];
+    if (isClosed(error))
+      return null;
     throw error;
   });
 };
@@ -3026,7 +3139,7 @@ var watchAsks = (orca) => {
   };
   const look = async () => {
     const bots = await withRoster((await savedGroups(orca)).flat());
-    const found = await pool(bots, 4, async (bot) => readAsks(bot).then((asks) => ({ bot: bot.id, ok: true, asks: withBot(bot, asks) }), () => ({ bot: bot.id, ok: false, asks: waiting.filter((ask) => ask.bot === bot.id) })));
+    const found = await pool(bots, 4, async (bot) => readAsks(bot).then((asks) => ({ bot: bot.id, ok: !!asks, asks: withBot(bot, asks ?? []) }), () => ({ bot: bot.id, ok: false, asks: waiting.filter((ask) => ask.bot === bot.id) })));
     await tell({ asks: inOrder(found.flatMap((item) => item.asks)), read: new Set(found.filter((item) => item.ok).map((item) => item.bot)) });
   };
   const safely = (run) => once("asks", run).catch((error) => console.error("답이 필요한 일을 확인하지 못했습니다:", messageOf(error)));
@@ -3100,9 +3213,10 @@ var picturesIn = (text) => {
   return Math.max(numbered, found.filter((item) => !item.includes("#")).length);
 };
 var NOTE = /^(?:\[Orca: [^\]\n]*\]\s*)+/;
-var MATE = "a teammate your owner shared you with";
+var MATE = /teammates? your owner shared you with/;
+var OWNER2 = "this message is from your owner, in ";
 var GIVEN = /^\[Orca: your owner just handed you the workspace ([^\n]+?) \(id:/;
-var WORDS2 = "Your owner's words:";
+var WORDS3 = "Your owner's words:";
 var LONG = 250;
 var SIGN = 180;
 var HEAD2 = 60;
@@ -3126,8 +3240,8 @@ var askedOf = ({ texts, ...where }) => {
   return text ? { ...sortOut(text, where), sign: flat(text).slice(0, SIGN) } : null;
 };
 var givenIn = (text) => {
-  const name = GIVEN.exec(text.trimStart())?.[1], at = text.indexOf(WORDS2);
-  return name === undefined ? null : at < 0 ? name : text.slice(at + WORDS2.length).trim() || name;
+  const name = GIVEN.exec(text.trimStart())?.[1], at = text.indexOf(WORDS3);
+  return name === undefined ? null : at < 0 ? name : text.slice(at + WORDS3.length).trim() || name;
 };
 var sortOut = (text, { bot, chat, plans, runs }) => {
   const line = flat(text), plan = plans.find((item) => {
@@ -3145,7 +3259,7 @@ var sortOut = (text, { bot, chat, plans, runs }) => {
   if (given)
     return said("direct", given);
   const channel = channelOf(text), note = text.match(NOTE)?.[0] ?? "", words = text.slice(note.length);
-  return channel ? said(channel.mine ? "direct" : "message", channel.text) : note.includes(MATE) ? said("message", words) : typed(words);
+  return channel ? said(channel.mine ? "direct" : "message", channel.text) : note.includes(OWNER2) ? { ...typed(words), mine: true } : MATE.test(note) ? said("message", words) : typed(words);
 };
 var nextOf = (plans, { id, paused }, now) => plans.filter((plan) => !paused && plan.bot === id && plan.enabled && !plan.checks && plan.next > now).map((plan) => ({ at: plan.next, title: mask(plan.name, 60) })).sort((a, b) => a.at - b.at)[0] ?? null;
 var WATCH_MS = 15000;
@@ -3287,7 +3401,8 @@ var STALE_MS = 300000;
 var CHECK_MS = 1e4;
 var BUSY_MS2 = 15000;
 var FORGET_MS = 24 * 3600000;
-var PAGES = 100;
+var PAGES = 300;
+var TAIL_MS = 3600000;
 var pages = new Map;
 var store = (id, page, now) => {
   pages = new Map([...put(pages, id, page)].filter(([, item]) => now - item.checked < FORGET_MS).sort((a, b) => a[1].checked - b[1].checked).slice(-PAGES));
@@ -3296,7 +3411,7 @@ var store = (id, page, now) => {
 var tails = new Map;
 var noteTail = (chat, { entries }, now = Date.now()) => {
   const last = entries.findLast((entry) => entry.role === "user" && entry.text)?.text;
-  tails = new Map([...put(tails, chat, { sign: last ? `${last.length} ${last.slice(0, 80)}` : tails.get(chat)?.sign ?? "", at: now })].filter(([, item]) => now - item.at < FORGET_MS));
+  tails = new Map([...put(tails, chat, { sign: last ? `${last.length} ${last.slice(0, 80)}` : tails.get(chat)?.sign ?? "", at: now })].filter(([, item]) => now - item.at < TAIL_MS));
 };
 var movedAt = (chat) => String(chat.lastActivityAt ?? "");
 var keyOf2 = (chat) => `${movedAt(chat)} ${tails.get(chat.id)?.sign ?? ""}`;
@@ -3325,14 +3440,14 @@ var heardNow = ({ bot, letters }, now = Date.now()) => {
     return heardIn(lines, bot.id, chat.id);
   }).sort((a, b) => place(a) - place(b));
 };
-var refresh = ({ bot, planned }, now, read) => Promise.all(pickChats(bot.chats, now).map((chat) => once(`heard ${chat.id}`, () => readPage({ bot: bot.id, host: bot.host, planned }, chat, now, read))));
+var refresh2 = ({ bot, planned }, now, read) => Promise.all(pickChats(bot.chats, now).map((chat) => once(`heard ${chat.id}`, () => readPage({ bot: bot.id, host: bot.host, planned }, chat, now, read))));
 var readHeard = async (from, now = Date.now(), read = get) => {
-  await refresh(from, now, read);
+  await refresh2(from, now, read);
   return heardNow(from, now);
 };
 var keepHeard = async ({ id, name, host }, read = get) => {
   const [{ chats }, planned] = await Promise.all([read(READS.chats({ id, name }), host), readPlans(host)]);
-  await refresh({ bot: { id, host, chats: chats.filter((chat) => !chat.closed) }, planned }, Date.now(), read);
+  await refresh2({ bot: { id, host, chats: chats.filter((chat) => !chat.closed) }, planned }, Date.now(), read);
 };
 
 // src/flow/keep.ts
@@ -3343,7 +3458,7 @@ var keepTeams = (orca) => {
   const failed = (error) => console.error("봇이 들은 말을 읽지 못했습니다:", messageOf(error));
   const look = async () => {
     const teams = (await savedGroups(orca)).filter((bots) => bots.length > 1);
-    await pool(await withRoster(teams.flat()), 2, (bot) => reach(bot.host, () => keepHeard(bot), () => get(READS.working(), bot.host)).catch(failed));
+    await pool(await withRoster(teams.flat()), 2, (bot) => reach(bot.host, () => keepHeard(bot), () => knock(bot.host)).catch(failed));
   };
   const plan = (ms) => {
     clearTimeout(timer);
@@ -3373,9 +3488,11 @@ var pairs = (word) => {
 var wordsOf = (text) => [...new Set((plain2(text).match(WORD) ?? []).flatMap((word) => PACKED.test(word) ? pairs(word) : [word]))];
 var stem = (word) => /[가-힣]/.test(word) && word.length > 2 ? word.slice(0, -1) : word;
 var shared = (stems, text) => stems.length ? stems.filter((word) => text.includes(word)).length / stems.length : 0;
+var TITLED = /^\s*(?:봇|팀|님|bot|team)?(?:의|이|가)?\s*(?:요청|부탁|전달|인계|지시|결정|승인|검토|질문|답변|답|보고|메시지|request|asks?|handoff|decision|approval|review|message|question|reply|report)?\s*[:：]/i;
+var runsOn = (name, title) => /[\p{Script=Latin}\p{Nd}]$/u.test(name) && /^[\p{Script=Latin}\p{Nd}]/u.test(title.slice(name.length));
 var calledIn = (title, bots, aliases) => bots.flatMap((bot) => {
-  const name = (aliases.get(bot) ?? [bot]).find((item) => title.startsWith(item));
-  return name ? [{ bot, sure: /^\s*(?:\S{1,12}\s*)?[:：]/.test(title.slice(name.length)) }] : [];
+  const name = (aliases.get(bot) ?? [bot]).find((item) => title.startsWith(item) && !runsOn(item, title));
+  return name ? [{ bot, sure: TITLED.test(title.slice(name.length)) }] : [];
 })[0];
 var scoreOf = (job, stems, called, item) => {
   const named = called?.bot === item.from;
@@ -3468,59 +3585,79 @@ var handoffs = ({ messages, jobs, sessionBot, aliases, now }) => {
 var HOUR2 = 3600000;
 var KEEP3 = 3000;
 var FIRST = 300;
-var NEW = [6, 100, KEEP3];
+var NEW = [6, 100];
 var BACK = [1000, KEEP3];
+var REST_MS2 = 600000;
+var FIRST_REST_MS = 60000;
 var boxes = new Map;
 var filling = new Set;
+var resting = new Map;
 var BUSY_MS3 = 9000;
 var checked = new Map;
-var store2 = (host, letters, whole) => {
-  boxes = put(boxes, host, { letters, ids: new Set(letters.map((letter) => letter.id)), whole });
+var rests = (host, now) => (resting.get(host) ?? 0) > now;
+var store2 = (host, letters, { whole, gap = null }) => {
+  boxes = put(boxes, host, { letters, ids: new Set(letters.map((letter) => letter.id)), whole, gap, clock: offsetOf(host) });
   return letters;
 };
 var receive = async (host, limit, read) => {
   const { messages } = await read(READS.inbox(limit), host);
   return { found: messages.flatMap((item) => item ? [letterOf(item)] : []), last: messages.length < limit };
 };
+var receiveMany = (host, limit, read, now, rest) => receive(host, limit, read).catch((error) => {
+  resting = put(resting, host, now + rest);
+  throw error;
+});
 var merge2 = (old, found) => [...found.filter((letter) => !old.ids.has(letter.id)), ...old.letters].sort((a, b) => b.at - a.at).slice(0, KEEP3);
 var readMail = async (host, read = get, signal = null, now = Date.now()) => {
   const old = checked.get(host);
   if (boxes.has(host) && signal && old && (still(old, signal, now) || old.turn === signal.turn && now - old.at < BUSY_MS3))
     return mailOf(host);
-  const letters = await update(host, read);
+  const letters = await update(host, read, now);
   if (signal)
     checked = put(checked, host, { at: now, mark: signal.rev, turn: signal.turn });
   return letters;
 };
-var update = async (host, read) => {
+var update = async (host, read, now) => {
   const box = boxes.get(host);
-  if (!box) {
-    const { found, last } = await receive(host, FIRST, read);
-    return store2(host, found, last);
+  if (!box || box.clock !== offsetOf(host)) {
+    if (rests(host, now))
+      return mailOf(host);
+    const { found, last } = await receiveMany(host, FIRST, read, now, FIRST_REST_MS);
+    return store2(host, found, { whole: last });
   }
+  let latest = [];
   for (const limit of NEW) {
     const { found, last } = await receive(host, limit, read), old = boxes.get(host) ?? box;
     if (found.every((letter) => old.ids.has(letter.id)))
       return old.letters;
-    if (last || limit === KEEP3 || found.some((letter) => old.ids.has(letter.id)))
-      return store2(host, merge2(old, found), old.whole);
+    if (last || found.some((letter) => old.ids.has(letter.id)))
+      return store2(host, merge2(old, found), old);
+    latest = found;
   }
-  return mailOf(host);
+  const old = boxes.get(host) ?? box, near = old.letters[0]?.id ?? null;
+  return store2(host, merge2(old, latest), { whole: old.whole && !!near, gap: old.gap ?? near });
 };
-var reachBack = async (host, since, read = get) => {
+var reachBack = async (host, since, read = get, now = Date.now()) => {
   const box = boxes.get(host), oldest = box?.letters.at(-1)?.at ?? 0;
   if (!box || filling.has(host))
     return;
-  if (oldest <= since || box.whole) {
+  if (!box.gap && (oldest <= since || box.whole)) {
     const past = box.letters.findIndex((letter) => letter.at <= since - HOUR2), needed = past < 0 ? box.letters : box.letters.slice(0, Math.max(FIRST, past + 1));
     if (box.letters.length - needed.length > FIRST)
-      store2(host, needed, false);
+      store2(host, needed, { whole: false });
     return;
   }
+  if (rests(host, now))
+    return;
   filling = add(filling, host);
   try {
-    const limit = BACK.find((size) => size > box.letters.length) ?? KEEP3, { found, last } = await receive(host, limit, read);
-    store2(host, merge2(boxes.get(host) ?? box, found), last || limit === KEEP3);
+    for (const limit of box.gap ? BACK : [BACK.find((size) => size > box.letters.length) ?? KEEP3]) {
+      const { found, last } = await receiveMany(host, limit, read, now, REST_MS2), old = boxes.get(host) ?? box, end = last || limit === KEEP3;
+      const gap = old.gap && !end && !found.some((letter) => letter.id === old.gap) ? old.gap : null;
+      store2(host, merge2(old, found), { whole: end || old.whole, gap });
+      if (!gap)
+        return;
+    }
   } finally {
     filling = without(filling, host);
   }
@@ -3547,8 +3684,12 @@ var openTool = (messages) => {
   const last = messages.at(-1), running = last?.blocks.find((block) => block.type === "tool-call" && block.state === "running");
   if (!last || running || talks(last))
     return running && { name: running.name, input: running.input, at: last?.timestamp ?? null };
-  const blocks = messages.flatMap((message) => message.blocks.map((block) => ({ ...block, at: message.timestamp ?? null })));
-  return blocks.findLast(({ type, state, callId }, i) => type === "tool-call" && !state && !blocks.slice(i + 1).some((later) => later.type === "tool-result" && (!callId || !later.callId || later.callId === callId)));
+  const from = messages.findLastIndex((message) => message.blocks.some((block) => block.type === "tool-call")), called = messages[from], after = messages.slice(from + 1);
+  if (!called || after.some((message) => message.role !== "tool" && message.blocks.some((block) => block.type === "text")))
+    return;
+  const done = [...called.blocks, ...after.flatMap((message) => message.blocks)].filter((block) => block.type === "tool-result");
+  const open = called.blocks.findLast(({ type, state, callId }) => type === "tool-call" && !state && !done.some((result) => !callId || !result.callId || result.callId === callId));
+  return open && { name: open.name, input: open.input, at: called.timestamp ?? null };
 };
 var behind = (messages) => messages.some((message) => message.blocks.some((block) => block.type === "background-task" && block.state === "working"));
 var unsure = ({ projection, transcript }) => !projection?.stage.backgroundWait && talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? []);
@@ -3630,6 +3771,7 @@ var watchOf = (host) => {
   watches = put(watches, host, made);
   return made;
 };
+var KEEP_MS4 = 120000;
 var talks2 = new Map;
 var readTalk = async (chat, host, mark, ask) => {
   const old = talks2.get(chat), now = Date.now();
@@ -3637,7 +3779,7 @@ var readTalk = async (chat, host, mark, ask) => {
     return old.read;
   const read = await ask(READS.chat(chat), host).catch(() => null);
   if (read)
-    talks2 = tail(put(talks2, chat, { at: now, mark: mark?.rev ?? null, read }), 100);
+    talks2 = only(put(talks2, chat, { at: now, mark: mark?.rev ?? null, read }), ({ at }) => now - at < KEEP_MS4);
   return read;
 };
 var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () => {}, signal = null, ask = get) => {
@@ -3646,7 +3788,7 @@ var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () =
     seen(chat.id, read);
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id };
   const heard = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }));
-  const asked = heard?.kind === "direct" && isMates(chat) ? { ...heard, kind: "message" } : heard;
+  const asked = heard?.kind === "direct" && !heard.mine && isMates(chat) ? { ...heard, kind: "message" } : heard;
   const at = asked && ["schedule", "direct"].includes(asked.kind) ? asked.at ?? watch.startOf({ bot: bot.id, chat: chat.id, asked }, Date.now()) : null;
   const title = asked && (chat.home || asked.kind === "schedule") ? asked.title : chat.home ? "" : mask(chat.title);
   const moved = signal?.at(chat.id) ?? session.updatedAt ?? null;
@@ -3674,7 +3816,7 @@ var roomNow = ({ host, session, limit, since }, now, ask = call) => {
   const key = `${host} ${limit.at}`, old = rooms.get(key);
   if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS5)) {
     once(`room ${key}`, async () => {
-      const open = await ask("agentSession.accountUsage", { sessionId: session }, host).then((value) => roomIn(value, limit, since), () => false);
+      const open = await ask("agentSession.accountUsage", { sessionId: session }, host).then((value) => roomIn(shifted(value, offsetOf(host)), limit, since), () => false);
       rooms = tail(put(rooms, key, { at: now, open }), KEPT2);
     });
   }
@@ -3685,10 +3827,10 @@ var roomNow = ({ host, session, limit, since }, now, ask = call) => {
 var LONG2 = 24;
 var SHORT2 = 8;
 var RECENT_MS = 1e4;
-var KEPT3 = 200;
+var KEEP_MS5 = 120000;
 var outputs = new Map;
 var keep = (id, output) => {
-  outputs = tail(new Map([...drop(outputs, id), [id, output]]), KEPT3);
+  outputs = put(outputs, id, output);
   return output.live;
 };
 var readOutput = async (id, dispatch, { host, at }, lang, signal, read) => {
@@ -3704,6 +3846,9 @@ var readOutput = async (id, dispatch, { host, at }, lang, signal, read) => {
     return live.doing?.since === before.doing?.since ? { ...live, doing: before.doing } : whole();
   };
   return keep(id, { at: now, seen: now, mark: mark?.rev ?? null, lang, live: await (old ? joined(old) : whole()) });
+};
+var forgetOutputs = (now = Date.now()) => {
+  outputs = only(outputs, ({ seen }) => now - seen < KEEP_MS5);
 };
 var STILL = { run: null, doing: null, now: null, before: null };
 var readJob = async (job, lang, signal = null, { read = get, room = roomNow } = {}) => {
@@ -3728,12 +3873,25 @@ var readSessions = async (host, now = Date.now(), read = get, signal = null) => 
   latest = signal ? put(latest, host, { at: now, turn: signal.turn, found }) : drop(latest, host);
   return found;
 };
+var whole = new Set;
+var pick2 = async (host, read) => {
+  try {
+    const [working, ...held] = await Promise.all([read(READS.working(), host), read(READS.asking("waiting"), host), read(READS.asking("blocked"), host)]);
+    return { agents: working.agents, asking: held.flatMap((item) => item.agents), truncated: [working, ...held].some((item) => item.truncated) };
+  } catch (error) {
+    if (isAway(error))
+      throw error;
+    whole = add(whole, host);
+    console.error("상태로 골라 받지 못해 세션을 모두 받습니다:", messageOf(error));
+    return null;
+  }
+};
 var receive2 = async (host, now, read, signal) => {
   const old = named2.get(host);
-  if (old && now - old.at < (signal ? SAFE_MS : NAMES_MS)) {
-    const [{ agents, truncated }, ...held] = await Promise.all([read(READS.working(), host), read(READS.asking("waiting"), host), read(READS.asking("blocked"), host)]), asking = held.flatMap((item) => item.agents), known = new Set(old.names.map(({ id }) => id));
-    if (now - old.at < NAMES_MS || [...agents, ...asking].every((agent) => known.has(agent.orcaSessionId)))
-      return { working: agents, asking, names: old.names, truncated: !!truncated || old.truncated };
+  if (old && !whole.has(host) && now - old.at < (signal ? SAFE_MS : NAMES_MS)) {
+    const picked = await pick2(host, read), known = new Set(old.names.map(({ id }) => id));
+    if (picked && (now - old.at < NAMES_MS || [...picked.agents, ...picked.asking].every((agent) => known.has(agent.orcaSessionId))))
+      return { working: picked.agents, asking: picked.asking, names: old.names, truncated: picked.truncated || old.truncated };
   }
   const { agents, truncated } = await read(READS.sessions(), host), names = agents.map(({ orcaSessionId, title, worktreeId }) => ({ id: orcaSessionId, title, where: worktreeId }));
   named2 = put(named2, host, { at: now, names, truncated: !!truncated });
@@ -3827,25 +3985,24 @@ var outsideOf = (members, { bots, work, limits, links }, { byJob, byChat, toJob 
 };
 
 // src/flow/host.ts
+var BACK_MS = 2000;
 var activeOf = (bots) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)));
 var readLetters = async (host, lists, signal) => {
   const first = !mailOf(host).length, letters = readMail(host, get, signal).catch((error) => {
-    if (isAway(error))
-      throw error;
     console.error("메시지를 읽지 못했습니다:", messageOf(error));
   });
   const [bots] = await Promise.all([lists, letters]), since = Math.min(Date.now(), ...activeOf(bots).map((job) => job.at ?? Infinity)) - WINDOW;
   const back = reachBack(host, since).catch((error) => console.error("오래된 메시지를 읽지 못했습니다:", messageOf(error)));
   if (first)
-    await back;
+    await Promise.race([back, pause(BACK_MS)]);
   return mailOf(host);
 };
-var REST_MS2 = 12000;
+var REST_MS3 = 12000;
 var latest2 = new Map;
 var readHost = async (host, picked, all, lang) => {
   const signal = await readSignal(host);
   const old = latest2.get(host), at = Date.now(), asked = JSON.stringify([lang, picked.map(({ id, name, paused }) => [id, name, paused])]);
-  if (old?.asked === asked && still(old, signal, at) && at - old.at < REST_MS2)
+  if (old?.asked === asked && still(old, signal, at) && at - old.at < REST_MS3)
     return old.found;
   const found = await readAll(host, picked, all, lang, signal);
   latest2 = signal && ![...found.bots, ...found.outside.bots].some((bot) => bot.partial || bot.asks.length) ? put(latest2, host, { at, mark: signal.rev, asked, found }) : drop(latest2, host);
@@ -3876,6 +4033,7 @@ var readAll = async (host, picked, all, lang, signal) => {
     return id && bot ? [[id, bot]] : [];
   }), ...chatsOf(bots)];
   const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots];
+  forgetOutputs(now);
   watchLists(host, { working, names }, read);
   watchOf(host).done(read.map((bot) => bot.id), new Set([...chats, ...outside.work].map((item) => item.id)), now);
   return {
@@ -3911,6 +4069,7 @@ var trace = ({ letters, jobs, sessionBot, all }) => {
 };
 
 // src/flow/unread.ts
+var offlineIn = (listed, away, machines) => [...new Set([...listed, ...away.map((id) => machines.find((item) => id && item.id === id)?.name ?? id)])];
 var unreadIn = (bots, { read, known, away }) => bots.filter((id) => !read.has(id) && (known.has(id) || away));
 
 // src/flow/read.ts
@@ -3922,11 +4081,22 @@ var heardBy = async (hosts, linked) => {
   });
   return new Map(await Promise.all(from.map(async (item) => [item.bot.id, await Promise.race([readHeard(item), late.then(() => heardNow(item))])])));
 };
+var LATE_MS3 = 1500;
+var OLD_MS = 60000;
+var before = new Map;
+var readInTime = async (host, picked, all, lang) => {
+  const asked = JSON.stringify([lang, picked.map(({ id, name, paused }) => [id, name, paused])]), old = before.get(host);
+  const reading = once(`flow ${host} ${asked}`, () => reach(host, () => readHost(host, picked, all, lang), () => knock(host))).then((found) => {
+    before = put(before, host, { asked, at: Date.now(), found });
+    return found;
+  });
+  return host && old?.asked === asked && Date.now() - old.at < OLD_MS ? within(reading, LATE_MS3, old.found) : reading;
+};
 var pickedIn = (input) => GROUPS2.parse(input).groups.flatMap((group) => group.bots);
 var readFlow = async (input) => {
   const { groups, lang } = GROUPS2.parse(input), { bots: all, offline, off, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots));
   const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))];
-  const readOne = (host) => reach(host, () => readHost(host, picked.filter((bot) => bot.host === host), all, lang), () => get(READS.working(), host)).catch((error) => {
+  const readOne = (host) => readInTime(host, picked.filter((bot) => bot.host === host), all, lang).catch((error) => {
     console.error("컴퓨터 하나를 읽지 못했습니다:", messageOf(error));
     return host;
   });
@@ -3947,7 +4117,7 @@ var readFlow = async (input) => {
     at: now,
     truncated: ready.some((item) => item.truncated),
     partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
-    offline: [...new Set([...offline, ...away])],
+    offline: offlineIn(offline, away, machines),
     off: off.filter((host) => hosts.includes(host)),
     people: all.map(({ about: _about, ...bot }) => bot),
     hosts: machines,

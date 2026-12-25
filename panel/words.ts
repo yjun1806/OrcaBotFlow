@@ -10,7 +10,7 @@ const KO = {
   // 짧은 이름은 접힌 줄에, 긴 이름은 펼친 줄과 도움말에 쓴다.
   doing: {
     command: ['실행', '명령 실행 중'], edit: ['수정', '파일 고치는 중'], read: ['읽기', '파일 읽는 중'], delegate: ['하위 작업', '맡긴 하위 작업을 기다리는 중'], web: ['검색', '웹에서 찾는 중'], tool: ['도구', '도구 쓰는 중'],
-    think: ['생각', '생각하는 중'], busy: ['작업', '일하는 중. 어떤 도구를 쓰는지는 이 에이전트가 알려 주지 않음'], background: ['결과 대기', '뒤에서 돌린 명령을 기다리는 중'], wait: ['대기', '다음 지시를 기다리는 중'], gone: ['꺼짐', '세션이 꺼져 있음'], blocked: ['답 필요', '사람의 답이나 승인을 기다리는 중'], asks: ['봇 답 대기', '일을 맡긴 봇의 답을 기다리는 중'], limit: ['사용 한도', '사용 한도에 걸려 멈춤'], unknown: ['상태 모름', '상태를 읽지 못함']
+    think: ['생각', '생각하는 중'], busy: ['작업 중', '일하는 중. 무엇을 하는지는 읽지 못함'], background: ['결과 대기', '뒤에서 돌린 명령을 기다리는 중'], wait: ['대기', '다음 지시를 기다리는 중'], gone: ['꺼짐', '세션이 꺼져 있음'], blocked: ['답 필요', '사람의 답이나 승인을 기다리는 중'], asks: ['봇 답 대기', '일을 맡긴 봇의 답을 기다리는 중'], limit: ['사용 한도', '사용 한도에 걸려 멈춤'], unknown: ['상태 모름', '상태를 읽지 못함']
   } satisfies Record<DoingKind | 'unknown', Pair>,
   kinds: { question: '질문', handoff: '맥락', trouble: '문제 알림', done: '완료 보고', answer: '답', news: '소식' } satisfies Record<LetterKind, string>,
   asked: { schedule: '예약', direct: '내가 시킴', report: '맡긴 작업의 보고', message: '메시지' } satisfies Record<AskedKind, string>, reported: '보고 받음',
@@ -23,9 +23,9 @@ const KO = {
   groupNow: (bots: number, run: number) => `봇 ${bots}개, 작업 ${run}건`, allIdle: '모두 쉬는 중', allUnread: '상태를 읽지 못함', someUnread: (n: number) => `봇 ${n}개를 읽지 못함`, needs: (n: number) => `내 답 필요 ${n}건`,
   choose: '볼 봇 고르기', chooseHint: '보고 싶은 봇을 누르세요. 그룹마다 타임라인이 하나씩 생깁니다.', failed: '봇 상태를 읽지 못했습니다', loading: '봇 상태를 읽는 중', working: (n: number) => `봇 ${n}개가 작업 중`, quiet: '작업 중인 봇이 없습니다', unsure: '읽지 못한 봇이 있습니다',
   pausedAt: (time: string) => `${time}에 멈춤`, staleAt: (time: string) => `${time} 뒤로 갱신 안 됨`, recalledAt: (time: string) => `${time} 상태, 새로 읽는 중`,
-  listFailed: '봇 목록을 읽지 못했습니다', savedFailed: '저장한 그룹을 읽지 못했습니다', savedSafe: '그룹은 그대로 저장돼 있습니다. 잠시 뒤 다시 읽습니다.', unsaved: '바꾼 설정을 저장하지 못했습니다.', resave: '다시 저장',
-  causes: { late: 'Orca의 답이 늦습니다. 계속 다시 읽습니다.', down: 'Bot Flow의 백그라운드 작업이 멈췄습니다. Orca의 플러그인 설정에서 Bot Flow를 껐다 켜세요.', other: '계속 이러면 터미널에서 orca plugin logs yjun1806.bot-flow를 실행해 까닭을 확인하세요.' } satisfies Record<Cause, string>,
-  botsOff: (names: string) => `${names}에서 봇 기능이 꺼져 있습니다. Orca의 설정 › 봇에서 켤 수 있습니다.`, quietHint: '봇에게 일을 시키면 지금 하는 일이 여기에 나옵니다. 얼굴을 누르면 대화가 열립니다.',
+  listFailed: '봇 목록을 읽지 못했습니다', savedFailed: '저장한 그룹을 읽지 못했습니다', savedSafe: '저장한 그룹은 바꾸지 않았습니다. 잠시 뒤 다시 읽습니다.', unsaved: '바꾼 설정을 저장하지 못했습니다.', resave: '다시 저장',
+  causes: { late: 'Orca의 응답이 늦습니다. 다시 읽고 있습니다.', down: 'Bot Flow의 백그라운드 프로그램이 멈췄습니다. Orca의 설정 › 플러그인에서 Bot Flow를 껐다 켜세요.', draw: '받은 내용을 화면에 그리지 못했습니다. 플러그인을 막 갱신했다면 패널을 닫았다 다시 여세요.', other: '계속되면 터미널에서 「orca plugin logs yjun1806.bot-flow」를 실행해 원인을 확인하세요.' } satisfies Record<Cause, string>,
+  botsOff: (names: string) => `${names}에서 봇 기능이 꺼져 있습니다. Orca의 설정 › 봇에서 「봇 활성화」를 켜세요.`, quietHint: '봇에게 일을 시키면 지금 하는 일이 여기에 나옵니다. 얼굴을 누르면 대화가 열립니다.',
   offline: (names: string) => `${names}에 연결하지 못했습니다.`, partial: (names: string) => `${names}의 목록을 읽지 못했습니다.`, others: '나머지 봇만 표시합니다.', truncated: '실행 중인 세션이 많아 일부만 받았습니다.',
   resume: '다시 시작', pause: '일시정지', done: '완료', retry: '다시 읽기',
   group: (n: number) => `그룹 ${n}`, groupName: '그룹 이름', addGroup: '그룹 추가', removeGroup: '그룹 지우기', removeNamed: (name: string) => `${name} 지우기`, all: '모두 고르기', none: '모두 빼기', noneLeft: '모든 봇이 다른 그룹에 있습니다.', notify: '내 답이 필요하면 알림 받기', notifyHint: '이 화면을 닫아 두어도 알려 줍니다.', noBots: '아직 봇이 없습니다. Orca에서 봇을 만들면 여기에 나옵니다.'
@@ -39,7 +39,7 @@ const EN: Words = {
   underMinute: 'under 1m', minutes: (m: number) => `${m}m`, hours: (h: number, m: number) => (m ? `${h}h ${m}m` : `${h}h`), days: (d: number, h: number) => (h ? `${d}d ${h}h` : `${d}d`), seconds: (s: number) => `${s}s`, minSec: (m: number, s: number) => `${m}m ${s}s`,
   doing: {
     command: ['Running', 'Running a command'], edit: ['Editing', 'Editing files'], read: ['Reading', 'Reading files'], delegate: ['Subtask', 'Waiting on a delegated subtask'], web: ['Searching', 'Searching the web'], tool: ['Tool', 'Using a tool'],
-    think: ['Thinking', 'Thinking'], busy: ['Working', 'Working. This agent does not report its tools'], background: ['Awaiting result', 'Waiting on a background command'], wait: ['Waiting', 'Waiting for the next instruction'], gone: ['Exited', 'Its session has exited'], blocked: ['Needs you', 'Waiting for a person to answer or approve'], asks: ['Asking bot', 'Waiting for an answer from the bot that delegated it'], limit: ['Usage limit', 'Stopped by a usage limit'], unknown: ['Unknown', 'Could not read its state']
+    think: ['Thinking', 'Thinking'], busy: ['Working', 'Working. Could not read what it is doing'], background: ['Awaiting result', 'Waiting on a background command'], wait: ['Waiting', 'Waiting for the next instruction'], gone: ['Exited', 'Its session has exited'], blocked: ['Needs you', 'Waiting for a person to answer or approve'], asks: ['Asking bot', 'Waiting for an answer from the bot that delegated it'], limit: ['Usage limit', 'Stopped by a usage limit'], unknown: ['Unknown', 'Could not read its state']
   } satisfies Record<DoingKind | 'unknown', Pair>,
   kinds: { question: 'Question', handoff: 'Handoff', trouble: 'Problem', done: 'Done', answer: 'Answer', news: 'Update' } satisfies Record<LetterKind, string>,
   asked: { schedule: 'Scheduled', direct: 'Asked by you', report: 'Report on delegated work', message: 'Message' } satisfies Record<AskedKind, string>, reported: 'Report received',
@@ -52,8 +52,8 @@ const EN: Words = {
   groupNow: (bots: number, run: number) => `${count(bots, 'bot')}, ${count(run, 'job')}`, allIdle: 'All idle', allUnread: 'Could not read', someUnread: (n: number) => `${count(n, 'bot')} not read`, needs: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
   choose: 'Choose bots', chooseHint: 'Pick the bots to watch. Each group gets its own timeline.', failed: 'Could not read your bots', loading: 'Reading your bots', working: (n: number) => `${count(n, 'bot')} working`, quiet: 'No bots working', unsure: 'Some bots could not be read',
   pausedAt: (time: string) => `Paused at ${time}`, staleAt: (time: string) => `Not updated since ${time}`, recalledAt: (time: string) => `As of ${time}, updating`,
-  listFailed: 'Could not read the bot list', savedFailed: 'Could not read your saved groups', savedSafe: 'Your groups are still saved. Trying again shortly.', unsaved: 'Could not save your changes.', resave: 'Save again',
-  causes: { late: 'Orca is slow to answer. Still trying.', down: 'The Bot Flow background process stopped. Turn Bot Flow off and on in Orca’s plugin settings.', other: 'If this continues, run orca plugin logs yjun1806.bot-flow in a terminal to see why.' } satisfies Record<Cause, string>,
+  listFailed: 'Could not read the bot list', savedFailed: 'Could not read your saved groups', savedSafe: 'Your saved groups were not changed. Trying again shortly.', unsaved: 'Could not save your changes.', resave: 'Save again',
+  causes: { late: 'Orca is slow to answer. Still trying.', down: 'The Bot Flow background process has stopped. Turn Bot Flow off and on in Orca under Settings › Plugins.', draw: 'The panel could not display what it received. If you just updated the plugin, close and reopen the panel.', other: 'If this continues, run “orca plugin logs yjun1806.bot-flow” in a terminal to see why.' } satisfies Record<Cause, string>,
   botsOff: (names: string) => `Bots are turned off on ${names}. Turn on Enable bots in Orca under Settings › Bots.`, quietHint: 'Give a bot a job and it shows up here. Click a face to open its chat.',
   offline: (names: string) => `Could not reach ${names}.`, partial: (names: string) => `Could not read the lists of ${names}.`, others: 'Showing the other bots.', truncated: 'Many sessions are running, so only some are shown.',
   resume: 'Resume', pause: 'Pause', done: 'Done', retry: 'Try again',

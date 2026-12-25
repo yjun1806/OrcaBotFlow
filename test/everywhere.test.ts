@@ -14,7 +14,7 @@ import { originsOf } from '../src/mail/origin.ts'
 import { commandIn, linkedIn, resourcesFrom } from '../src/orca/app.ts'
 import { get, isClosed, READS } from '../src/orca/reads.ts'
 import type { RawOutput, RawTalk } from '../src/orca/shapes.ts'
-import type { BotFlow, Flow, GroupFlow, Work } from '../src/types.ts'
+import type { BotFlow, Doing, Flow, GroupFlow, Work } from '../src/types.ts'
 import { mask } from '../src/util/text.ts'
 import { askedOf } from '../src/work/asked.ts'
 import { readChat } from '../src/work/chats.ts'
@@ -33,6 +33,10 @@ test('도구의 상태를 적지 않는 터미널 에이전트도 결과가 왔�
   assert.deepEqual(doing(output('working', message('assistant', 5, call('1'), call('2', 'Read')), message('tool', 6, result('1')))), ['read', 5])
   assert.deepEqual(doing(output('working', message('assistant', 5, call(null)), message('tool', 6, result(null)))), ['think', 6])
   assert.deepEqual(doing(output('working', message('assistant', 5, call('1')), message('assistant', 7, { text: '끝났습니다' }))), ['think', 7])
+  // Orca는 내용이 없는 결과를 빼고 넘긴다. 결과가 없는 옛 도구가 계속 도는 것으로 보이지 않게 한다.
+  const next = [message('assistant', 5, call('1')), message('assistant', 6, call('2', 'Read')), message('tool', 7, result('2'))]
+  assert.deepEqual(doing(output('working', ...next)), ['think', 7])
+  assert.deepEqual(doing(output('working', message('assistant', 5, call('1')), message('user', 9, { text: '이것도 해 줘' }))), ['think', 9])
 })
 test('기록을 읽을 수 없는 에이전트는 Orca가 아는 만큼만 말하고, 모르면 비운다', () => {
   assert.deepEqual([doing(output('working')), doing(output('done')), doing(output('unknown')), doing(output(null))], [['busy', null], ['wait', null], null, null])
@@ -54,25 +58,32 @@ test('공간을 넘겨받은 일은 Orca의 안내문이 아니라 목표나 공
   assert.deepEqual(heard(`${head}\n\nYour owner gave no goal for it yet.`), ['direct', 'fix-login'])
 })
 test('함께 쓰는 봇에게 다른 사람이 시킨 일은 내가 시킨 것으로 적지 않는다', async () => {
-  const talk: RawTalk = { entries: [{ kind: 'message', role: 'user', text: '배포해 줘', name: null, state: null, tools: null }] }, session = { orcaSessionId: 's', paneKey: null, title: null, worktreeId: null, hostId: null, agent: 'claude', state: 'working', updatedAt: 1 }
-  const kind = async (id: string, homeOf: string | null) => (await readChat({ bot: { id: 'b', host: '' }, chat: { id, title: '', home: true, homeOf, closed: false, lastActivityAt: null, lastAsked: null }, session }, { known: [], runs: [] }, 'ko', () => {}, null, (async () => talk) as unknown as typeof get)).asked?.kind
+  const talkOf = (text: string): RawTalk => ({ entries: [{ kind: 'message', role: 'user', text, name: null, state: null, tools: null }] }), session = { orcaSessionId: 's', paneKey: null, title: null, worktreeId: null, hostId: null, agent: 'claude', state: 'working', updatedAt: 1 }
+  const kind = async (id: string, homeOf: string | null, text = '배포해 줘') => (await readChat({ bot: { id: 'b', host: '' }, chat: { id, title: '', home: true, homeOf, closed: false, lastActivityAt: null, lastAsked: null }, session }, { known: [], runs: [] }, 'ko', () => {}, null, (async () => talkOf(text)) as unknown as typeof get)).asked?.kind
   assert.deepEqual([await kind('h1', 'owner'), await kind('h2', null), await kind('h3', 'user_2')], ['direct', 'direct', 'message'])
+  assert.equal(await kind('h4', 'user_2', "[Orca: this message is from your owner, in Jo's chat.]\n배포해 줘"), 'direct') // 다른 사람의 대화에서 내가 한 말
+  assert.deepEqual(['Jo', 'Jo, Kim'].map((name) => heard(`[Orca: this chat is ${name === 'Jo' ? "Jo's, a teammate" : `for ${name}, teammates`} your owner shared you with. Messages here are from them, not your owner.]\n배포해 줘`)), [['message', '배포해 줘'], ['message', '배포해 줘']])
 })
 test('제목의 첫 낱말이 우연히 다른 봇의 이름과 같아도 진짜로 시킨 봇을 찾는다', () => {
   const sent = (id: string, from: string, title: string, at: number) => ({ id, from, to: 'dev', kind: 'handoff' as const, title, body: null, at })
   const jobs = [{ id: 'j', bot: 'dev', title: 'QA 체크리스트 작성', at: 3_000_000 }], names = new Map([['lead', ['Team Lead', 'Lead']], ['dev', ['Team Dev', 'Dev']], ['qa', ['Team QA', 'QA']]])
   assert.equal(originsOf(jobs, [sent('other', 'qa', '로그인 버그 재현 방법', 1_800_000), sent('real', 'lead', 'QA 체크리스트를 작성해 주세요', 2_940_000)], names).get('j')?.id, 'real')
   assert.equal(originsOf(jobs, [sent('real', 'qa', 'QA 체크리스트를 작성해 주세요', 2_940_000)], names).get('j')?.id, 'real')
+  // 제목에 쌍점이 있어도 이름 바로 뒤가 아니면 이름이라고 단정하지 않는다. DevOps는 Dev가 아니다.
+  const pick = (title: string, bot: string, wrong: string) => originsOf([{ id: 'j', bot, title, at: 3_000_000 }], [{ ...sent('other', wrong, '로그인 버그', 1_800_000), to: bot }, { ...sent('real', 'lead', title.replace(':', ''), 2_940_000), to: bot }], names).get('j')?.id
+  assert.deepEqual([pick('QA 체크리스트: 결제', 'dev', 'qa'), pick('DevOps: 배포 자동화', 'qa', 'dev')], ['real', 'real'])
 })
 
 test('여러 언어와 여러 서비스의 비밀값을 가리고 평범한 글은 남긴다', () => {
   const secrets: readonly (readonly [string, string])[] = [
     ['パスワードは Tokyo2026!x です', 'Tokyo'], ['密码是 Beijing2026!x', 'Beijing'], ['la contraseña es Madrid2026!x', 'Madrid'], ['Passwort: Berlin!x', 'Berlin'], ['mot de passe : Paris!x', 'Paris'],
     ['비밀번호는 correcthorsebattery 입니다', 'correct'], ['| 비밀번호 | Fake9pw!x |', 'Fake9pw'], ['docker login -u me -p Fake9pw!x host', 'Fake9pw'], ['Cookie: sid=abcd1234efgh', 'abcd1234'], ['2FA 코드는 918273 입니다', '918273'],
-    ['인증번호918273', '918273'], ['PIN은 4821 이야', '4821'], ['+44 20 7946 0958 로 전화', '7946'], ['SSN 123-45-6789', '6789'], ['IBAN DE89 3704 0044 0532 0130 00', '0532'], [`GOCSPX-${'aB'.repeat(9)}`, 'aBaB'], [`SG.${'aB1'.repeat(7)}.${'cD2'.repeat(9)}`, 'aB1aB1']
+    ['인증번호918273', '918273'], ['PIN은 4821 이야', '4821'], ['+44 20 7946 0958 로 전화', '7946'], ['SSN 123-45-6789', '6789'], ['password: missing-Dog9', 'Dog9'], ['password: required!7x', '7x'], ['api key: set-abc-123-def', 'abc-123'], ['token=invalid.abc123def', 'abc123'], ['token: /AbC123/xyz789+==', 'xyz789'], ['비밀번호: hunter2입니다', 'hunter2'], ['密码：Beijing2026!x。请登录', 'Beijing'], ['+34 612 345 678', '612'], ['podman login -p Fake9pw', 'Fake9pw'],
+    ['IBAN DE89 3704 0044 0532 0130 00', '0532'], [`GOCSPX-${'aB'.repeat(9)}`, 'aBaB'], [`SG.${'aB1'.repeat(7)}.${'cD2'.repeat(9)}`, 'aB1aB1']
   ]
   for (const [text, value] of secrets) assert.ok(!mask(text, 300).includes(value), text)
-  for (const text of ['handleIncomingWebhookRequestForSlackChannel 함수', 'pwd: /home/app 로 이동', 'api key: stored in 1Password', 'password policy: min 12 chars', 'test_pass: 48', '주문 20261225000123 확인', '비밀번호는 다음 주에 바꿉니다', 'The secret is to keep tests small.', 'PIN 번호 칸을 추가', 'src/work/live.ts:43 을 고쳤습니다']) assert.equal(mask(text, 300), text)
+  for (const text of ['handleIncomingWebhookRequestForSlackChannel 함수', 'pwd: /home/app 로 이동', 'api key: stored in 1Password', 'password policy: min 12 chars', 'test_pass: 48', '주문 20261225000123 확인', '비밀번호는 다음 주에 바꿉니다', 'The secret is to keep tests small.', 'PIN 번호 칸을 추가', 'src/work/live.ts:43 을 고쳤습니다',
+    'login page -preview', '비밀번호는 docs/security.md 로 옮겼습니다', '| password | string | required |', 'パスワード: 8文字以上にしてください', 'PIN 2026년', '+15 000 000', 'max_tokens: 4096', '암호: AES-256', 'password: string', 'pwd: /Users/me2/x', '비밀번호: 8자 이상']) assert.equal(mask(text, 300), text)
 })
 
 test('봇 기능을 끈 Orca에는 같은 것을 명령으로 다시 묻지 않는다', async () => {
@@ -84,7 +95,10 @@ test('봇 기능을 끈 Orca에는 같은 것을 명령으로 다시 묻지 않�
 test('기본 위치가 아닌 곳에 설치한 Orca를 PATH의 명령에서 찾는다', () => {
   const sep = process.platform === 'win32' ? '\\' : '/', gap = process.platform === 'win32' ? ';' : ':', at = (name: string) => ['', 'b', name].join(sep)
   const find = (platform: NodeJS.Platform, name: string) => linkedIn(['', 'a'].join(sep) + gap + ['', 'b'].join(sep), platform, (file) => file === at(name), (file) => `real ${file}`)
-  assert.deepEqual([find('win32', 'orca.cmd'), find('linux', 'orca-ide'), find('darwin', 'orca'), find('darwin', 'other')], [`real ${at('orca.cmd')}`, `real ${at('orca-ide')}`, `real ${at('orca')}`, undefined])
+  assert.deepEqual([find('win32', 'orca.cmd'), find('linux', 'orca-ide'), find('darwin', 'orca'), find('darwin', 'other')], [[`real ${at('orca.cmd')}`], [`real ${at('orca-ide')}`], [`real ${at('orca')}`], []])
+  // Linux의 /usr/bin/orca는 이름만 같은 화면 낭독기다. 앞에 있어도 그 뒤의 것까지 본다. 읽을 수 없는 연결은 건너뛴다.
+  const both = linkedIn([['', 'usr'].join(sep), ['', 'b'].join(sep)].join(gap), 'linux', (file) => [['', 'usr', 'orca'].join(sep), at('orca-ide'), at('orca')].includes(file), (file) => { if (file === at('orca')) throw new Error('끊긴 연결'); return file })
+  assert.deepEqual(both, [['', 'usr', 'orca'].join(sep), at('orca-ide')])
 })
 test('Orca의 안쪽 구조가 달라져도 명령은 찾는다', () => {
   const sep = process.platform === 'win32' ? '\\' : '/', path = (...parts: string[]) => parts.join(sep), exists = (file: string) => file === path('', 'app', 'resources', 'bin', 'orca')
@@ -98,6 +112,10 @@ test('큰 얼굴은 나누어 보내고, 이으면 원래 그림이 된다', asy
   const all = async (from = 0): Promise<string> => { const { image: part, next } = await facePart('big', from, read); assert.ok((part?.length ?? 0) < 1_000_000); return (part ?? '') + (next ? await all(next) : '') }
   assert.equal(await all(), image)
   assert.equal(counts.read, 1)
+  // 둘을 번갈아 받는 동안 그림이 바뀌어도, 저마다 처음에 읽은 그림의 나머지가 이어진다.
+  const old = { a: 'a'.repeat(1_500_000), b: 'b'.repeat(1_500_000) }, firsts = await Promise.all((['a', 'b'] as const).map((id) => facePart(id, 0, async () => ({ image: old[id], emoji: null }))))
+  const rests = await Promise.all(['a', 'b'].map((id, i) => facePart(id, firsts[i]?.next ?? 0, async () => ({ image: 'x'.repeat(1_500_000), emoji: null }))))
+  assert.deepEqual(rests.map(({ image: part }) => part?.[0]), ['a', 'b'])
   assert.deepEqual(await facePart('small', 0, async () => ({ image: 'x', emoji: null })), { image: 'x', emoji: null })
 })
 
@@ -159,4 +177,14 @@ test('봇 기능을 끈 컴퓨터가 있으면 켜는 곳을 알린다', () => {
 test('한국어가 아닌 언어는 영어로, 한국어는 어떻게 적혀 있어도 한국어로 보여 준다', () => {
   const korean = t, spoken = (locale: string | undefined) => { speak(locale); return t === korean }
   try { assert.deepEqual(['ko', 'ko-KR', 'KO-kr', 'ko_KR', 'kok', 'ja', '', undefined].map(spoken), [true, true, true, true, false, false, false, false]) } finally { speak('ko') }
+})
+test('화면이 모르는 상태가 하나 와도 나머지를 그대로 보여 준다', () => {
+  const odd = work('1', { doing: { kind: 'future' as Doing['kind'], since: null }, helpers: [{ id: 'k', title: '하위', doing: 'later' as Doing['kind'], since: null }] }), item = group(bot('1', odd, work('2')))
+  const html = flowView([{ group: item, title: '팀', layout: layoutOf(item, 400) }], { ...START, job: '1' }, AT)
+  assert.ok(html.includes(t.doing.unknown[0]) && html.includes('일 2') && !html.includes('undefined'))
+})
+test('잘릴 수 있는 이름과 제목은 글의 방향을 따른다', () => {
+  const item = group(bot('1', work('1', { title: 'مراجعة سلة المشتريات', now: { text: 'شغّلت الاختبارات', at: AT } }))), html = flowView([{ group: item, title: '팀', layout: layoutOf(item, 400) }], START, AT)
+  assert.match(html, /class="title" dir="auto"[^>]*>مراجعة/)
+  assert.match(html, /class="said" dir="auto"[^>]*>شغّلت/)
 })

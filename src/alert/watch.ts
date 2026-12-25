@@ -16,11 +16,11 @@ const EVERY_MS = 60_000, FRESH_MS = 25_000, SOON_MS = 1_500
 const HIDDEN = itemOf([], 'en')
 const WATCHED = new Set(['groups', 'notify', 'lang'])
 
-/** 화면이 방금 읽어 둔 것이 있으면 그것을 쓴다. 할 일 목록이 없는 Orca에는 묻는 일도 없다. */
-const readAsks = async ({ id, name, host }: Bot): Promise<Ask[]> => {
+/** 화면이 방금 읽어 둔 것이 있으면 그것을 쓴다. 할 일 목록이 없는 Orca에는 묻는 일도 없다. 봇 기능을 꺼 두었으면 읽은 것이 없다. */
+const readAsks = async ({ id, name, host }: Bot): Promise<Ask[] | null> => {
   const old = recent(id, FRESH_MS)
   if (old?.asksRead) return old.asks
-  return reach(host, () => get(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => { if (isMissing(error) || isClosed(error)) return []; throw error })
+  return reach(host, () => get(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => { if (isMissing(error)) return []; if (isClosed(error)) return null; throw error })
 }
 
 export type Watch = { seen(flow: Flow, picked: readonly string[]): void }
@@ -38,7 +38,8 @@ export const watchAsks = (orca: Orca): Watch => {
   }
   const look = async () => {
     const bots = await withRoster((await savedGroups(orca)).flat())
-    const found = await pool(bots, 4, async (bot) => readAsks(bot).then((asks) => ({ bot: bot.id, ok: true, asks: withBot(bot, asks) }), () => ({ bot: bot.id, ok: false, asks: waiting.filter((ask) => ask.bot === bot.id) })))
+    const found = await pool(bots, 4, async (bot) => readAsks(bot).then((asks) => ({ bot: bot.id, ok: !!asks, asks: withBot(bot, asks ?? []) }), // 껐다 켰을 때 이미 알린 질문을 다시 알리지 않게, 읽지 않은 봇으로 둔다
+      () => ({ bot: bot.id, ok: false, asks: waiting.filter((ask) => ask.bot === bot.id) })))
     await tell({ asks: inOrder(found.flatMap((item) => item.asks)), read: new Set(found.filter((item) => item.ok).map((item) => item.bot)) })
   }
   const safely = (run: () => Promise<void>) => once('asks', run).catch((error: unknown) => console.error('답이 필요한 일을 확인하지 못했습니다:', messageOf(error)))

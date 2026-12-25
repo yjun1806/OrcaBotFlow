@@ -8,7 +8,7 @@ import { empty, headline, notice, subline } from './head.ts'
 import { everyone, layoutOf } from './layout.ts'
 import { isBot } from './related.ts'
 import { arriving, follow, grow, heights, hush, watchAsks, watchAway } from './motion.ts'
-import { askFace, causeOf, load, request, save, type Wanted } from './orca.ts'
+import { askFace, type Cause, causeOf, inTurn, load, request, save, type Wanted } from './orca.ts'
 import { patch, refill } from './patch.ts'
 import { settingsView } from './settings.ts'
 import { flip, type Kept, START, type State } from './state.ts'
@@ -161,12 +161,14 @@ const read = async () => {
   const asked = wanted(), key = JSON.stringify(asked)
   if (key === reading) return
   reading = key
+  let cause: Cause | null = null // 답을 받은 뒤에 난 오류는 그리다가 난 것이다
   try {
     const data = await request('flow.read', asked, 40_000)
+    cause = 'draw'
     if (same(asked)) { show(data, asked); live = true }
   } catch (error) {
-    console.error('봇 상태를 읽지 못했습니다:', error)
-    if (same(asked)) set({ error: 'read', cause: causeOf(error) }) // 그사이 다른 화면으로 넘어갔으면 거기에 띄우지 않는다
+    console.error('봇 상태를 보여 주지 못했습니다:', error)
+    if (same(asked)) set({ error: 'read', cause: cause ?? causeOf(error) }) // 그사이 다른 화면으로 넘어갔으면 거기에 띄우지 않는다
   } finally {
     if (key === reading) reading = ''
   }
@@ -187,9 +189,10 @@ const plan = () => {
   timer = window.setTimeout(() => { if (document.hidden || state.paused) plan(); else readNow() }, state.data && !summary(state.data.groups).run ? QUIET_MS : BUSY_MS)
 }
 
-/** 바꾼 것을 저장한다. 저장하지 못하면 화면에 알리고, 「다시 저장」을 누르면 그때의 값으로 다시 저장한다. */
+const turn = inTurn()
+/** 바꾼 것을 저장한다. 앞의 저장이 끝난 뒤에 그때의 값을 저장한다. 저장하지 못하면 화면에 알리고, 「다시 저장」을 누르면 다시 저장한다. */
 const keep = (key: Kept) => {
-  void save(key, state[key]).then((done) => { if (done === state.unsaved.includes(key)) set({ unsaved: done ? state.unsaved.filter((item) => item !== key) : [...state.unsaved, key] }) })
+  void turn(key, async () => { const done = await save(key, state[key]); if (done === state.unsaved.includes(key)) set({ unsaved: done ? state.unsaved.filter((item) => item !== key) : [...state.unsaved, key] }) })
 }
 
 let looking = 0
@@ -313,15 +316,18 @@ new ResizeObserver(([entry]) => { const next = entry?.contentRect.width; if (nex
 
 const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [])
 let opening = false
+/** 화면이 숨어 있는 동안에는 읽지 않고 다음 차례만 잡는다. */
+const beginSoon = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (document.hidden) beginSoon(); else void begin() }, QUIET_MS) }
 /** 저장해 둔 것을 읽고 화면을 연다. 읽지 못했으면 알리고 다시 읽는다. */
 const begin = async () => {
+  clearTimeout(timer) // 다시 읽기를 누르면 앞서 잡아 둔 차례는 버린다. 남겨 두면 뒤늦게 옛 값을 읽어 방금 고른 것을 되돌린다
   if (opening) return
   opening = true
   const [groups, folded, notify, lang] = await Promise.all([load('groups'), load('folded'), load('notify'), load('lang')])
   opening = false
   if (!groups.ok || !folded.ok || !notify.ok) {
     set({ error: 'saved' })
-    timer = window.setTimeout(begin, QUIET_MS)
+    beginSoon()
     return
   }
   if (lang.value !== t.lang) void save('lang', t.lang) // 상태 표시줄과 알림도 화면과 같은 언어로 나온다

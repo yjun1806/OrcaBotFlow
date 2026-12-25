@@ -31,11 +31,13 @@ test('답한 뒤 같은 말로 다시 물으면 또 알리고, 잠깐 못 읽은
 })
 test('화면이 읽지 못한 봇의 질문은 그대로 두고, 그룹에서 뺐거나 지운 봇의 질문은 버린다', () => {
   const bot = (id: string, asks: BotAsk[]) => ({ id, seen: null, waits: [], held: 0, next: null, work: [], asks }), person = (id: string) => ({ id, name: id, look: '', host: '' })
-  const flow = { people: [person('a'), person('b')], partial: ['b'], groups: [{ id: 'g', told: [], handoffs: [], unread: [], outside: [], bots: [bot('a', []), bot('b', [])] }] }, left = (...args: Parameters<typeof fromFlow>) => fromFlow(...args).asks.map((item) => item.id)
+  const flow = { people: [person('a'), person('b')], partial: ['b'], off: [] as string[], groups: [{ id: 'g', told: [], handoffs: [], unread: [], outside: [], bots: [bot('a', []), bot('b', [])] }] }, left = (...args: Parameters<typeof fromFlow>) => fromFlow(...args).asks.map((item) => item.id)
   assert.deepEqual(left(flow, ['a', 'b'], two), ['2'])
   assert.deepEqual(left({ ...flow, partial: [] }, ['a', 'b'], two), [])
   assert.deepEqual(left({ ...flow, partial: [], groups: [] }, ['a'], two), ['1'])
   assert.deepEqual(left({ ...flow, people: [person('a')] }, ['a', 'b'], two), [])
+  const closed = fromFlow({ ...flow, partial: [], off: [''] }, ['a', 'b'], two) // 봇 기능을 끄면 자리는 비우되, 이미 알린 것은 잊지 않는다
+  assert.deepEqual([closed.asks, noticeOf(two, knownAfter(knew(...two), closed), 'ko')], [[], null])
 })
 test('링크를 지운 자리는 막대와 알림에서도 보는 사람의 말로 적는다', () => {
   const linked = { ...ask('1', 'a', 1), title: mask('확인: https://example.com/1') }

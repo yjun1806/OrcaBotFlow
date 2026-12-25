@@ -1,15 +1,18 @@
-import type { Ask, GroupFlow } from '../src/types.ts'
+import type { Ask, GroupFlow, Work } from '../src/types.ts'
 import { avatar, nameOf } from './bots.ts'
 import { icon } from './icons.ts'
-import { everyone } from './layout.ts'
+import { everyone, stuckIn } from './layout.ts'
 import type { State } from './state.ts'
-import { talkTo } from './story.ts'
+import { saying, type Spot, spotOf, talkTo, titleOf } from './story.ts'
 import { duration, esc } from './text.ts'
 import { t } from './words.ts'
 
-type Asked = { bot: string; ask: Ask }
-const askedIn = (groups: readonly GroupFlow[]): Asked[] => groups.flatMap((group) => everyone(group).flatMap((bot) => bot.asks.map((ask) => ({ bot: bot.id, ask })))).sort((a, b) => (a.ask.at ?? 0) - (b.ask.at ?? 0))
-const askRow = ({ bot, ask }: Asked, state: State, now: number) => `<button class="ask fade" data-key="ask-${esc(ask.id)}" ${talkTo(state, bot, { chat: ask.chat, item: ask.number })} title="${esc(ask.number ? t.answer : t.openChat(nameOf(bot)))}"><span class="name">${avatar(bot, { size: 'tiny', named: true })}<span class="title">${esc(ask.title || t.untitled)}</span>${ask.at ? `<time data-ago="${ask.at}">${t.ago(duration(now - ask.at))}</time>` : ''}${icon(ask.number ? 'reply' : 'chat')}</span>${ask.text ? `<span class="act"><span class="said">${esc(ask.text)}</span></span>` : ''}</button>`
+/** 내 답을 기다리는 일. 봇이 등록한 질문과, 질문을 등록하지 않았지만 사람이 답하거나 승인해야 이어지는 작업과 대화다. */
+type Asked = { bot: string; key: string; title: string; text: string; at: number | null; spot: Spot }
+const fromAsk = (bot: string, { id, title, text, at, chat, number }: Ask): Asked => ({ bot, key: `ask-${id}`, title: title || t.untitled, text, at, spot: { chat, item: number } })
+const fromWork = (bot: string, work: Work): Asked => ({ bot, key: `stuck-${work.id}`, title: titleOf(work), text: saying(work)?.text || t.doing.blocked[1], at: work.doing?.since ?? null, spot: spotOf(work) ?? {} })
+const askedIn = (groups: readonly GroupFlow[]): Asked[] => groups.flatMap(everyone).flatMap((bot) => [...bot.asks.map((ask) => fromAsk(bot.id, ask)), ...stuckIn(bot).map((work) => fromWork(bot.id, work))]).sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+const askRow = ({ bot, key, title, text, at, spot }: Asked, state: State, now: number) => `<button class="ask fade" data-key="${esc(key)}" ${talkTo(state, bot, spot)} title="${esc(spot.item ? t.answer : t.openChat(nameOf(bot)))}"><span class="name">${avatar(bot, { size: 'tiny', named: true })}<span class="title" dir="auto">${esc(title)}</span>${at ? `<time data-ago="${at}">${t.ago(duration(now - at))}</time>` : ''}${icon(spot.item ? 'reply' : 'chat')}</span>${text ? `<span class="act"><span class="said" dir="auto">${esc(text)}</span></span>` : ''}</button>`
 
 const ASKS = 3 // 먼저 보이는 수. 나머지는 눌러서 펼친다
 /** 사람의 답을 기다리는 일. 누르면 그 질문이 나온 대화가 열린다. */

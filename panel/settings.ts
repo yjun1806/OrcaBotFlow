@@ -7,7 +7,7 @@ import { t } from './words.ts'
 
 const pill = (group: Team, bot: Bot) => {
   const on = group.bots.includes(bot.id)
-  return `<button class="pill" data-key="pill-${esc(bot.id)}" data-pick="${esc(bot.id)}" data-of="${esc(group.id)}" aria-pressed="${on}" title="${esc(bot.about ? `${bot.name}: ${bot.about}` : bot.name)}">${avatar(bot.id)}<span>${esc(bot.name)}</span>${icon(on ? 'check' : 'plus')}</button>`
+  return `<button class="pill" data-key="pill-${esc(bot.id)}" data-pick="${esc(bot.id)}" data-of="${esc(group.id)}" aria-pressed="${on}" title="${esc(bot.about ? `${bot.name}: ${bot.about}` : bot.name)}">${avatar(bot.id)}<span dir="auto">${esc(bot.name)}</span>${icon(on ? 'check' : 'plus')}</button>`
 }
 const machine = (group: Team, id: string, bots: readonly Bot[]) => {
   const all = bots.every((bot) => group.bots.includes(bot.id))
@@ -15,7 +15,7 @@ const machine = (group: Team, id: string, bots: readonly Bot[]) => {
 }
 const card = (groups: readonly Team[], group: Team, i: number, bots: readonly Bot[]) => {
   const open = openTo(groups, group.id, bots), hosts = [...new Set(open.map((bot) => bot.host))]
-  return `<section class="pick" data-key="pick-${esc(group.id)}"><div class="pick-head"><input data-name="${esc(group.id)}" value="${esc(group.name)}" placeholder="${esc(titleOf({ name: '' }, i))}" aria-label="${t.groupName}" maxlength="40" spellcheck="false" />
+  return `<section class="pick" data-key="pick-${esc(group.id)}"><div class="pick-head"><input data-name="${esc(group.id)}" value="${esc(group.name)}" placeholder="${esc(titleOf({ name: '' }, i))}" aria-label="${t.groupName}" maxlength="40" spellcheck="false" dir="auto" />
     ${groups.length > 1 ? `<button class="icon-button" data-remove="${esc(group.id)}" aria-label="${esc(t.removeNamed(titleOf(group, i)))}" title="${t.removeGroup}">${icon('trash')}</button>` : ''}</div>
     ${hosts.map((id) => machine(group, id, open.filter((bot) => bot.host === id))).join('') || `<p class="none">${bots.length ? t.noneLeft : t.noBots}</p>`}</section>`
 }

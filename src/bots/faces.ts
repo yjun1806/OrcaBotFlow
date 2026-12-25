@@ -58,11 +58,13 @@ export const faceOf = async (id: string, host: string): Promise<Face> => {
 }
 
 const PART = 700_000 // Orca는 화면에 보내는 답을 1MiB까지만 넘긴다
-let large: { id: string; image: string } | null = null // 나누어 보내는 중인 얼굴
+const LARGE = 8, PART_MS = 60_000
+let large: ReadonlyMap<string, { image: string; at: number }> = new Map() // 나누어 보내는 중인 얼굴. 여럿을 번갈아 보내도 저마다 처음에 읽은 그림을 끝까지 보낸다
 /** 얼굴을 한 번에 보낼 수 있는 만큼씩 나누어 준다. 작은 그림은 한 번에 끝난다. */
 export const facePart = async (id: string, from: number, read: () => Promise<Face>): Promise<FacePart> => {
-  const face = from && large?.id === id ? { image: large.image, emoji: null } : await read(), { image } = face, end = from + PART
+  const old = from ? large.get(id) : undefined, face = old ? { image: old.image, emoji: null } : await read(), { image } = face, end = from + PART, now = Date.now()
   if (!image || image.length <= PART) return face
-  large = end < image.length ? { id, image } : null
-  return { emoji: null, image: image.slice(from, end), ...(large ? { next: end } : {}) }
+  const more = end < image.length, rest = [...large].filter(([other, { at }]) => other !== id && now - at < PART_MS)
+  large = new Map(more ? [...rest.slice(1 - LARGE), [id, { image, at: now }]] : rest)
+  return { emoji: null, image: image.slice(from, end), ...(more ? { next: end } : {}) }
 }

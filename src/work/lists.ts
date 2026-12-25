@@ -48,7 +48,7 @@ const readJobs = async ({ id, name, host }: Who): Promise<Job[] | null> => {
 /** 사람에게 묻는 일과 기다리는 일. 묻는 일을 읽으면 상태마다 몇 건인지도 함께 오므로, 그 수가 그대로면 기다리는 일은 다시 읽지 않는다. */
 const readItems = async ({ id, name, host }: Who, old: Kept | undefined, now: number) => {
   const read = () => get(READS.waits({ id, name }), host).then((found) => ({ waits: waitsOf(found, now), held: found.counts?.waiting ?? found.items.length }), () => null)
-  const asked = get(READS.asks({ id, name }), host).catch((error: unknown) => (isMissing(error) || isClosed(error) ? { items: [], counts: null } : null)) // 할 일 목록이 없는 Orca에서는 이 칸만 비운다
+  const asked = get(READS.asks({ id, name }), host).catch((error: unknown) => (isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null)) // 할 일 목록이 없는 Orca에서는 이 칸만 비운다
   const [found, first] = await Promise.all([asked, old ? null : read()]), counts = found?.counts ? JSON.stringify(found.counts) : null
   if (found?.counts && !found.counts.waiting) return { found, waiting: { waits: [], held: 0 }, counted: { counts, at: now } }
   if (old && counts !== null && counts === old.counted.counts && now - old.counted.at < SAFE_MS) return { found, waiting: null, counted: old.counted }
@@ -67,7 +67,7 @@ export const readBot = async (who: Who, signal: Signal | null = null): Promise<B
   }
   const [chats, jobs, { found, waiting, counted }] = await Promise.all([get(READS.chats({ id, name }), host).catch(() => null), readJobs(who), readItems(who, old, at)])
   const bot: BotLists = {
-    id, host, partial: !chats || !jobs || !found, asksRead: !!found, chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
+    id, host, partial: !chats || !jobs || !found, asksRead: !!found && !('closed' in found && found.closed), chats: (chats?.chats ?? []).filter((chat) => !chat.closed),
     asks: found ? asksOf(found.items, at) : old?.bot.asks ?? [], // 잠깐 못 읽은 것을 「묻는 것이 없음」으로 보이지 않는다
     waits: waiting?.waits ?? old?.bot.waits ?? [], held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null, jobs: jobs ?? []
