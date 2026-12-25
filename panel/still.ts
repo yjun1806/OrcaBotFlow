@@ -3,7 +3,7 @@ import { avatar, hostName, isKnown, nameOf, whereOf } from './bots.ts'
 import { stillRow } from './cards.ts'
 import { icon, type Icon } from './icons.ts'
 import { isLimited, limitedBy, limitText, soonest } from './limits.ts'
-import { blocked, moving } from './layout.ts'
+import { blocked, everyone, moving } from './layout.ts'
 import type { State } from './state.ts'
 import { talkTo } from './story.ts'
 import { clock, duration, esc, heldFor } from './text.ts'
@@ -20,7 +20,8 @@ const stopOf = (bot: BotFlow, now: number): Stop | null => {
   if (wait) return { bot, text: wait.text, at: wait.at, rest }
   return rest.length ? { bot, text: gone.length === rest.length ? t.goneJobs(rest.length) : t.idleJobs(rest.length - gone.length), at: Math.max(0, ...rest.map((work) => work.doing?.since ?? 0)) || null, rest } : null
 }
-export const stopsIn = (group: GroupFlow, now: number): Stop[] => group.bots.flatMap((bot) => stopOf(bot, now) ?? []).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+export const stopsOf = (bots: readonly BotFlow[], now: number): Stop[] => bots.flatMap((bot) => stopOf(bot, now) ?? []).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+export const stopsIn = (group: GroupFlow, now: number): Stop[] => stopsOf(group.bots, now)
 
 const heldTime = (at: number | null, now: number, name = '') => (at ? `<time data-held="${at}" class="${name}">${heldFor(now - at)}</time>` : '')
 const waitLine = ({ id, title, text, at, wakes }: Wait, now: number) => `<li data-key="wait-${esc(id)}"><i class="mark">${icon('clock')}</i><p class="row wide"><span><span class="label">${esc(title)}</span> ${heldTime(at, now, 'ago')}</span><span>${esc(text)}${wakes ? ` <span class="ago">${t.wakes(clock(wakes))}</span>` : ''}</span></p></li>`
@@ -29,7 +30,7 @@ const whyOf = ({ bot: { id, waits, held }, rest }: Stop, state: State, now: numb
   ${waits.length ? `<ol data-key="waits">${waits.map((wait) => waitLine(wait, now)).join('')}</ol>` : ''}${held > waits.length ? `<p class="beyond" data-key="beyond">${t.moreHeld(held - waits.length)}</p>` : ''}
   ${rest.length ? `<div class="rows" data-key="rest">${rest.map((work) => stillRow(work, null, id, state, now)).join('')}</div>` : ''}
   <p class="tools" data-key="tools"><button class="chip" data-key="talk" ${talkTo(state, id)}>${icon('chat')}${esc(t.openChat(nameOf(id)))}</button><button class="shut" data-why="${esc(id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
-const stopRow = (stop: Stop, state: State, now: number) => {
+export const stopRow = (stop: Stop, state: State, now: number) => {
   const { bot: { id }, text, at, limit } = stop, open = state.why === id
   return `<article class="stop fade" data-key="stop-${esc(id)}"><button data-why="${esc(id)}" aria-expanded="${open}" title="${open ? '' : esc(text)}"><span class="name">${avatar(id, { size: 'tiny' })}<span class="title">${esc(nameOf(id))}</span>${heldTime(at, now)}</span>${open && !limit ? '' : `<span class="act" data-key="act">${limit ? icon('gauge') : ''}<span class="said">${esc(text)}</span></span>`}</button>${open ? whyOf(stop, state, now) : ''}</article>`
 }
@@ -49,7 +50,7 @@ const stopPart = (group: GroupFlow, stops: readonly Stop[], state: State, now: n
 
 /** 쉬는 봇. 맡긴 일이 도는 봇을 앞에 두고, 그 수나 하루 안의 예약을 얼굴 옆에 적는다. */
 const idleRow = (group: GroupFlow, stopped: ReadonlySet<string>, state: State, now: number) => {
-  const works = group.bots.flatMap((bot) => bot.work).filter(moving), given = (id: string) => works.filter((work) => work.by?.from === id).length
+  const works = everyone(group).flatMap((bot) => bot.work).filter(moving), given = (id: string) => works.filter((work) => work.by?.from === id).length
   const note = ({ id, next }: BotFlow) => (given(id) ? t.gave(given(id)) : next && next.at > now && next.at - now < DAY ? t.planAt(clock(next.at)) : '')
   const hint = ({ id, seen, next }: BotFlow) => { const where = whereOf(id); return [nameOf(id), where == null ? '' : hostName(where), seen ? t.lastSeen(duration(now - seen)) : '', next ? t.nextPlan(next.title) : ''].filter(Boolean).join(', ') }
   const free = group.bots.filter((bot) => !bot.work.length && !stopped.has(bot.id)), sorted = [...free.filter((bot) => given(bot.id)), ...free.filter((bot) => !given(bot.id))]

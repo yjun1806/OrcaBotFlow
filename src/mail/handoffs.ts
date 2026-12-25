@@ -19,7 +19,7 @@ export const letterOf = (message: RawLetter): Letter => {
 
 type Sessions = ReadonlyMap<string, string>
 /** 보낸 쪽과 받은 쪽 주소를 봇과 작업으로 바꾼다. */
-const resolver = (messages: readonly Letter[], jobs: readonly Traced[], sessionBot: Sessions) => {
+export const resolver = (messages: readonly Letter[], jobs: readonly Traced[], sessionBot: Sessions) => {
   const byDispatch = new Map(jobs.flatMap((job) => (job.dispatch ? [[job.dispatch, job] as const] : [])))
   const runs = new Map(jobs.flatMap((job) => (job.run ? [[job.run, job.bot] as const] : [])))
   for (const message of messages) {
@@ -52,7 +52,9 @@ const show = (item: Pass): Pass => {
   shown.set(item, made)
   return made
 }
-export type Handoffs = { between(group: readonly string[], active: readonly string[]): Pass[]; byJob(id: string): Pass | null; toJob(id: string): Pass[] }
+const passOf = (item: Letter, from: string, to: string): Pass => ({ ...item, from, to, job: null })
+export type Handoffs = { between(group: readonly string[], active: readonly string[]): Pass[]; byJob(id: string): Pass | null; toJob(id: string): Pass[]; byChat(id: string): { pass: Pass; answered: boolean } | null }
+const REPLY = new Set<LetterKind>(['answer', 'done']) // 앞서 한 말에 대한 답이라 새로 맡긴 일이 아니다
 /** 메시지에서 봇끼리 넘긴 맥락과, 작업마다 그 일을 시킨 메시지를 찾는다. */
 export const handoffs = ({ messages, jobs, sessionBot, aliases, now }: Known): Handoffs => {
   const resolve = resolver(messages, jobs, sessionBot)
@@ -68,6 +70,12 @@ export const handoffs = ({ messages, jobs, sessionBot, aliases, now }: Known): H
     /** 한 그룹 안에서 지금 일하는 봇이 마지막으로 넘겨받은 것만 시간 순으로 고른다. */
     between: (group, active) => active.flatMap((bot) => between.filter((item) => item.to === bot && group.includes(item.from)).sort((a, b) => a.at - b.at).slice(-2)).sort((a, b) => a.at - b.at).slice(-6).map(show),
     byJob: (id) => { const found = origins.get(id); return found ? show(found) : null },
-    toJob: (id) => (got.get(id) ?? []).map(show)
+    toJob: (id) => (got.get(id) ?? []).map(show),
+    /** 대화 하나가 다른 봇에게 마지막으로 받은 일. answered는 그 뒤에 답을 보냈다는 뜻이다. 어느 봇인지 모르는 대화에서 온 것이 더 새것이면, 지금은 그 일을 하는 중일 수 있어 비운다. */
+    byChat: (id) => {
+      const own = sessionBot.get(id), address = `orca_session_id:${id}`, sender = (item: Letter) => resolve(item.from, item.run).bot
+      const last = own ? messages.filter((item) => item.to === address && item.title && !item.limited && !REPLY.has(item.kind) && (item.from.startsWith('orca_session_id:') || sender(item)) && sender(item) !== own).reduce<Letter | null>((a, b) => (a && a.at >= b.at ? a : b), null) : null, from = last && sender(last)
+      return own && last && from ? { pass: show(passOf(last, from, own)), answered: messages.some((item) => item.from === address && item.to === last.from && item.at > last.at) } : null
+    }
   }
 }

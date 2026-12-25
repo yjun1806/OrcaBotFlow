@@ -27,7 +27,7 @@ const readTalk = async (chat: string, host: string, mark: Moved | null): Promise
   return read
 }
 
-export type LiveTalk = Omit<Work, 'by' | 'got'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null; sign: string | null }
+export type LiveTalk = Omit<Work, 'by' | 'got'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null; sign: string | null; source?: null }
 type Talk = { bot: Pick<BotLists, 'id' | 'host'>; chat: RawChat; session: RawSession }
 /** 봇이 사람이나 예약에게 직접 받은 일. 읽은 대화는 seen에도 알린다. */
 export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { known: readonly Plan[]; runs: readonly Run[] }, lang: Lang, seen: (chat: string, read: RawTalk) => void = () => {}, signal: Signal | null = null): Promise<LiveTalk> => {

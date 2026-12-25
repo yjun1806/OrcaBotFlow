@@ -54,8 +54,8 @@ export type Told = { id: string; bot: string; chat: string; text: string; body?:
 /** limit은 봇 자신의 대화가 사용 한도에 걸려 멈춘 것이다. since는 멈춘 때다. */
 export type BotFlow = { id: string; seen: number | null; asks: Ask[]; waits: Wait[]; held: number; next: Next | null; limit?: (Limit & { since: number | null }) | null; work: Work[] }
 /** waits는 기다리는 일 가운데 새것 몇 건이고, held는 전체 수다.
- * unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. */
-export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[] }
+ * unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. outside는 이 그룹의 봇이 맡긴 일을 하는, 어느 그룹에도 없는 봇이다. 맡긴 일만 담는다. */
+export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[]; outside: BotFlow[] }
 export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
 export type Roster = { bots: Bot[]; offline: string[]; hosts: Machine[] }
 export type Opened = { opened: boolean }

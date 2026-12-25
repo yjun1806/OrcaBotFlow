@@ -39,6 +39,6 @@ export const crowd = (now: number, size = 8, lang: Lang = 'ko') => {
   return {
     roster: { bots: people, offline: [], hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }] },
     groups: [{ id: 'crowd', name: words.shop, bots: members.map(([id]) => id) }],
-    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, unread: [] }] })
+    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, unread: [], outside: [] }] })
   }
 }

@@ -161,6 +161,8 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 **Large groups.** The panel draws as many lanes as fit its width and gathers the other bots in one "+N" lane. Up to three bots with two or more delegations or instructions from you keep their own lanes, along with the most recently active bots. With more than eight working bots, each card folds to one line. A folded card shows the most recently started job, the bot that delegated it and a status icon for each job. Click it to expand.
 
+**Work delegated outside the group.** When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards. The section leaves out that bot's other work and disappears when the delegated work ends. A bot that belongs to another group appears only in that group's timeline. Work delegated more than 12 hours ago is not shown.
+
 **Stopped and idle.** A bot with no running job is stopped, idle or blocked. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job that Orca reports as blocked is listed separately, in orange. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
 
 **Groups.** Open "Choose bots" with the button to the left of Pause. A bot belongs to one group at a time. Click a group title to collapse it.

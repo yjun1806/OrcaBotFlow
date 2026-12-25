@@ -12,7 +12,8 @@ const TEAM = [
   { id: 'wren', name: 'Wren', host: 'studio', color: '#b07fe0', about: ['Frontend', '프론트엔드'] },
   { id: 'moss', name: 'Moss', host: 'studio', color: '#6fae6a', about: ['Testing', '시험'] },
   { id: 'juno', name: 'Juno', host: '', color: '#e0709a', about: ['Morning briefing', '아침 브리핑'] },
-  { id: 'otto', name: 'Otto', host: '', color: '#8d99a6', about: ['Expenses', '지출 정리'] }
+  { id: 'otto', name: 'Otto', host: '', color: '#8d99a6', about: ['Expenses', '지출 정리'] },
+  { id: 'fern', name: 'Fern', host: '', color: '#3fb6a8', about: ['Research', '자료 조사'] }
 ] as const
 export type BotId = (typeof TEAM)[number]['id']
 
@@ -34,6 +35,7 @@ export const sample = (lang: Lang, now: number) => {
   const given = {
     river: pass('g1', 'maple', 'river', 74, 'handoff', ['Save carts across devices', '장바구니를 기기끼리 이어 주기'], ['A cart should follow the shopper from phone to laptop. Keep the old carts readable.', '휴대폰에서 담은 것이 노트북에서도 보여야 합니다. 옛 장바구니도 그대로 읽히게 해 주세요.']),
     wren: pass('g2', 'maple', 'wren', 52, 'handoff', ['New checkout page', '새 결제 화면'], ['One page, no steps. The design is approved.', '단계 없이 한 화면으로 만듭니다. 디자인은 확정됐습니다.']),
+    fern: pass('g4', 'maple', 'fern', 14, 'question', ['Compare delivery prices', '배송비 비교'], ['Compare three carriers for parcels under 2 kg. A table is enough.', '2kg 아래 소포를 세 배송사로 견줘 주세요. 표 하나면 됩니다.']),
     moss: pass('g3', 'river', 'moss', 21, 'handoff', ['Test carts with two devices', '두 기기로 장바구니 시험'], ['The first version is up on the test server.', '첫 판을 시험 서버에 올렸습니다.'])
   }
   const told: Told[] = [
@@ -52,6 +54,10 @@ export const sample = (lang: Lang, now: number) => {
     moss: [job({ id: 'w4', title: ['Test carts with two devices', '두 기기로 장바구니 시험'], agent: 'gemini', ago: 20, doing: 'background', for: 6, by: given.moss, now: ['12 of 15 checks passed. Waiting for the slow network run to finish.', '15가지 가운데 12가지를 통과했습니다. 느린 통신에서 돌린 결과를 기다립니다.'] })],
     juno: [{ ...job({ id: 'w5', title: ['Morning briefing', '아침 브리핑'], agent: 'opencode', ago: 3, doing: 'web', for: 0.6, now: ['Two meetings today. Checking the weather for the afternoon.', '오늘 회의는 두 건입니다. 오후 날씨를 확인하고 있습니다.'] }), kind: 'chat', home: true, asked: { kind: 'schedule', text: say(['Prepare my morning briefing.', '아침 브리핑을 준비해 줘.']) } }]
   }
+  // 어느 그룹에도 없는 봇이 Maple에게 받은 일
+  const outside: Partial<Record<BotId, Work[]>> = {
+    fern: [{ ...job({ id: 'w6', title: ['Compare delivery prices', '배송비 비교'], agent: 'grok', ago: 14, doing: 'web', for: 0.8, by: given.fern, now: ['Two carriers are done. Reading the price list of the third.', '두 곳은 끝났습니다. 세 번째 배송사의 요금표를 읽고 있습니다.'] }), kind: 'chat' }]
+  }
   const asks: Partial<Record<BotId, Ask[]>> = {
     maple: [{ id: 'a1', number: 12, title: say(['When to release', '배포할 때 정하기']), text: say(['Release the new carts tonight, or wait until Monday morning? Tonight reaches fewer shoppers if something goes wrong.', '새 장바구니를 오늘 밤에 올릴까요, 월요일 아침까지 기다릴까요? 오늘 밤이면 문제가 생겨도 영향받는 손님이 적습니다.']), at: ago(26), chat: 'c1' }]
   }
@@ -66,7 +72,7 @@ export const sample = (lang: Lang, now: number) => {
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
       at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: HOSTS,
-      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [] }))
+      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
     })
   }
 }

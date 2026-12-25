@@ -5,7 +5,7 @@ import { layoutOf, moving } from '../panel/layout.ts'
 import { START, type State } from '../panel/state.ts'
 import { flowView } from '../panel/view.ts'
 import { speak } from '../panel/words.ts'
-import { limitsOf } from '../src/flow/host.ts'
+import { limitsOf } from '../src/flow/limits.ts'
 import { handoffs, letterOf } from '../src/mail/handoffs.ts'
 import type { Reader } from '../src/orca/reads.ts'
 import { roomIn, roomNow } from '../src/orca/room.ts'
@@ -119,7 +119,7 @@ const auto: Limit = { at: RESET, auto: true }, own: Limit = { at: RESET, auto: f
 const bot = (id: string, more: Partial<BotFlow> = {}): BotFlow => ({ id, seen: null, asks: [], waits: [], held: 0, next: null, work: [], ...more })
 const view = (bots: BotFlow[], more: Partial<State> = {}, extra: Partial<GroupFlow> = {}) => {
   know(bots.map(({ id }) => ({ id, name: `봇${id}`, host: '', look: '' })))
-  const group: GroupFlow = { id: 'g', told: [], handoffs: [], bots, unread: [], ...extra }
+  const group: GroupFlow = { id: 'g', told: [], handoffs: [], bots, unread: [], outside: [], ...extra }
   return flowView([{ group, title: '', layout: layoutOf(group, 400) }], { ...START, ...more }, NOW)
 }
 const plain = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')

@@ -1,4 +1,7 @@
-import type { GroupFlow, Pass, Work } from '../src/types.ts'
+import type { BotFlow, GroupFlow, Pass, Work } from '../src/types.ts'
+
+/** 그룹의 봇과, 그 봇들이 맡긴 일을 하는 그룹 밖의 봇. */
+export const everyone = ({ bots, outside }: Pick<GroupFlow, 'bots' | 'outside'>): readonly BotFlow[] => [...bots, ...outside]
 
 /** 작업의 상태. 기다리거나 막히거나 사용 한도에 걸린 것은 지금 선까지 이어지는 막대로 그리지 않는다. */
 const STILL = new Set(['wait', 'gone', 'blocked', 'limit'])
@@ -38,7 +41,7 @@ export type Solo = Pick<Lane, 'id' | 'jobs'>
 export type Folded = Solo & { joined: boolean }
 export type Layout = {
   events: readonly Past[]; rows: readonly Row[]; rowOf: ReadonlyMap<string, string>; lanes: readonly Lane[]; alone: readonly Solo[]
-  folded: readonly Folded[]; compact: boolean
+  folded: readonly Folded[]; outside: readonly Solo[]; compact: boolean
   col: number; face: number; text: number; rail: number; lane: (id: string) => Lane | undefined; width: number
 }
 // 대화는 시작 시각이 남지 않아 맨 뒤에 둔다.
@@ -95,6 +98,6 @@ export const layoutOf = (group: GroupFlow, width: number): Layout => {
   const rows = rowsOf(events), rowOf = new Map(rows.flatMap((row) => row.events.map((event) => [event.id, row.id])))
   const solo = (id: string): Solo => ({ id, jobs: jobs(id) }), free = group.bots.map((bot) => bot.id).filter((id) => !linked.has(id) && jobs(id).length).map(solo), text = ids.length ? TEXT : ALONE
   const cards = own.filter((id) => jobs(id).length).length, share = Math.max(ALONES, CARDS - cards), kept = free.length > share + 1 ? share : free.length // 하나만 남기고 접으면 줄이 줄지 않는다
-  const folded = [...others.filter((id) => jobs(id).length).map((id) => ({ ...solo(id), joined: true })), ...free.slice(kept).map((item) => ({ ...item, joined: false }))], alone = free.slice(0, kept)
-  return { width, events, rows, rowOf, lanes, alone, folded, compact: cards + alone.length + folded.length > ROOMY, col, face, text, rail: text - RAIL, lane: (id) => lanes.find((lane) => lane.bots.includes(id)) }
+  const folded = [...others.filter((id) => jobs(id).length).map((id) => ({ ...solo(id), joined: true })), ...free.slice(kept).map((item) => ({ ...item, joined: false }))], alone = free.slice(0, kept), outside = group.outside.map(({ id, work }): Solo => ({ id, jobs: work.filter(moving).sort(byStart) })).filter(({ jobs }) => jobs.length)
+  return { width, events, rows, rowOf, lanes, alone, folded, outside, compact: cards + alone.length + folded.length + outside.length > ROOMY, col, face, text, rail: text - RAIL, lane: (id) => lanes.find((lane) => lane.bots.includes(id)) }
 }
