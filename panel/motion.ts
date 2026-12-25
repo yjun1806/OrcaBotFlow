@@ -16,14 +16,24 @@ export const follow = (wire: () => void): void => {
 type Heights = ReadonlyMap<HTMLElement, number>
 /** 펼치면 제목과 상태 글의 줄 수가 한 번에 바뀐다. 그 글줄의 높이를 바뀌기 전에 재 둔다. */
 export const heights = (flow: Element): Heights => (calm.matches ? new Map() : new Map([...flow.querySelectorAll<HTMLElement>(':is(.job, .rest, .stop, .told) > button')].map((node) => [node, node.offsetHeight + parseFloat(getComputedStyle(node).marginBottom)])))
+/** 말풍선의 폭이 커지는 도중에 재면 글이 좁은 폭에 접혀 높이가 몇 배로 나온다. 폭의 전환을 끝으로 감아 다 펼친 높이를 재고, 하던 자리로 되돌린다. left는 폭이 다 커질 때까지 남은 시간이다. */
+const settled = (node: HTMLElement, motions: readonly Animation[]): { height: number; left: number } => {
+  const widening = motions.filter((motion) => isTransition(motion) && ['width', '--open'].includes(motion.transitionProperty)).map((motion) => ({ motion, at: Number(motion.currentTime ?? 0), end: Number(motion.effect?.getComputedTiming().endTime ?? 0) }))
+  for (const { motion, end } of widening) motion.currentTime = end
+  const height = node.offsetHeight
+  for (const { motion, at } of widening) motion.currentTime = at
+  return { height, left: Math.max(0, ...widening.map(({ at, end }) => end - at)) }
+}
 /** 늘 때는 높이를 키우며 넘치는 글을 자르고, 줄 때는 아래 여백을 줄인다. 버튼은 남는 높이의 가운데에 글을 놓아, 높이를 줄이면 글이 내려갔다 올라온다. */
 export const grow = (before: Heights): void => {
   const style = getComputedStyle(document.documentElement), timing = { duration: millis(style.getPropertyValue('--t2')), easing: style.getPropertyValue('--ease').trim(), id: 'grow' }
   for (const [node, from] of before) {
     // 도중에 다시 누르면 하던 것을 그만두고, 보이던 높이에서 새로 잇는다.
-    for (const motion of node.getAnimations()) if (motion.id === 'grow') motion.cancel()
-    const to = node.isConnected ? node.offsetHeight : from
-    if (to > from && node.closest('.told')) node.animate({ height: [`${from}px`, `${to}px`] }, timing) // 말풍선은 꼬리가 밖으로 나와 있어 자르지 않는다
+    const motions = node.getAnimations()
+    for (const motion of motions) if (motion.id === 'grow') motion.cancel()
+    const { height: to, left } = node.isConnected ? settled(node, motions) : { height: from, left: 0 }
+    // 말풍선은 꼬리가 밖으로 나와 있어 자르지 않는다. 폭이 다 커질 때까지는 다 펼친 높이가 지금과 같아도 붙잡는다. 놓아두면 좁은 폭에 접힌 글의 높이로 길쭉해진다.
+    if (node.closest('.told') && (to > from || (to === from && left > 0))) node.animate({ height: [`${from}px`, `${to}px`] }, { ...timing, duration: Math.max(timing.duration, left) })
     else if (to > from) node.animate({ height: [`${from}px`, `${to}px`], overflowY: ['clip', 'clip'] }, timing)
     if (to < from) node.animate({ marginBottom: [`${from - to}px`, '0px'] }, timing)
   }
