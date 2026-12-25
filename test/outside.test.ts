@@ -37,11 +37,11 @@ test('고른 봇이 고르지 않은 대화에 보낸 메시지만 찾고, 여�
 })
 test('맡긴 메시지가 없으면 아무것도 묻지 않고, 대화의 주인은 한 번만 찾는다', async () => {
   const asked: string[] = [], read: Reader = async ({ method, shape }) => { asked.push(method); return shape.parse({ worktrees: [{ worktreeId: 'w1', bot: null, botHome: false }] }) }
-  const where = { host: '', all: [], sessions: { working: [], names: [{ id: 's-plain', title: '', where: 'w1' }] }, planned: { ok: true, known: [], plans: [], runs: [] }, lang: 'ko' as const, signal: null, jobs: [], sessionBot: OWN, picked, now: NOW }
+  const where = { host: '', all: [], sessions: { working: [], asking: [], names: [{ id: 's-plain', title: '', where: 'w1' }] }, planned: { ok: true, known: [], plans: [], runs: [] }, lang: 'ko' as const, signal: null, jobs: [], sessionBot: OWN, picked, now: NOW }
   assert.deepEqual([await readOutside({ ...where, letters: [mail('b', 's-lead', 's-maker', 9, '안에서')] }, read), asked], [NOBODY, []])
   for (const _ of [1, 2]) assert.deepEqual((await readOutside({ ...where, letters: [mail('a', 's-lead', 's-plain', 5, '봇이 아닌 대화')] }, read)).bots, [])
   assert.deepEqual(asked, ['worktree.ps'])
-  assert.equal(await readOutside({ ...where, letters: [mail('a', 's-lead', 's-new', 5, '못 읽음')], sessions: { working: [], names: [{ id: 's-new', title: '', where: 'w2' }] } }, async () => { throw new Error('끊김') }), NOBODY)
+  assert.equal(await readOutside({ ...where, letters: [mail('a', 's-lead', 's-new', 5, '못 읽음')], sessions: { working: [], asking: [], names: [{ id: 's-new', title: '', where: 'w2' }] } }, async () => { throw new Error('끊김') }), NOBODY)
 })
 test('그룹의 봇이 맡긴 일을 하는 대화는 맡긴 메시지의 제목과 때로 나온다', () => {
   const [found] = given([first], { work: [talk(message('조사 조사 본문'))] }), [item] = found?.work ?? []

@@ -8,7 +8,7 @@ import { type Aliases, type Origin, originsOf } from './origin.ts'
 export type Traced = Origin & { dispatch?: string | null; run?: string | null }
 
 const HOUR = 3_600_000
-const KINDS: Readonly<Record<string, LetterKind>> = { question: 'question', handoff: 'handoff', escalation: 'trouble', worker_done: 'done' }
+const KINDS: Readonly<Record<string, LetterKind>> = { question: 'question', decision_gate: 'question', handoff: 'handoff', escalation: 'trouble', worker_done: 'done' }
 const kindOf = (message: RawLetter): LetterKind => (/^\s*Re:/i.test(message.subject ?? '') ? 'answer' : KINDS[message.type] ?? 'news')
 
 /** 메시지 하나에서 달라지지 않는 것은 받을 때 한 번만 뽑아 둔다. */

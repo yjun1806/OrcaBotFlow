@@ -1,9 +1,9 @@
 import type { BotFlow, GroupFlow, Wait, Work } from '../src/types.ts'
-import { avatar, hostName, isKnown, nameOf, whereOf } from './bots.ts'
+import { avatar, hostName, isKnown, isPaused, nameOf, whereOf } from './bots.ts'
 import { stillRow } from './cards.ts'
 import { icon, type Icon } from './icons.ts'
 import { isLimited, limitedBy, limitText, soonest } from './limits.ts'
-import { blocked, everyone, moving } from './layout.ts'
+import { blocked, everyone, moving, stuckIn } from './layout.ts'
 import type { State } from './state.ts'
 import { talkTo } from './story.ts'
 import { clock, duration, esc, heldFor } from './text.ts'
@@ -31,7 +31,7 @@ const whyOf = ({ bot: { id, waits, held }, rest }: Stop, state: State, now: numb
   ${rest.length ? `<div class="rows" data-key="rest">${rest.map((work) => stillRow(work, null, id, state, now)).join('')}</div>` : ''}
   <p class="tools" data-key="tools"><button class="chip" data-key="talk" ${talkTo(state, id)}>${icon('chat')}${esc(t.openChat(nameOf(id)))}</button><button class="shut" data-why="${esc(id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
 export const stopRow = (stop: Stop, state: State, now: number) => {
-  const { bot: { id }, text, at, limit } = stop, open = state.why === id
+  const { bot: { id }, at, limit } = stop, open = state.why === id, text = isPaused(id) ? `${t.pausedBot} · ${stop.text}` : stop.text
   return `<article class="stop fade" data-key="stop-${esc(id)}"><button data-why="${esc(id)}" aria-expanded="${open}" title="${open ? '' : esc(text)}"><span class="name">${avatar(id, { size: 'tiny' })}<span class="title">${esc(nameOf(id))}</span>${heldTime(at, now)}</span>${open && !limit ? '' : `<span class="act" data-key="act">${limit ? icon('gauge') : ''}<span class="said">${esc(text)}</span></span>`}</button>${open ? whyOf(stop, state, now) : ''}</article>`
 }
 /** 같은 때에 풀리는 봇은 한 줄에 모은다. 계정 하나를 여러 봇이 함께 쓰면 한꺼번에 걸린다. 얼굴을 누르면 그 봇의 남은 일이 아래에 펼쳐진다. */
@@ -51,8 +51,8 @@ const stopPart = (group: GroupFlow, stops: readonly Stop[], state: State, now: n
 /** 쉬는 봇. 맡긴 일이 도는 봇을 앞에 두고, 그 수나 하루 안의 예약을 얼굴 옆에 적는다. */
 const idleRow = (group: GroupFlow, stopped: ReadonlySet<string>, state: State, now: number) => {
   const works = everyone(group).flatMap((bot) => bot.work).filter(moving), given = (id: string) => works.filter((work) => work.by?.from === id).length
-  const note = ({ id, next }: BotFlow) => (given(id) ? t.gave(given(id)) : next && next.at > now && next.at - now < DAY ? t.planAt(clock(next.at)) : '')
-  const hint = ({ id, seen, next }: BotFlow) => { const where = whereOf(id); return [nameOf(id), where == null ? '' : hostName(where), seen ? t.lastSeen(duration(now - seen)) : '', next ? t.nextPlan(next.title) : ''].filter(Boolean).join(', ') }
+  const note = ({ id, next }: BotFlow) => (given(id) ? t.gave(given(id)) : isPaused(id) ? t.pausedBot.toLowerCase() : next && next.at > now && next.at - now < DAY ? t.planAt(clock(next.at)) : '')
+  const hint = ({ id, seen, next }: BotFlow) => { const where = whereOf(id); return [nameOf(id), where == null ? '' : hostName(where), isPaused(id) ? t.pausedBot.toLowerCase() : '', seen ? t.lastSeen(duration(now - seen)) : '', next ? t.nextPlan(next.title) : ''].filter(Boolean).join(', ') }
   const free = group.bots.filter((bot) => !bot.work.length && !stopped.has(bot.id)), sorted = [...free.filter((bot) => given(bot.id)), ...free.filter((bot) => !given(bot.id))]
   return sorted.length ? `<p class="idle fade" data-key="idle"><span class="label">${icon('moon')}${t.idle}</span><span class="faces">${sorted.map((bot) => `<button class="face pop" data-key="idle-${esc(bot.id)}" ${talkTo(state, bot.id)} aria-label="${esc(t.openChat(nameOf(bot.id)))}" title="${esc(hint(bot))}">${avatar(bot.id, { size: 'tiny' })}${note(bot) ? `<span>${esc(nameOf(bot.id))}, ${note(bot)}</span>` : ''}</button>`).join('')}</span></p>` : ''
 }
@@ -71,7 +71,7 @@ const foldRow = (id: string, items: readonly Rest[], { name, text }: { name: Ico
 /** 움직이지 않는 것. 막힌 작업은 펼쳐 두고, 멈춘 봇에는 이유를 적고, 쉬는 봇은 얼굴만 늘어놓는다. 다른 일을 하는 봇의 멈춘 작업은 접어 둔다. */
 export const stillPart = (group: GroupFlow, stops: readonly Stop[], state: State, now: number): string => {
   const stopped = new Set(stops.map(({ bot }) => bot.id)), rest = group.bots.flatMap((bot) => bot.work.filter((work) => !moving(work)).map((work) => ({ bot: bot.id, work })))
-  const stuck = rest.filter(({ work }) => blocked(work)), waiting = rest.filter(({ bot, work }) => !blocked(work) && !stopped.has(bot))
+  const stuck = group.bots.flatMap((bot) => stuckIn(bot).map((work) => ({ bot: bot.id, work }))), waiting = rest.filter(({ bot, work }) => !blocked(work) && !stopped.has(bot))
   // 한도에 걸린 작업은 언제 풀리는지가 접힌 줄에도 보이도록 따로 모은다.
   const limited = waiting.filter(({ work }) => isLimited(work)), others = waiting.filter(({ work }) => !isLimited(work)), first = soonest(limited.map(({ work }) => work))
   const folds = `${limited.length ? foldRow(`${group.id} limit`, limited, { name: 'gauge', text: limitText(first?.doing?.limit, now, t.limited(limited.length)) }, state, now) : ''}${others.length ? foldRow(group.id, others, { name: 'clock', text: t.waiting(others.length) }, state, now) : ''}`

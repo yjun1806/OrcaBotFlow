@@ -25,7 +25,6 @@ const ICONS = {
   fork: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3"/></g>',
   wrench: '<g transform="scale(.6667)" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></g>',
   clock: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></g>',
-  stop: '<g transform="scale(.6667)" stroke-width="2"><path d="M12 16h.01M12 8v4M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></g>',
   unknown: '<g transform="scale(.6667)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></g>',
   question: '<g transform="scale(.6667)" stroke-width="2"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></g>',
   swap: '<g transform="scale(.6667)" stroke-width="2"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></g>',
@@ -56,6 +55,6 @@ export const icon = (name: Icon, more = ''): string => `<svg class="icon${more &
 /** 옆에 말이 없어, 손을 대거나 화면 낭독기로 읽을 때 이름이 나와야 하는 아이콘. */
 export const sign = (name: Icon, label: string): string => `<span class="sign" role="img" aria-label="${esc(label)}" title="${esc(label)}">${icon(name)}</span>`
 
-export const DOING: Readonly<Record<DoingKind | 'unknown', Icon>> = { command: 'terminal', edit: 'pencil', read: 'book', delegate: 'fork', web: 'globe', tool: 'wrench', think: 'brain', background: 'hourglass', wait: 'clock', gone: 'off', blocked: 'stop', limit: 'gauge', unknown: 'unknown' }
+export const DOING: Readonly<Record<DoingKind | 'unknown', Icon>> = { command: 'terminal', edit: 'pencil', read: 'book', delegate: 'fork', web: 'globe', tool: 'wrench', think: 'brain', background: 'hourglass', wait: 'clock', gone: 'off', blocked: 'question', asks: 'question', limit: 'gauge', unknown: 'unknown' }
 export const LETTER: Readonly<Record<LetterKind, Icon>> = { question: 'question', handoff: 'swap', trouble: 'warn', done: 'done', answer: 'reply', news: 'news' }
 export const ASKED: Readonly<Record<AskedKind, Icon>> = { schedule: 'plan', direct: 'person', report: 'inbox', message: 'mail' }

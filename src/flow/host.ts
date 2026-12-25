@@ -35,7 +35,7 @@ let latest: ReadonlyMap<string, Kept & { asked: string; found: HostFlow }> = new
 /** 한 컴퓨터에서 고른 봇들이 지금 하는 일. 아무 에이전트도 달라지지 않았으면 앞서 읽은 것을 그대로 돌려준다. */
 export const readHost = async (host: string, picked: readonly Bot[], all: readonly Bot[], lang: Lang): Promise<HostFlow> => {
   const signal = await readSignal(host) // 이것을 본 뒤에 읽어야, 읽는 사이에 달라진 것을 다음에 다시 읽는다
-  const old = latest.get(host), at = Date.now(), asked = JSON.stringify([lang, picked.map(({ id, name }) => [id, name])])
+  const old = latest.get(host), at = Date.now(), asked = JSON.stringify([lang, picked.map(({ id, name, paused }) => [id, name, paused])])
   if (old?.asked === asked && still(old, signal, at) && at - old.at < REST_MS) return old.found
   const found = await readAll(host, picked, all, lang, signal)
   latest = signal && ![...found.bots, ...found.outside.bots].some((bot) => bot.partial || bot.asks.length) ? put(latest, host, { at, mark: signal.rev, asked, found }) : drop(latest, host) // 못 읽은 것이나 사람에게 묻는 일이 있으면 다음에 다시 살펴본다
@@ -45,21 +45,21 @@ export const readHost = async (host: string, picked: readonly Bot[], all: readon
 const readAll = async (host: string, picked: readonly Bot[], all: readonly Bot[], lang: Lang, signal: Signal | null): Promise<HostFlow> => {
   const reading = pool(picked, 8, (bot) => readBot(bot, signal)), sessions = readSessions(host, Date.now(), get, signal), known = readPlans(host, signal)
   const readTalks = async () => {
-    const [bots, { working }, plans] = await Promise.all([reading, sessions, known]), byId = new Map(working.map((agent) => [agent.orcaSessionId, agent]))
+    const [bots, { working, asking }, plans] = await Promise.all([reading, sessions, known]), byId = new Map([...working, ...asking].map((agent) => [agent.orcaSessionId, agent]))
     const talks = bots.flatMap((bot) => bot.chats.flatMap((chat) => { const session = byId.get(chat.id); return session ? [{ bot, chat, session }] : [] }))
     return pool(talks, 6, (talk) => readChat(talk, plans, lang, noteTail, signal))
   }
-  const [bots, { working, names, truncated }, letters, planned, jobs, chats] = await Promise.all([
+  const [bots, { working, asking, names, truncated }, letters, planned, jobs, chats] = await Promise.all([
     reading, sessions, readLetters(host, reading, signal), known, reading.then((found) => pool(activeOf(found), 8, (job) => readJob(job, lang, signal))), readTalks()
   ])
   const now = Date.now(), byName = new Map(all.filter((bot) => bot.host === host).map((bot) => [bot.name, bot.id]))
   const past = bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null })), chatsOf = (list: readonly BotLists[]) => list.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id] as const))
   const sessionBot = [...names.flatMap(({ id, title }) => { const bot = byName.get(title ?? ''); return id && bot ? [[id, bot] as const] : [] }), ...chatsOf(bots)]
-  const outside = picked.length ? await readOutside({ host, all, sessions: { working, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots]
+  const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots]
   watchLists(host, { working, names }, read)
   watchOf(host).done(read.map((bot) => bot.id), new Set([...chats, ...outside.work].map((item) => item.id)), now)
   return {
-    host, planned, bots, letters, truncated, outside, past, work: [...jobs, ...chats], next: new Map(bots.map((bot) => [bot.id, nextOf(planned.plans, bot.id, now)])), limits: limitsOf(bots, signal, now),
+    host, planned, bots, letters, truncated, outside, past, work: [...jobs, ...chats], next: new Map(picked.map((bot) => [bot.id, nextOf(planned.plans, bot, now)])), limits: limitsOf(bots, signal, now),
     sessionBot: [...sessionBot, ...chatsOf(outside.bots)]
   }
 }

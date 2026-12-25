@@ -34,7 +34,6 @@ const readOutput = async (id: string, dispatch: string, { host, at }: Job, lang:
 const STILL: Live = { run: null, doing: null, now: null, before: null }
 export type LiveJob = Job & Live & { kind: 'job'; helpers?: Helper[] }
 export const readJob = async (job: Job, lang: Lang, signal: Signal | null = null, { read = get, room = roomNow }: { read?: Reader; room?: typeof roomNow } = {}): Promise<LiveJob> => {
-  if (job.state === 'blocked') return { ...job, ...STILL, kind: 'job', doing: { kind: 'blocked', since: null } }
   if (job.state === 'unverifiable') return { ...job, ...STILL, kind: 'job' } // Orca도 살아 있는지 모르는 작업
   const { dispatch, host } = job, live = (dispatch && job.state !== 'waiting' ? await readOutput(job.id, dispatch, job, lang, signal, read).catch(() => null) : null) ?? STILL
   const key = signal && dispatch ? await workerOf(dispatch, host, read) : null, now = Date.now()

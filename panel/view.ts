@@ -3,7 +3,7 @@ import { askBox } from './asks.ts'
 import { botCard } from './cards.ts'
 import { isOpen, restRow } from './fold.ts'
 import { heads } from './heads.ts'
-import { everyone, type Layout, MORE, moving, type Solo } from './layout.ts'
+import { everyone, type Layout, MORE, moving, type Solo, stuckIn } from './layout.ts'
 import { outsidePart } from './outside.ts'
 import { pastRows } from './past.ts'
 import { relatedTo } from './related.ts'
@@ -18,7 +18,7 @@ import { t } from './words.ts'
 export type Shown = { group: GroupFlow; title: string; layout: Layout }
 export const summary = (groups: readonly GroupFlow[]): { bots: number; run: number; needs: number; unread: number } => {
   const bots = groups.flatMap(everyone)
-  return { bots: bots.filter((bot) => bot.work.some(moving)).length, run: bots.flatMap((bot) => bot.work).filter(moving).length, needs: bots.flatMap((bot) => bot.asks).length, unread: groups.flatMap((group) => group.unread).length }
+  return { bots: bots.filter((bot) => bot.work.some(moving)).length, run: bots.flatMap((bot) => bot.work).filter(moving).length, needs: bots.flatMap((bot) => [...bot.asks, ...stuckIn(bot)]).length, unread: groups.flatMap((group) => group.unread).length }
 }
 
 /** 그룹 하나의 타임라인. 위는 내가 무엇을 시켰고 언제 누구에게서 갈라졌는지, 「지금」 아래는 실행 중인 봇과 지금 하는 일이다. */
@@ -39,7 +39,7 @@ const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) =
     ${stillPart(group, stops, state, now)}`
 }
 const headingOf = (group: GroupFlow, title: string, folded: boolean, now: number) => {
-  const { bots, run, needs, unread } = summary([group]), stops = stopsIn(group, now).length, quiet = !unread ? (stops ? t.stopped(stops) : t.allIdle) : group.bots.length ? t.someUnread(unread) : t.allUnread
+  const { bots, run, needs, unread } = summary([group]), stops = stopsIn(group, now).length, quiet = !unread ? (stops ? t.stopped(stops) : !needs ? t.allIdle : folded ? '' : t.needs(needs)) : group.bots.length ? t.someUnread(unread) : t.allUnread
   return `<h2 data-key="title"${folded && needs ? ` data-asking="${esc(group.id)}"` : ''}><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : quiet}${folded && needs ? `<b>${t.needs(needs)}</b>` : ''}</span>${icon('chevron', 'chev')}</button></h2>`
 }
 /** 그룹마다 타임라인 하나씩 위아래로 놓는다. 그룹이 하나뿐이면 제목이 없다. */

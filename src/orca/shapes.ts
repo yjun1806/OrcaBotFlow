@@ -11,7 +11,7 @@ const maybe = <T extends z.core.$ZodLooseShape>(shape: T) => z.nullish(z.object(
 
 export const SHAPES = {
   bots: z.object({
-    bots: list({ id: s, name: s, agent: text, specialty: text, server: maybe({ name: s, on: s }) }),
+    bots: list({ id: s, name: s, agent: text, specialty: text, paused: z.catch(z.nullish(z.boolean()), null), server: maybe({ name: s, on: s }) }),
     unreachable: z.nullish(list({ name: s }))
   }),
   chats: z.object({ chats: list({ id: s, title: text, home: z.optional(z.boolean()), closed: z.optional(z.boolean()), lastActivityAt: z.nullish(z.union([s, z.number()])), lastAsked: text }) }),
@@ -36,7 +36,7 @@ export const SHAPES = {
   inbox: z.object({ messages: z.array(z.catch(z.nullable(z.object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
   output: z.object({
     projection: z.object({
-      runId: text, liveness: z.catch(maybe({ verdict: text }), null),
+      runId: text, liveness: z.catch(maybe({ verdict: text }), null), attention: z.catch(maybe({ categories: z.nullish(z.array(s)) }), null),
       stage: z.object({ activity: text, backgroundWait: z.catch(maybe({ since: n, commands: z.nullish(z.array(s)) }), null) })
     }),
     transcript: maybe({ messages: list({

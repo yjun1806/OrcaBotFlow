@@ -158,7 +158,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
 
 ## Reading the timeline
 
-**Black** marks your instructions (white in the dark theme), **orange** marks questions that need your answer and blocked jobs, **a bot's lane color** marks its running jobs, and **gray** marks handoffs between bots. Lane colors are extracted from each bot's avatar. If two bots in a group would get nearly the same color, the second one uses another color from its avatar.
+**Black** marks your instructions (white in the dark theme), **orange** marks questions that need your answer and work that waits for a person, **a bot's lane color** marks its running jobs, and **gray** marks handoffs between bots. Lane colors are extracted from each bot's avatar. If two bots in a group would get nearly the same color, the second one uses another color from its avatar.
 
 | Element | Meaning |
 | --- | --- |
@@ -167,7 +167,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
 | Gray arrow | A job delegated from one bot to another. A faded arrow is a message between bots that did not start a job |
 | Moving dashes | A running job. Each lane leaves the border of its avatar, merges into one trunk at "Now" and branches off to the bot's card |
 | Icon on a lane | The current action, such as running a command, editing, reading or thinking. Its name and elapsed time are on the right. Narrow panels show only the time |
-| Pause icon and solid line | A job waiting for a background command or a delegated subtask |
+| Pause icon and solid line | A job waiting for a background command, a delegated subtask or an answer from the bot that delegated it |
 | Orange card | A question that needs your answer. When you scroll past it, it stays within reach as a button at the bottom |
 | **N** | A job started within the last minute |
 | Avatar and arrow before a job | The bot that delegated it. A person icon marks a job you requested yourself |
@@ -191,11 +191,11 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 **Work delegated outside the group.** When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards. The section leaves out that bot's other work and disappears when the delegated work ends. A bot that belongs to another group appears only in that group's timeline. Work delegated more than 12 hours ago is not shown.
 
-**Stopped and idle.** A bot with no running job is stopped, idle or blocked. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job that Orca reports as blocked is listed separately, in orange. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
+**Stopped and idle.** A bot with no running job is stopped, idle or waiting for a person. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job or chat that cannot continue until a person answers or approves is listed separately, in orange, as "Needs you". If the bot has filed a question from the same chat, only the question appears. A bot paused in Orca is labeled "Paused" and shows no next scheduled run. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
 
 **Groups.** Open "Choose bots" with the button to the left of Pause. A bot belongs to one group at a time. Click a group title to collapse it.
 
-**Status bar and notifications.** The status bar item appears only while a question is open, and clicking it opens the one that has waited longest. Desktop notifications are off by default and can be enabled at the bottom of the "Choose bots" screen. Questions snoozed in Orca appear in neither the panel, the status bar nor the notifications.
+**Status bar and notifications.** The status bar item appears only while a question is open, and clicking it opens the one that has waited longest. Work listed as "Needs you" is not included in its count. Desktop notifications are off by default and can be enabled at the bottom of the "Choose bots" screen. Questions snoozed in Orca appear in neither the panel, the status bar nor the notifications.
 
 **Localization and accessibility.** The panel follows Orca's language: Korean when Orca is in Korean, English otherwise. Animations are disabled when the system is set to reduce motion.
 

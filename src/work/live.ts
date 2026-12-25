@@ -5,10 +5,17 @@ import { korean, mask, spoken } from '../util/text.ts'
 type Message = NonNullable<RawOutput['transcript']>['messages'][number]
 type Text = string | null | undefined
 
-const TOOLS: Readonly<Record<string, DoingKind>> = { Bash: 'command', Edit: 'edit', Write: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Read: 'read', Grep: 'read', Glob: 'read', Task: 'delegate', Agent: 'delegate', WebSearch: 'web', WebFetch: 'web' }
+// 같은 도구도 에이전트마다 이름이 다르다. 대소문자와 이음표를 떼고 맞춰 본다.
+const NAMES: Partial<Record<DoingKind, string>> = {
+  command: 'bash shell localshell powershell terminal execute execcommand runcommand runshellcommand runterminalcmd runterminalcommand',
+  edit: 'edit write diff patch replace multiedit notebookedit editfile writefile createfile applypatch strreplace strreplaceeditor searchreplace',
+  read: 'read view grep glob ls list find search readfile readmanyfiles viewimage listdir listdirectory grepsearch filesearch codebasesearch searchfilecontent',
+  delegate: 'task agent spawnagent', web: 'websearch webfetch googlewebsearch fetch'
+}
+const TOOLS = new Map(Object.entries(NAMES).flatMap(([kind, names]) => names.split(' ').map((name) => [name, kind as DoingKind] as const)))
 /** 한국어로 볼 때는 봇이 섞어 쓰는 영어 혼잣말을 빼고, 다른 언어로 볼 때는 모두 보여 준다. */
 const readable = (text: Text, lang: Lang) => (lang === 'ko' ? korean(text) : !!text?.trim())
-export const toolKind = (name: Text): DoingKind => TOOLS[name ?? ''] ?? 'tool'
+export const toolKind = (name: Text): DoingKind => TOOLS.get((name ?? '').toLowerCase().replace(/[^a-z]/g, '')) ?? 'tool'
 
 const talks = (message: Message | undefined) => message?.role === 'assistant' && message.blocks.every((block) => block.type === 'text')
 const behind = (messages: readonly Message[]) => messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))
@@ -18,13 +25,20 @@ export const unsure = ({ projection, transcript }: Pick<RawOutput, 'transcript'>
 
 /** 뒤에서 돌리고 기다리는 명령에 봇이 붙인 이름. */
 const waitedFor = (held: NonNullable<Stage['backgroundWait']>, lang: Lang) => { const name = held.commands?.find((command) => readable(command, lang)); return name ? mask(name, 60) : '' }
-const doingOf = ({ stage, liveness }: RawOutput['projection'], messages: readonly Message[], lang: Lang): Doing | null => {
+/** 사람이 답하거나 승인해야 이어지는 상태. 둘 중 어느 것으로 적는지는 에이전트마다 다르다. */
+const HUMAN = new Set(['waiting', 'blocked'])
+export const needsHuman = (state: Text): boolean => HUMAN.has(state ?? '')
+/** 작업이 자기를 맡긴 봇에게 물은 것. Orca도 이것을 사람을 기다리는 것보다 먼저 본다. */
+const ASKING = new Set(['input', 'approval'])
+const doingOf = ({ stage, liveness, attention }: RawOutput['projection'], messages: readonly Message[], lang: Lang): Doing | null => {
   const last = messages.at(-1), { activity, backgroundWait: held } = stage, since = last?.completedAt ?? last?.timestamp ?? null
   if (liveness?.verdict === 'exited') return { kind: 'gone', since } // Orca의 목록에는 아직 실행 중으로 남아 있다
+  if (attention?.categories?.some((item) => ASKING.has(item))) return { kind: 'asks', since }
+  if (needsHuman(activity)) return { kind: 'blocked', since }
   if (!last) return null
   const stop = last.blocks.find(({ failure }) => failure?.kind === 'usageLimitReached')?.failure, resets = stop?.usageLimit?.resetsAt
   if (stop) return { kind: 'limit', since, ...(resets ? { limit: { at: resets, auto: false } } : {}) } // Orca는 한도에 걸린 작업도 일하는 중으로 적는다
-  if (activity && activity !== 'working') return { kind: 'wait', since }
+  if (activity && activity !== 'working' && activity !== 'unknown') return { kind: 'wait', since } // 모른다고 적힌 것은 출력을 보고 가린다
   const tool = last.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
   if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input?.description, 60) : '' }
   if (held) return { kind: 'background', since: held.since ?? since, note: waitedFor(held, lang) }

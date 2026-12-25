@@ -33,9 +33,9 @@ export const signalOf = ({ rev, since, turn, marks }: State): Signal => {
     lifted: (key, now) => { const limit = of(key)?.limit; return !!limit && !inForce(limit, now) }
   }
 }
-type Row = { [field: string]: unknown; status?: unknown; state?: unknown; mainAgent?: unknown; children?: unknown; subagentObservation?: unknown; backgroundTasks?: unknown; updatedAt?: unknown; usageLimitContinue?: unknown }
+type Row = { [field: string]: unknown; status?: unknown; state?: unknown; awaitsAnswer?: unknown; mainAgent?: unknown; children?: unknown; subagentObservation?: unknown; backgroundTasks?: unknown; updatedAt?: unknown; usageLimitContinue?: unknown }
 /** 말을 마쳤어도 뒤에서 도는 명령이나 하위 에이전트가 있으면 Orca는 일하는 것으로 본다. */
-const markOf = (row: Row, now: Change): Mark => ({ ...now, phase: JSON.stringify([row.status ?? row.state, kidsMark(row.children), row.backgroundTasks]), at: typeof row.updatedAt === 'number' ? row.updatedAt : null, busy: row.status === 'working', limit: limitIn(row.usageLimitContinue), kids: kidsIn(row), behind: isBehind(row) })
+const markOf = (row: Row, now: Change): Mark => ({ ...now, phase: JSON.stringify([row.status ?? row.state, row.awaitsAnswer, kidsMark(row.children), row.backgroundTasks]), at: typeof row.updatedAt === 'number' ? row.updatedAt : null, busy: row.status === 'working', limit: limitIn(row.usageLimitContinue), kids: kidsIn(row), behind: isBehind(row) })
 
 const SESSION = z.looseObject({ sessionId: z.string() })
 const NEWS = z.union([
