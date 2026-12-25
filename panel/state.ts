@@ -1,7 +1,10 @@
 import type { Bot, Flow } from '../src/types.ts'
 import type { Sights } from './fresh.ts'
 import type { Team } from './groups.ts'
+import type { Cause } from './orca.ts'
 
+/** 저장해 두고 다시 열 때 쓰는 것. */
+export type Kept = 'groups' | 'folded' | 'notify'
 /** 화면의 상태. 바뀔 때마다 새로 만들고, 그것으로 화면을 다시 그린다. */
 export type State = {
   readonly groups: Team[] | null
@@ -10,7 +13,13 @@ export type State = {
   readonly bots: Bot[] | null
   readonly editing: boolean
   readonly data: Flow | null
-  readonly error: '' | 'read' | 'list'
+  /** saved는 저장해 둔 그룹을 읽지 못한 것이다. cause는 까닭이다. */
+  readonly error: '' | 'saved' | 'read' | 'list'
+  readonly cause: Cause
+  /** 바꾸었지만 저장하지 못한 것. */
+  readonly unsaved: readonly Kept[]
+  /** 고르는 화면에서 본, 봇 기능을 꺼 둔 컴퓨터. */
+  readonly off: readonly string[]
   /** 새로 읽는 데 오래 걸려, 지난번에 본 것이 아직 화면에 있는지. */
   readonly recalled: boolean
   /** 펼친 메시지, 펼친 작업, 기다리는 작업을 펼친 그룹, 질문을 모두 펼친 그룹. */
@@ -34,5 +43,5 @@ export type State = {
   readonly flash: string
   readonly paused: boolean
 }
-export const START: State = { groups: null, folded: [], notify: false, bots: null, editing: false, data: null, error: '', recalled: false, open: '', job: '', card: '', more: [], waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
+export const START: State = { groups: null, folded: [], notify: false, bots: null, editing: false, data: null, error: '', cause: 'other', unsaved: [], off: [], recalled: false, open: '', job: '', card: '', more: [], waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])

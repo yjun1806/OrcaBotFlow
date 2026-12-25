@@ -21,6 +21,13 @@ const readable = <T>(items: readonly T[], lang: Lang, textOf: (item: T) => Text)
 export const toolKind = (name: Text): DoingKind => TOOLS.get((name ?? '').toLowerCase().replace(/[^a-z]/g, '')) ?? 'tool'
 
 const talks = (message: Message | undefined) => message?.role === 'assistant' && message.blocks.every((block) => block.type === 'text')
+/** 아직 끝나지 않은 도구. 대화형 에이전트의 출력에는 상태가 적혀 있다. 터미널에서 도는 에이전트의 출력에는 상태가 없어, 결과가 뒤따라 왔는지로 가린다. */
+const openTool = (messages: readonly Message[]) => {
+  const last = messages.at(-1), running = last?.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
+  if (!last || running || talks(last)) return running && { name: running.name, input: running.input, at: last?.timestamp ?? null }
+  const blocks = messages.flatMap((message) => message.blocks.map((block) => ({ ...block, at: message.timestamp ?? null })))
+  return blocks.findLast(({ type, state, callId }, i) => type === 'tool-call' && !state && !blocks.slice(i + 1).some((later) => later.type === 'tool-result' && (!callId || !later.callId || later.callId === callId)))
+}
 const behind = (messages: readonly Message[]) => messages.some((message) => message.blocks.some((block) => block.type === 'background-task' && block.state === 'working'))
 type Stage = RawOutput['projection']['stage']
 /** 말을 마치고 멈춘 것이 생각 중인지, 뒤에서 돌린 명령을 기다리는 것인지는 Orca가 알려 주거나 더 앞의 출력을 봐야 안다. */
@@ -38,12 +45,13 @@ const doingOf = ({ stage, liveness, attention }: RawOutput['projection'], messag
   if (liveness?.verdict === 'exited') return { kind: 'gone', since } // Orca의 목록에는 아직 실행 중으로 남아 있다
   if (attention?.categories?.some((item) => ASKING.has(item))) return { kind: 'asks', since }
   if (needsHuman(activity)) return { kind: 'blocked', since }
-  if (!last) return null
+  const rests = !!activity && activity !== 'working' && activity !== 'unknown' // 모른다고 적힌 것은 출력을 보고 가린다
+  if (!last) return rests ? { kind: 'wait', since } : activity === 'working' ? { kind: 'busy', since } : null // 출력을 읽을 수 없는 에이전트도 일하는지 쉬는지는 Orca가 안다
   const stop = last.blocks.find(({ failure }) => failure?.kind === 'usageLimitReached')?.failure, resets = stop?.usageLimit?.resetsAt
   if (stop) return { kind: 'limit', since, ...(resets ? { limit: { at: resets, auto: false } } : {}) } // Orca는 한도에 걸린 작업도 일하는 중으로 적는다
-  if (activity && activity !== 'working' && activity !== 'unknown') return { kind: 'wait', since } // 모른다고 적힌 것은 출력을 보고 가린다
-  const tool = last.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
-  if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: mask(tool.input?.description, 60) }
+  if (rests) return { kind: 'wait', since }
+  const tool = openTool(messages)
+  if (tool) return { kind: toolKind(tool.name), since: tool.at, note: mask(tool.input?.description, 60) }
   if (held) return { kind: 'background', since: held.since ?? since, note: waitedFor(held, lang) }
   return { kind: talks(last) && behind(messages) ? 'background' : 'think', since }
 }
@@ -59,9 +67,8 @@ export const settled = (doing: Doing | null, { limit, lifted, busy, at }: { limi
 /** 작업의 최근 출력에서 지금 하는 일과 바로 앞의 말을 고른다. 명령과 그 결과는 내보내지 않는다. earlier는 앞서 읽은 말이라, 출력을 조금만 받아도 이어진다. */
 export const liveOf = ({ projection, transcript }: RawOutput, startedAt: number | null = 0, lang: Lang = 'ko', earlier: readonly (Said | null)[] = []): Live => {
   const messages = transcript?.messages ?? []
-  const heard = messages
-    .filter((message) => message.role === 'assistant' || message.role === 'reasoning')
-    .flatMap((message) => message.blocks.filter((block) => block.type === 'text' && block.text?.trim()).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })))
+  const by = (role: string) => messages.filter((message) => message.role === role).flatMap((message) => message.blocks.filter((block) => block.type === 'text' && block.text?.trim()).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })))
+  const words = by('assistant'), heard = words.length || earlier.some(Boolean) ? words : by('reasoning') // 속으로 한 생각은 소리 내어 한 말이 하나도 없을 때만 대신 보여 준다
   const from = heard.find((item) => item.at)?.at
   const said = readable([...earlier.filter((item) => item !== null).filter((item) => item.at && (from == null || item.at < from)), ...heard], lang, (item) => item.text)
     // 같은 세션이 이어서 맡은 작업이면 앞 작업에서 한 말이 섞여 있다.
@@ -76,5 +83,5 @@ export const liveChat = ({ entries }: RawTalk, updatedAt: number | null | undefi
   const asked = entries.findLastIndex((entry) => entry.role === 'user')
   const said = readable(entries.slice(asked + 1).filter((entry) => entry.role === 'assistant'), lang, (entry) => entry.text).at(-1)
   const last = entries.at(-1), tool = (last?.kind === 'tool' ? [last] : last?.tools ?? []).find((item) => item.state === 'running') // 터미널에서 도는 에이전트는 쓰는 도구를 말에 붙여 적는다
-  return { run: null, doing: { kind: tool ? toolKind(tool.name) : 'think', since: updatedAt ?? null }, now: said ? { text: spoken(said.text), at: null } : null, before: null }
+  return { run: null, doing: { kind: tool ? toolKind(tool.name) : last ? 'think' : 'busy', since: updatedAt ?? null }, now: said ? { text: spoken(said.text), at: null } : null, before: null }
 }

@@ -26,7 +26,7 @@ export const pickedIn = (input: unknown): string[] => GROUPS.parse(input).groups
 
 /** 고른 봇들이 지금 하는 일을 그룹마다 모은다. */
 export const readFlow = async (input: unknown): Promise<Flow> => {
-  const { groups, lang } = GROUPS.parse(input), { bots: all, offline, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots))
+  const { groups, lang } = GROUPS.parse(input), { bots: all, offline, off, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots))
   const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))]
   const readOne = (host: string): Promise<HostFlow | string> => reach(host, () => readHost(host, picked.filter((bot) => bot.host === host), all, lang), () => get(READS.working(), host))
     .catch((error: unknown) => { console.error('컴퓨터 하나를 읽지 못했습니다:', messageOf(error)); return host })
@@ -45,7 +45,7 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now()
   return {
     at: now, truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
-    offline: [...new Set([...offline, ...away])], people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
+    offline: [...new Set([...offline, ...away])], off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
     groups: own.map((group) => ({
       id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside,
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))

@@ -1,6 +1,6 @@
 import type { Bot } from '../src/types.ts'
 import { avatar, hostIcon, hostName } from './bots.ts'
-import { openTo, type Team, titleOf } from './groups.ts'
+import { chosen, openTo, type Team, titleOf } from './groups.ts'
 import { icon } from './icons.ts'
 import { esc } from './text.ts'
 import { t } from './words.ts'
@@ -21,6 +21,6 @@ const card = (groups: readonly Team[], group: Team, i: number, bots: readonly Bo
 }
 const notifyRow = (on: boolean) => `<button class="notify" data-key="notify" data-notify role="switch" aria-checked="${on}"><span><b>${t.notify}</b><small>${t.notifyHint}</small></span><i class="switch" aria-hidden="true"></i></button>`
 
-/** 그룹을 만들고 볼 봇을 고른다. 알림은 맨 아래에서 켜고 끈다. */
-export const settingsView = (groups: readonly Team[], bots: readonly Bot[], notify: boolean): string => `${groups.map((group, i) => card(groups, group, i, bots)).join('')}
-  <button class="add" data-key="add" data-add>${icon('plus')}${t.addGroup}</button>${notifyRow(notify)}`
+/** 그룹을 만들고 볼 봇을 고른다. 알림은 맨 아래에서 켜고 끈다. 봇이 하나도 없으면 고를 것이 없으므로 안내만 둔다. */
+export const settingsView = (groups: readonly Team[], bots: readonly Bot[], notify: boolean): string => (!bots.length && !chosen(groups).length ? `<section class="pick" data-key="none"><p class="none">${t.noBots}</p></section>` : `${groups.map((group, i) => card(groups, group, i, bots)).join('')}
+  <button class="add" data-key="add" data-add>${icon('plus')}${t.addGroup}</button>${notifyRow(notify)}`)

@@ -4,7 +4,7 @@ import { crewList, crewOf } from './crew.ts'
 import { ASKED, DOING, icon, LETTER, type Icon } from './icons.ts'
 import type { State } from './state.ts'
 import { kindOf, pictured, saying, talkTo, who, wordsOf } from './story.ts'
-import { clock, duration, esc } from './text.ts'
+import { duration, esc, past, stamp } from './text.ts'
 import { t } from './words.ts'
 
 /** 지금에 이르기까지의 한 걸음. mark는 무슨 일인지 알리는 아이콘이고, 봇이 스스로 한 말은 점으로 둔다. */
@@ -28,9 +28,9 @@ const stepsOf = (work: Work, bot: string, now: number): Step[] => {
   return [...beginning(work, bot, now), ...[...got.map((item) => received(item, bot)), ...words].sort((a, b) => a.at - b.at)]
 }
 
-const lineOf = ({ key, at, mark, label, text, id, body, pictures = 0 }: Step, work: Work, state: State): string => {
+const lineOf = ({ key, at, mark, label, text, id, body, pictures = 0 }: Step, work: Work, state: State, now: number): string => {
   const fold = id ?? (widthOf(text) > LONG ? `${key} ${work.id}` : ''), open = !!fold && state.open === fold
-  const inner = `<time>${at ? clock(at) : ''}</time><span class="what">${label ? `<span class="label">${label}</span> ` : ''}<span class="subject">${esc(text)}</span>${pictures ? ` ${pictured(pictures, text)}` : ''}</span>`
+  const inner = `<time${at ? ` title="${esc(past(at, now))}"` : ''}>${at ? stamp(at, now) : ''}</time><span class="what">${label ? `<span class="label">${label}</span> ` : ''}<span class="subject">${esc(text)}</span>${pictures ? ` ${pictured(pictures, text)}` : ''}</span>`
   return `<li data-key="step-${esc(key)}"><i class="mark">${mark ? icon(mark) : ''}</i>${fold ? `<button class="row" data-open="${esc(fold)}" aria-expanded="${open}">${inner}</button>` : `<p class="row">${inner}</p>`}${open && id ? `<p class="body fade" data-key="body">${esc(body) || t.noBody}</p>` : ''}</li>`
 }
 
@@ -48,5 +48,5 @@ const present = (work: Work, now: number): string => {
 export const story = (work: Work, bot: string, state: State, now: number): string => {
   const spot = work.kind === 'chat' ? { chat: work.id } : work.dispatch ? { dispatch: work.dispatch } : null // 아직 맡은 에이전트가 없는 작업에는 열 대화가 없다
   const chat = spot ? `<button class="chip" data-key="talk" ${talkTo(state, bot, spot)} title="${esc(t.openChat(nameOf(bot)))}">${icon('chat')}${t.openThis}</button>` : ''
-  return `<div class="story fade" data-key="story"><ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state)).join('')}${present(work, now)}</ol><p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
+  return `<div class="story fade" data-key="story"><ol data-key="steps">${stepsOf(work, bot, now).map((step) => lineOf(step, work, state, now)).join('')}${present(work, now)}</ol><p class="tools" data-key="tools">${chat}<button class="shut" data-job="${esc(work.id)}">${t.less}${icon('chevron', 'up')}</button></p></div>`
 }

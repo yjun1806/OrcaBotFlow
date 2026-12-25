@@ -71,10 +71,10 @@ export const sample = (lang: Lang, now: number) => {
   const people: Bot[] = TEAM.map(({ id, name, host, about }) => ({ id, name, host, about: say(about), look: id }))
   const botOf = (id: string): BotFlow => ({ id, seen: ago(id === 'otto' ? 190 : 12), asks: asks[id as BotId] ?? [], waits: waits[id as BotId] ?? [], held: waits[id as BotId]?.length ?? 0, next: id === 'otto' ? { at: now + 95 * MIN, title: say(['Sort receipts', '영수증 정리']) } : null, work: work[id as BotId] ?? [] })
   return {
-    roster: { bots: people, offline: [], hosts: HOSTS },
+    roster: { bots: people, offline: [], off: [], hosts: HOSTS },
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
-      at: Date.now(), truncated: false, partial: [], offline: [], people, hosts: HOSTS,
+      at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: HOSTS,
       groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
     })
   }

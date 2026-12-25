@@ -4,7 +4,7 @@ import type { Bot, Letter } from '../types.ts'
 import { put } from '../util/maps.ts'
 import { messageOf, once } from '../util/run.ts'
 import { type Heard, heardIn, joinLines, type Line, linesOf, markLines } from '../work/heard.ts'
-import { type BotLists, timeOf } from '../work/lists.ts'
+import { type BotLists, isMates, timeOf } from '../work/lists.ts'
 import { type Plans, readPlans } from '../work/plans.ts'
 
 // 봇이 들은 말은 기억만 하고 파일로 남기지 않는다. Orca는 최근 100개만 주므로, 바쁜 봇에게 한 말은 한 시간도 안 돼 밀려난다.
@@ -30,7 +30,7 @@ export const noteTail = (chat: string, { entries }: RawTalk, now = Date.now()): 
 
 const movedAt = (chat: RawChat) => String(chat.lastActivityAt ?? ''), keyOf = (chat: RawChat) => `${movedAt(chat)} ${tails.get(chat.id)?.sign ?? ''}`
 const busy = (chat: RawChat, now: number) => now - (tails.get(chat.id)?.at ?? 0) < BUSY_MS
-const pickChats = (chats: readonly RawChat[], now: number) => chats.map((chat) => ({ chat, home: Number(!!chat.home), busy: Number(busy(chat, now)), at: timeOf(chat.lastActivityAt) ?? 0 })).sort((a, b) => b.home - a.home || b.busy - a.busy || b.at - a.at).slice(0, CHATS).map(({ chat }) => chat)
+const pickChats = (chats: readonly RawChat[], now: number) => chats.filter((chat) => !isMates(chat)).map((chat) => ({ chat, home: Number(!!chat.home), busy: Number(busy(chat, now)), at: timeOf(chat.lastActivityAt) ?? 0 })).sort((a, b) => b.home - a.home || b.busy - a.busy || b.at - a.at).slice(0, CHATS).map(({ chat }) => chat)
 type Where = { bot: string; host: string; planned: Plans }
 /** 대화가 움직인 때와, 읽은 지 오래된 때만 다시 읽는다. 예약을 못 읽은 동안에는 새로 온 말이 사람의 말인지 알 수 없어 미룬다. */
 const readPage = async ({ bot, host, planned }: Where, chat: RawChat, now: number, read: Reader): Promise<void> => {

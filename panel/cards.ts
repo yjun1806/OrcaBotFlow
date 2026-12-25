@@ -22,8 +22,8 @@ const lastOf = (work: Work): { key: string; text: string; mark?: { name: Icon; l
 }
 /** 시각도 덧붙일 말도 없이 「메시지」라고만 적히는 작업. 알려 주는 것이 없어 줄을 두지 않는다. */
 const bare = ({ at, asked }: Work) => !at && (asked?.kind === 'message' || asked?.kind === 'report')
-const startOf = (work: Work) => {
-  const when = origin(work), mine = work.asked?.kind === 'direct'
+const startOf = (work: Work, now: number) => {
+  const when = origin(work, now), mine = work.asked?.kind === 'direct'
   return when ? `<time${mine ? ' class="by-me"' : ''}>${work.asked ? icon(ASKED[work.asked.kind]) : ''}${when}</time>` : ''
 }
 /** 줄 위에 놓이는 지금 상태. 무엇을 하는지 아이콘으로 알리고, 결과를 기다리는 일은 일시정지 표시로 멈춰 있다. */
@@ -33,7 +33,7 @@ const mark = (work: Work) => {
 }
 /** 지금 하는 일 하나. 위에서 갈라진 줄이 이 제목 앞까지 이어진다. 그래프에 시작점이나 내 말이 나온 작업(drawn)은 언제 누가 시켰는지를 되풀이하지 않는다. */
 const jobNow = (work: Work, bot: string, state: State, now: number, drawn: boolean, dim: boolean) => {
-  const open = state.job === work.id, said = lastOf(work), start = drawn || (!said && bare(work)) ? '' : startOf(work), crew = crewMark(work)
+  const open = state.job === work.id, said = lastOf(work), start = drawn || (!said && bare(work)) ? '' : startOf(work, now), crew = crewMark(work)
   const short = crew || start || said ? `<span class="act" data-key="act">${crew}${start}${said ? `<span class="said" data-key="said-${esc(said.key)}">${said.mark ? sign(said.mark.name, said.mark.label) : ''}${esc(said.text)}</span>` : ''}</span>` : ''
   return `<article class="job fade ${held(work) ? 'waits' : ''} ${open ? 'open' : ''} ${dim ? 'dim' : ''}" data-key="job-${esc(work.id)}" data-tip="${esc(work.id)}" ${work.by ? `data-pass="${esc(work.by.id)}"` : ''}>${mark(work)}
     <button data-job="${esc(work.id)}" aria-expanded="${open}">${heading(work, null, now, { fresh: isFresh(work, state.sights, now), marked: true, from: start && work.asked?.kind === 'direct' ? '' : giverMark(work, bot) })}${open ? '' : short}</button>

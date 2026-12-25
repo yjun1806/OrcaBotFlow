@@ -5,7 +5,7 @@ import { crewOf } from './crew.ts'
 import type { State } from './state.ts'
 import { DOING, icon } from './icons.ts'
 import { limitLong, limitText } from './limits.ts'
-import { clock, elapsed, esc, measured } from './text.ts'
+import { elapsed, esc, measured, past } from './text.ts'
 import { t } from './words.ts'
 
 export const wordsOf = (doing: Doing | null, now = Date.now()): readonly [short: string, long: string] => { const words = t.doing[doing?.kind ?? 'unknown']; return doing?.kind === 'limit' ? [limitText(doing.limit, now), limitLong(doing.limit, now)] : words }
@@ -27,7 +27,7 @@ export const saying = ({ now: said, note = null, got }: Work): Said | null => {
   return last && !(last.at && (got.at(-1)?.at ?? 0) > last.at) ? last : null
 }
 /** 언제 무엇 때문에 시작했는지. 작업은 시작한 때만, 대화는 예약인지 내가 시킨 일인지도 적는다. */
-export const origin = ({ at, asked }: Work): string => (asked ? [at ? clock(at) : '', asked.kind === 'report' ? t.reported : t.asked[asked.kind]].filter(Boolean).join(' ') : at ? t.since(clock(at)) : '')
+export const origin = ({ at, asked }: Work, now: number): string => (asked ? [at ? past(at, now) : '', asked.kind === 'report' ? t.reported : t.asked[asked.kind]].filter(Boolean).join(' ') : at ? t.since(past(at, now)) : '')
 
 /** 한도에 걸린 일은 얼마나 됐는지보다 언제 풀리는지가 궁금하므로, 흐른 시간을 적지 않는다. */
 const timer = (doing: Doing | null, now: number) => (doing?.since && doing.kind !== 'limit' ? `<span data-since="${doing.since}">${measured(elapsed(now - doing.since))}</span>` : '')

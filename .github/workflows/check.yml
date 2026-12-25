@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 10
     env:
       # 두 줄을 함께 바꾼다. 해시는 그 버전의 latest-linux.yml에 적힌 sha512다.
-      ORCA_VERSION: 1.4.316
+      ORCA_VERSION: 1.4.318
       ORCA_SHA512: rxMziAghAO9rwsMc7VMXLZsIHskHNGUeHWz3U7mYEriP/M+1lLHxazbfgIyY0ayEoL9CSW7f21symS5IyR7I4A==
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

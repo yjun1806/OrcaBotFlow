@@ -10,12 +10,13 @@ export type Run = { plan: string; chat: string; at: number }
 // 봇의 대화가 무엇 때문에 움직이는지 가른다. 예약, 사람이 직접 시킨 일, 맡긴 작업의 보고, 다른 곳에서 온 메시지.
 const MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm
 const BUNDLE = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/ // 메시지 여럿을 한 번에 받은 것
-const AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|\[Orca: [^\]\n]*\]\s*$|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/ // 명령, Orca와 에이전트의 자동 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
+const AUTO = /^(?:\/[^\s\/]+\s*$|\/(?:model|compact|effort|config|resume|rename|add-dir|permissions|agents|mcp|plugin|memory|export|theme|color)\s|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|\[Orca: [^\]\n]*\]\s*$|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/ // 덧붙인 말이 없는 명령과 에이전트의 설정을 바꾸는 명령, Orca와 에이전트의 자동 안내, 끊긴 뒤 이어 하라는 말. 누가 시킨 일이 아니다
 const ITEM = /^─+ From: ORCA:ITEMS [\s\S]*?\(item \d+ "(.+?)"\)/ // 할 일이 바뀌었다고 Orca가 보내는 안내. 정해진 영어 문장이라 할 일의 이름만 쓴다
 const PICTURE = /\[image(?: #\d+)?\]/gi // 글 안의 자리는 번호와 함께, 붙인 그림은 번호 없이 끝에 한 번 더 적힌다
 /** 붙인 그림의 수. Orca는 그림 대신 자리만 알려 준다. */
 const picturesIn = (text: string): number => { const found = text.match(PICTURE) ?? [], numbered = new Set(found.filter((item) => item.includes('#')).map((item) => item.toLowerCase())).size; return Math.max(numbered, found.filter((item) => !item.includes('#')).length) }
 const NOTE = /^(?:\[Orca: [^\]\n]*\]\s*)+/, MATE = 'a teammate your owner shared you with' // 말 앞에 붙는 Orca의 안내. 봇을 함께 쓰는 사람이 한 말이면 그렇게 적혀 있다
+const GIVEN = /^\[Orca: your owner just handed you the workspace ([^\n]+?) \(id:/, WORDS = "Your owner's words:" // 공간을 봇에게 넘길 때 Orca가 대신 보내는 안내. 목표를 적었으면 맨 끝에 있다
 const LONG = 250 // 사람이 채팅에 직접 쓰는 말은 대부분 이보다 짧다
 const SIGN = 180 // Orca가 목록에 적어 주는 마지막 말은 줄바꿈 없이 앞 200자뿐이다
 const HEAD = 60 // Orca가 앞부분만 주는 때가 있어 예약의 지시문은 앞머리로 맞춰 본다
@@ -42,11 +43,15 @@ export const askedOf = ({ texts, ...where }: Heard): Asked | null => {
   const text = texts.find((item) => item?.trim() && !AUTO.test(item.trim()))
   return text ? { ...sortOut(text, where), sign: flat(text).slice(0, SIGN) } : null
 }
+/** 넘겨받은 공간. 적은 목표가 있으면 그 말을, 없으면 공간의 이름을 쓴다. */
+const givenIn = (text: string): string | null => { const name = GIVEN.exec(text.trimStart())?.[1], at = text.indexOf(WORDS); return name === undefined ? null : at < 0 ? name : text.slice(at + WORDS.length).trim() || name }
 const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>): Omit<Asked, 'sign'> => {
   const line = flat(text), plan = plans.find((item) => { const head = item.bot === bot ? headOf(item) : ''; return head && line.startsWith(head) })
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
   if (mail) { const title = limitNotice(mail[2], letter.slice(mail.index)) ?? subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null } }
+  const given = givenIn(text)
+  if (given) return said('direct', given)
   const channel = channelOf(text), note = text.match(NOTE)?.[0] ?? '', words = text.slice(note.length)
   return channel ? said(channel.mine ? 'direct' : 'message', channel.text) : note.includes(MATE) ? said('message', words) : typed(words)
 }

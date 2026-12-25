@@ -4,7 +4,7 @@
   color-scheme: light;
   --bg: var(--orca-background, #fff); --ink: var(--orca-foreground, #0a0a0a); --muted: var(--orca-muted-foreground, #696969);
   --line: var(--orca-border, #e5e5e5); --fill: var(--orca-muted, #f5f5f5);
-  --card: color-mix(in srgb, var(--ink) 2%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 7%, var(--bg)); --pass: color-mix(in srgb, var(--ink) 58%, var(--bg)); --trunk: color-mix(in srgb, var(--ink) 42%, var(--bg));
+  --card: color-mix(in srgb, var(--ink) 2%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 7%, var(--bg)); --deep: color-mix(in oklab, var(--ink) 30%, #000); --pass: color-mix(in srgb, var(--ink) 58%, var(--bg)); --trunk: color-mix(in srgb, var(--ink) 42%, var(--bg));
   --hover: color-mix(in srgb, var(--ink) 6%, transparent); --press: color-mix(in srgb, var(--ink) 11%, transparent);
   --wire: color-mix(in srgb, var(--ink) 22%, var(--bg)); --focus: color-mix(in srgb, var(--ink) 60%, var(--bg));
   --turn: #ee7d1a; --turn-ink: #a34700; --ask: color-mix(in srgb, var(--turn) 9%, var(--bg)); --mine: var(--ink);
@@ -28,7 +28,7 @@
   --fade: height var(--t2) var(--ease), opacity var(--t2) var(--ease), margin-block var(--t2) var(--ease), padding-block var(--t2) var(--ease), translate var(--t2) var(--ease), scale var(--t2) var(--ease), filter var(--t2) var(--ease);
   interpolate-size: allow-keywords;               /* 높이가 0에서 내용만큼으로 이어서 변하게 한다 */
 }
-:root.dark { color-scheme: dark; --card: color-mix(in srgb, var(--ink) 4.5%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 10%, var(--bg)); --turn: #ff9640; --turn-ink: #ffae6b; --mine: color-mix(in srgb, var(--ink) 88%, var(--bg));
+:root.dark { color-scheme: dark; --card: color-mix(in srgb, var(--ink) 4.5%, var(--bg)); --gap: color-mix(in srgb, var(--ink) 10%, var(--bg)); --deep: color-mix(in oklab, var(--ink) 30%, #fff); --turn: #ff9640; --turn-ink: #ffae6b; --mine: color-mix(in srgb, var(--ink) 88%, var(--bg));
   --hover: color-mix(in srgb, var(--ink) 8%, transparent); --press: color-mix(in srgb, var(--ink) 14%, transparent); }
 
 /* 말풍선이 가리키는 자리. 봇이 들고 나면 얼굴과 함께 미끄러지도록 길이로 정해 둔다. */
@@ -160,6 +160,7 @@ h2 .chev, .fold .chev { margin-left: auto; align-self: center; }
 .head:has(> .limit) > .avatar { opacity: .55; }
 .head.hop > .avatar { animation: hop .7s var(--ease) .15s; }
 .plate { position: absolute; top: calc(100% - var(--s0)); left: 50%; z-index: 1; padding: var(--s0) var(--s2); border: 1px solid var(--line); border-radius: var(--r1); background: var(--bg); box-shadow: 0 var(--s0) var(--s2) rgb(0 0 0 / .12); font-size: var(--f1); line-height: var(--l0); font-weight: var(--w2); white-space: nowrap; pointer-events: none; opacity: 0; translate: calc(-50% + var(--shift)) calc(var(--s1) * -1); transition: opacity var(--t1) var(--ease), translate var(--t2) var(--pop); }
+.head > .plate { max-width: calc(100vw - var(--s6)); overflow: hidden; text-overflow: ellipsis; }
 .head:is(:hover, :focus-visible) > .plate { opacity: 1; translate: calc(-50% + var(--shift)) 0; }
 
 :is(.under, .edges, .dash, .wires) path { fill: none; stroke: var(--tone); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--t2) var(--ease); }
@@ -305,7 +306,7 @@ time { color: var(--muted); font-size: var(--f1); }
 .name > .title + :not(.new), .name > .new + * { margin-left: auto; }
 .name > .state { flex: none; padding-left: var(--s1); line-height: var(--l2); }
 /* 작업의 상태와 이어진 시간: 봇 색의 옅은 알약. 왼쪽 줄 위의 상태 아이콘과 짝을 이룬다. 결과를 기다리는 일은 색을 빼 멈춘 것이 드러난다. */
-.job .name > .state { margin-block: calc((var(--l2) - var(--l1)) / 2); padding: 0 var(--s2); border-radius: calc(var(--l1) / 2); background: color-mix(in srgb, var(--tone) 14%, transparent); color: color-mix(in oklab, var(--tone) 55%, var(--ink)); line-height: var(--l1); }
+.job .name > .state { margin-block: calc((var(--l2) - var(--l1)) / 2); padding: 0 var(--s2); border-radius: calc(var(--l1) / 2); background: color-mix(in srgb, var(--tone) 14%, transparent); color: color-mix(in oklab, var(--tone) 55%, var(--deep)); line-height: var(--l1); }
 .job.waits .name > .state { background: var(--hover); color: var(--muted); }
 .state > [data-since] { font-weight: var(--w3); }
 .state small { font-size: var(--f0); font-weight: var(--w1); }
@@ -419,6 +420,7 @@ footer > * { grid-column: 1 / -1; }
 :is(.fold, .idle) > .label { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; font-weight: var(--w2); }
 .unread .avatar { opacity: .5; }
 .count { padding: 0 var(--s1); }
+.hint { margin-top: var(--s3); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
 .fold.wide { grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2); }
 .faces { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s0) var(--s2); min-width: 0; }
 /* 쉬는 봇의 얼굴: 누르면 대화가 열린다. 얼굴은 16px이고 누르는 자리는 24px이다. 맡긴 일이 돌거나 예약이 있으면 옆에 적는다. */
@@ -481,3 +483,15 @@ button.fade { transition: var(--fade), var(--touch); }
 .paused .wires * { animation-play-state: paused !important; }
 :is(.paused, .away) :is(.mask, .dash, .dot > i) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Windows의 고대비 화면. 바탕과 그림자가 지워지므로, 테두리와 시스템 색으로 알린다. */
+@media (forced-colors: active) {
+  .logo, .avatar, .switch, .switch::after, :is(.under, .edges, .dash, .wires) { forced-color-adjust: none; }
+  .logo { background: CanvasText; }
+  .head:focus-visible { outline: var(--s0) solid Highlight; outline-offset: calc(var(--s0) * -1); }
+  .head[aria-pressed=true] > .avatar { outline: var(--s0) solid Highlight; }
+  .switch { background: GrayText; }
+  .switch::after { background: Canvas; }
+  [aria-checked=true] > .switch { background: Highlight; }
+  .state, .new, .chip { border: 1px solid; }
+}

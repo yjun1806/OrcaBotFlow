@@ -78,8 +78,9 @@ test('빌드가 줄여 적은 시간도 같은 길이로 읽는다', () => {
   assert.equal(millis(built), 320)
 })
 test('지난번에 본 것이 남아 있으면 언제 것인지 적는다', () => {
-  const data = { at: new Date(2026, 0, 2, 9, 30).getTime(), truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [] }
-  assert.deepEqual([subline({ ...START, data, recalled: true }), subline({ ...START, data })], ['09:30 상태, 새로 읽는 중', ''])
+  const data = { at: new Date(2026, 0, 2, 9, 30).getTime(), truncated: false, partial: [], offline: [], off: [], people: [], hosts: [], groups: [] }
+  const late = data.at + 3 * 24 * 3_600_000
+  assert.deepEqual([subline({ ...START, data, recalled: true }, data.at + 60_000), subline({ ...START, data, recalled: true }, late), subline({ ...START, data })], ['09:30 상태, 새로 읽는 중', '1월 2일 09:30 상태, 새로 읽는 중', ''])
 })
 test('그룹 안에서 주고받은 적이 없는 봇은 그래프에 줄이 없고 카드만 나온다', () => {
   const alone = layout(group([bot('1', work('x')), bot('2')]))
@@ -186,7 +187,7 @@ test('읽지 못한 봇은 쉬는 봇과 따로 나오고, 지운 봇은 나오�
   assert.deepEqual(told(group([bot('1')])), [true, false, false, false])
   assert.deepEqual(told(group([bot('1')], { unread: ['2'] })), [false, false, true, true])
   assert.deepEqual(told(group([], { unread: ['1', '2'] })), [false, true, false, true])
-  const top = (item: GroupFlow) => headline({ ...START, groups: [{ id: 'g', name: '', bots: ['1', '2'] }], data: { at: AT, truncated: false, partial: [], offline: [], people: [], hosts: [], groups: [item] } })
+  const top = (item: GroupFlow) => headline({ ...START, groups: [{ id: 'g', name: '', bots: ['1', '2'] }], data: { at: AT, truncated: false, partial: [], offline: [], off: [], people: [], hosts: [], groups: [item] } })
   assert.deepEqual([top(group([bot('1')])), top(group([bot('1')], { unread: ['2'] }))], ['작업 중인 봇이 없습니다', '읽지 못한 봇이 있습니다'])
 })
 test('말풍선을 누르면 다음 말을 듣기 전까지 시킨 일과, 거기서 다시 넘어간 일이 이어진다', () => {

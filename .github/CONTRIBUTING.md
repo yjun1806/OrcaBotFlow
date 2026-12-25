@@ -11,7 +11,7 @@ Found a security problem? Do not open a public issue. Report it privately as des
 
 ## Setup
 
-You need [Bun](https://bun.sh) 1.4.5, Node.js 26 or later, and Orca 1.4.316 or later.
+You need [Bun](https://bun.sh) 1.4.5, Node.js 26 or later, and Orca 1.4.318 or later.
 
 ```sh
 bun install

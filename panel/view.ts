@@ -30,7 +30,7 @@ const timeline = (group: GroupFlow, layout: Layout, state: State, now: number) =
   const stops = stopsIn(group, now), limits = new Map(stops.flatMap(({ bot, limit }) => (limit ? [[bot.id, limit] as const] : [])))
   return `${heads(group.id, layout, limits, state, now)}
     <svg class="under" aria-hidden="true" data-key="under" data-keep></svg><div class="flows" aria-hidden="true" data-key="flows" data-keep></div><svg class="wires" aria-hidden="true" data-key="wires" data-keep></svg>
-    ${pastRows(layout, group, state, !!picked)}
+    ${pastRows(layout, group, state, !!picked, now)}
     ${lanes.length ? `<p class="now-line" data-key="now-line"><b>${t.now}</b></p>` : ''}
     ${busy.map((lane, i) => card(lane, i, true)).join('')}
     ${alone.map((lane, i) => card(lane, busy.length + i, false)).join('')}
@@ -42,8 +42,10 @@ const headingOf = (group: GroupFlow, title: string, folded: boolean, now: number
   const { bots, run, needs, unread } = summary([group]), stops = stopsIn(group, now).length, quiet = !unread ? (stops ? t.stopped(stops) : !needs ? t.allIdle : folded ? '' : t.needs(needs)) : group.bots.length ? t.someUnread(unread) : t.allUnread
   return `<h2 data-key="title"${folded && needs ? ` data-asking="${esc(group.id)}"` : ''}><button data-fold="${esc(group.id)}" aria-expanded="${!folded}"><span class="group-name">${esc(title)}</span><span class="group-now">${run ? t.groupNow(bots, run) : quiet}${folded && needs ? `<b>${t.needs(needs)}</b>` : ''}</span>${icon('chevron', 'chev')}</button></h2>`
 }
+/** 봇마다 쉬기만 하면 화면이 거의 비므로, 여기에 무엇이 나오는지 적는다. */
+const resting = (group: GroupFlow, now: number) => { const { run, needs, unread } = summary([group]); return !run && !needs && !unread && !stopsIn(group, now).length }
 /** 그룹마다 타임라인 하나씩 위아래로 놓는다. 그룹이 하나뿐이면 제목이 없다. */
-export const flowView = (groups: readonly Shown[], state: State, now: number): string => groups.map(({ group, title, layout }) => {
+export const flowView = (groups: readonly Shown[], state: State, now: number): string => `${groups.map(({ group, title, layout }) => {
   const several = groups.length > 1, folded = several && state.folded.includes(group.id)
   return `<section class="group" data-key="group-${esc(group.id)}">${several ? headingOf(group, title, folded, now) : ''}${folded ? '' : `<div class="inside fade" data-key="inside">${askBox(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div></div>`}</section>`
-}).join('')
+}).join('')}${groups.length && groups.every(({ group }) => resting(group, now)) ? `<p class="hint fade" data-key="hint">${t.quietHint}</p>` : ''}`

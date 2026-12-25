@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Orca 1.4.316 이상" src="https://img.shields.io/badge/Orca-1.4.316%2B-1da786?style=flat-square">
+  <img alt="Orca 1.4.318 이상" src="https://img.shields.io/badge/Orca-1.4.318%2B-1da786?style=flat-square">
   <img alt="macOS에서 검증" src="https://img.shields.io/badge/검증_환경-macOS-55751d?style=flat-square">
   <img alt="한국어와 영어" src="https://img.shields.io/badge/언어-한국어_·_English-9b4872?style=flat-square">
   <a href="LICENSE"><img alt="MIT 라이선스" src="https://img.shields.io/badge/라이선스-MIT-6e7781?style=flat-square"></a>

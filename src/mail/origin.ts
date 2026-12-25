@@ -16,9 +16,13 @@ const wordsOf = (text: string) => [...new Set((plain(text).match(WORD) ?? []).fl
 const stem = (word: string) => (/[가-힣]/.test(word) && word.length > 2 ? word.slice(0, -1) : word)
 const shared = (stems: readonly string[], text: string) => (stems.length ? stems.filter((word) => text.includes(word)).length / stems.length : 0)
 
-/** 낱말이 겹치는 만큼, 시작과 가까운 만큼, 맥락을 넘긴 메시지일수록 높다. 제목이 봇 이름으로 시작하면 그 봇이 보낸 것만 본다. */
-const scoreOf = (job: Started, stems: readonly string[], named: string | undefined, item: Sent): number => {
-  if (named && named !== item.from) return 0
+/** 제목의 맨 앞에 나온 봇의 이름. sure는 그 뒤에 쌍점이 와서 이름인 것이 분명한지다. */
+type Called = { bot: string; sure: boolean }
+const calledIn = (title: string, bots: readonly string[], aliases: Aliases): Called | undefined => bots.flatMap((bot) => { const name = (aliases.get(bot) ?? [bot]).find((item) => title.startsWith(item)); return name ? [{ bot, sure: /^\s*(?:\S{1,12}\s*)?[:：]/.test(title.slice(name.length)) }] : [] })[0]
+/** 낱말이 겹치는 만큼, 시작과 가까운 만큼, 맥락을 넘긴 메시지일수록 높다. 제목이 「QA 요청: …」처럼 봇 이름을 밝히고 시작하면 그 봇이 보낸 것만 본다. 「QA 체크리스트」처럼 이름과 우연히 같은 낱말일 수 있으면 조금 높게만 본다. */
+const scoreOf = (job: Started, stems: readonly string[], called: Called | undefined, item: Sent): number => {
+  const named = called?.bot === item.from
+  if (called?.sure && !named) return 0
   const words = 3 * shared(stems, plain(item.title)) + 1.5 * shared(stems, plain(item.body ?? ''))
   return words < 0.6 && !named ? 0 : words + (1 - Math.abs(job.at - item.at) / WINDOW) + (item.kind === 'handoff' ? 1 : 0) + (named ? 1.5 : 0)
 }
@@ -27,8 +31,8 @@ const scoreOf = (job: Started, stems: readonly string[], named: string | undefin
 export const originsOf = <T extends Sent>(jobs: readonly Origin[], messages: readonly T[], aliases: Aliases = new Map()): Map<string, T> => {
   const senders = [...new Set(messages.map((item) => item.from))], byTo = Map.groupBy(messages, (item) => item.to)
   const pairs = jobs.flatMap((job) => (job.at ? [{ ...job, at: job.at }] : [])).flatMap((job) => {
-    const stems = wordsOf(job.title).map(stem), named = senders.find((bot) => bot !== job.bot && (aliases.get(bot) ?? [bot]).some((name) => job.title.startsWith(name)))
-    return (byTo.get(job.bot) ?? []).filter((item) => item.from !== job.bot && item.at <= job.at + LATE && item.at > job.at - WINDOW).map((item) => ({ job, item, score: scoreOf(job, stems, named, item) }))
+    const stems = wordsOf(job.title).map(stem), called = calledIn(job.title, senders.filter((bot) => bot !== job.bot), aliases)
+    return (byTo.get(job.bot) ?? []).filter((item) => item.from !== job.bot && item.at <= job.at + LATE && item.at > job.at - WINDOW).map((item) => ({ job, item, score: scoreOf(job, stems, called, item) }))
   }).filter(({ score }) => score >= ENOUGH).sort((a, b) => b.score - a.score)
   // 메시지 하나는 가장 잘 맞는 작업 하나의 출발점만 된다.
   const used = new Set<string>()

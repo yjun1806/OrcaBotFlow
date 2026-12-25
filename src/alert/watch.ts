@@ -2,7 +2,7 @@ import { savedGroups, withRoster } from '../bots/groups.ts'
 import { openAsk } from '../bots/open.ts'
 import { readRoster } from '../bots/roster.ts'
 import { reach } from '../orca/reach.ts'
-import { get, isMissing, READS } from '../orca/reads.ts'
+import { get, isClosed, isMissing, READS } from '../orca/reads.ts'
 import type { Orca } from '../plugin.ts'
 import type { Ask, Bot, Flow } from '../types.ts'
 import { failing, messageOf, once, pool } from '../util/run.ts'
@@ -20,7 +20,7 @@ const WATCHED = new Set(['groups', 'notify', 'lang'])
 const readAsks = async ({ id, name, host }: Bot): Promise<Ask[]> => {
   const old = recent(id, FRESH_MS)
   if (old?.asksRead) return old.asks
-  return reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host)).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => { if (isMissing(error)) return []; throw error })
+  return reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host)).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => { if (isMissing(error) || isClosed(error)) return []; throw error })
 }
 
 export type Watch = { seen(flow: Flow, picked: readonly string[]): void }

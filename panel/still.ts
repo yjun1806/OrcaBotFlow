@@ -6,10 +6,10 @@ import { isLimited, limitedBy, limitText, soonest } from './limits.ts'
 import { blocked, everyone, moving, stuckIn } from './layout.ts'
 import type { State } from './state.ts'
 import { talkTo } from './story.ts'
-import { clock, duration, esc, heldFor } from './text.ts'
+import { clock, duration, esc, heldFor, moment } from './text.ts'
 import { t } from './words.ts'
 
-const DAY = 86_400_000, ROWS = 3 // 먼저 보이는 멈춘 봇의 수. 나머지는 눌러서 펼친다
+const DAY = 86_400_000, NAMED = 12, ROWS = 3 // 쉬는 봇이 이보다 많으면 얼굴만 늘어놓는다. 먼저 보이는 멈춘 봇의 수. 나머지는 눌러서 펼친다
 
 /** 움직이는 일이 없는 봇이 멈춘 이유. 사용 한도에 걸렸으면 언제 풀리는지를(limit), 봇이 적어 둔 것이 있으면 그 말을 그대로, 없으면 남은 작업의 상태를 쓴다. 기다리는 것이 없으면 쉬는 봇이다. */
 type Stop = { bot: BotFlow; text: string; at: number | null; rest: readonly Work[]; limit?: string }
@@ -24,7 +24,7 @@ export const stopsOf = (bots: readonly BotFlow[], now: number): Stop[] => bots.f
 export const stopsIn = (group: GroupFlow, now: number): Stop[] => stopsOf(group.bots, now)
 
 const heldTime = (at: number | null, now: number, name = '') => (at ? `<time data-held="${at}" class="${name}">${heldFor(now - at)}</time>` : '')
-const waitLine = ({ id, title, text, at, wakes }: Wait, now: number) => `<li data-key="wait-${esc(id)}"><i class="mark">${icon('clock')}</i><p class="row wide"><span><span class="label">${esc(title)}</span> ${heldTime(at, now, 'ago')}</span><span>${esc(text)}${wakes ? ` <span class="ago">${t.wakes(clock(wakes))}</span>` : ''}</span></p></li>`
+const waitLine = ({ id, title, text, at, wakes }: Wait, now: number) => `<li data-key="wait-${esc(id)}"><i class="mark">${icon('clock')}</i><p class="row wide"><span><span class="label">${esc(title)}</span> ${heldTime(at, now, 'ago')}</span><span>${esc(text)}${wakes ? ` <span class="ago">${t.wakes(moment(wakes, now))}</span>` : ''}</span></p></li>`
 /** 펼친 이유. 기다리는 일을 새것부터 몇 건 적고, 멈춘 작업이 있으면 이어서 놓는다. */
 const whyOf = ({ bot: { id, waits, held }, rest }: Stop, state: State, now: number) => `<div class="story fade" data-key="why">
   ${waits.length ? `<ol data-key="waits">${waits.map((wait) => waitLine(wait, now)).join('')}</ol>` : ''}${held > waits.length ? `<p class="beyond" data-key="beyond">${t.moreHeld(held - waits.length)}</p>` : ''}
@@ -48,13 +48,13 @@ const stopPart = (group: GroupFlow, stops: readonly Stop[], state: State, now: n
   return `<section class="stops fade" data-key="stops"><h3 class="label">${icon('halt')}${t.stopped(stops.length)}</h3>${rows.slice(0, ROWS).join('')}${more}</section>`
 }
 
-/** 쉬는 봇. 맡긴 일이 도는 봇을 앞에 두고, 그 수나 하루 안의 예약을 얼굴 옆에 적는다. */
+/** 쉬는 봇. 맡긴 일이 도는 봇을 앞에 두고, 그 수나 하루 안의 예약을 얼굴 옆에 적는다. 그룹에 도는 일이 하나도 없으면 자리가 넉넉하므로 이름도 적는다. */
 const idleRow = (group: GroupFlow, stopped: ReadonlySet<string>, state: State, now: number) => {
   const works = everyone(group).flatMap((bot) => bot.work).filter(moving), given = (id: string) => works.filter((work) => work.by?.from === id).length
-  const note = ({ id, next }: BotFlow) => (given(id) ? t.gave(given(id)) : isPaused(id) ? t.pausedBot.toLowerCase() : next && next.at > now && next.at - now < DAY ? t.planAt(clock(next.at)) : '')
+  const resting = !works.length && group.bots.length <= NAMED, note = ({ id, next }: BotFlow) => (given(id) ? t.gave(given(id)) : isPaused(id) ? t.pausedBot.toLowerCase() : next && next.at > now && next.at - now < DAY ? t.planAt(clock(next.at)) : '')
   const hint = ({ id, seen, next }: BotFlow) => { const where = whereOf(id); return [nameOf(id), where == null ? '' : hostName(where), isPaused(id) ? t.pausedBot.toLowerCase() : '', seen ? t.lastSeen(duration(now - seen)) : '', next ? t.nextPlan(next.title) : ''].filter(Boolean).join(', ') }
   const free = group.bots.filter((bot) => !bot.work.length && !stopped.has(bot.id)), sorted = [...free.filter((bot) => given(bot.id)), ...free.filter((bot) => !given(bot.id))]
-  return sorted.length ? `<p class="idle fade" data-key="idle"><span class="label">${icon('moon')}${t.idle}</span><span class="faces">${sorted.map((bot) => `<button class="face pop" data-key="idle-${esc(bot.id)}" ${talkTo(state, bot.id)} aria-label="${esc(t.openChat(nameOf(bot.id)))}" title="${esc(hint(bot))}">${avatar(bot.id, { size: 'tiny' })}${note(bot) ? `<span>${esc(nameOf(bot.id))}, ${note(bot)}</span>` : ''}</button>`).join('')}</span></p>` : ''
+  return sorted.length ? `<p class="idle fade" data-key="idle"><span class="label">${icon('moon')}${t.idle}</span><span class="faces">${sorted.map((bot) => `<button class="face pop" data-key="idle-${esc(bot.id)}" ${talkTo(state, bot.id)} aria-label="${esc(t.openChat(nameOf(bot.id)))}" title="${esc(hint(bot))}">${avatar(bot.id, { size: 'tiny' })}${note(bot) || resting ? `<span>${[esc(nameOf(bot.id)), note(bot)].filter(Boolean).join(', ')}</span>` : ''}</button>`).join('')}</span></p>` : ''
 }
 /** 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇. 쉬는 봇과 섞지 않는다. 이름을 모르는 봇은 수만 적는다. */
 const unreadRow = ({ unread }: GroupFlow, state: State) => {

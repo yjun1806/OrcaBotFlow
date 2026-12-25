@@ -38,6 +38,8 @@ const RETRY_MS = 300_000, AGAIN_MS = 60_000 // 막힌 길을 다시 시도하기
 const MISSING = 'method_not_found'
 /** command: 명령으로만 읽는다. direct: 명령도 안 되니 띄우지 않는다. missing: 그 Orca에 없는 기능이라 묻지 않는다. */
 let blocked: ReadonlyMap<string, { until: number; way: 'command' | 'direct' | 'missing' }> = new Map()
+/** 봇 기능을 꺼 둔 Orca인지. 이름과 대화는 그대로 주지만 맡긴 일과 묻는 일은 거절한다. */
+export const isClosed = (error: unknown): boolean => codeOf(error) === 'bots_disabled'
 /** 그 컴퓨터의 Orca에 아직 없는 기능인지. */
 export const isMissing = (error: unknown): boolean => codeOf(error) === MISSING
 
@@ -50,10 +52,11 @@ export const get = async <T>({ method, params, args, shape }: Read<T>, host = ''
   try {
     return shape.parse(await direct(method, params, host))
   } catch (error) {
-    if (isAway(error) || way === 'direct') throw error // 명령으로 물어도 같다
+    if (isAway(error) || isClosed(error) || way === 'direct') throw error // 명령으로 물어도 같다
     const found = await command(args, shape, host).catch((other: unknown) => {
       const gone = isMissing(error)
       blocked = put(blocked, key, gone ? { until: now + RETRY_MS, way: 'missing' } : { until: now + AGAIN_MS, way: 'direct' })
+      if (!gone) console.error(`${method}를 읽지 못했습니다. 바로 물은 결과:`, messageOf(error), '/ 명령으로 물은 결과:', messageOf(other))
       throw gone ? missing(other) : other
     })
     console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error))

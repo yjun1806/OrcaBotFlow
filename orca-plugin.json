@@ -42,7 +42,7 @@
   "license": "MIT",
   "repository": "https://github.com/yjun1806/OrcaBotFlow",
   "engines": {
-    "orca": ">=1.4.316"
+    "orca": ">=1.4.318"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,

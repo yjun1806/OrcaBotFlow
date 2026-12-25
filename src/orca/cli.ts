@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as z from 'zod/mini'
+import { codeOf } from '../util/run.ts'
 import { CLI } from './app.ts'
 
 const exec = promisify(execFile)
@@ -10,7 +11,7 @@ const FAILED = z.object({ error: z.object({ code: z.string() }) })
 const failed = (error: unknown): never => {
   const { stdout, killed } = z.object({ stdout: z.catch(z.string(), ''), killed: z.catch(z.boolean(), false) }).parse(error)
   const code = killed ? 'runtime_timeout' : FAILED.safeParse(jsonOf(stdout)).data?.error.code
-  throw Object.assign(new Error('orca 명령이 실패했습니다', { cause: error }), code ? { code } : {})
+  throw Object.assign(new Error(`orca 명령이 실패했습니다(${code ?? codeOf(error) ?? '까닭 모름'})`, { cause: error }), code ? { code } : {})
 }
 /** 깨진 글을 오류에 담지 않는다. 명령의 출력이 기록에 섞이지 않게 한다. */
 const jsonOf = (text: string): unknown => { try { return JSON.parse(text) } catch { return null } }

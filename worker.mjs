@@ -113,6 +113,13 @@ function optionalKeys(shape) {
     return shape[k]._zod.optin !== undefined && shape[k]._zod.optout === "optional";
   });
 }
+var NUMBER_FORMAT_RANGES = /* @__PURE__ */ (() => ({
+  safeint: [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+  int32: [-2147483648, 2147483647],
+  uint32: [0, 4294967295],
+  float32: [-340282346638528860000000000000000000000, 340282346638528860000000000000000000000],
+  float64: [-Number.MAX_VALUE, Number.MAX_VALUE]
+}))();
 function aborted(x, startIndex = 0) {
   if (x.aborted === true)
     return true;
@@ -565,6 +572,100 @@ var _whenHasLength = (payload) => {
   const val = payload.value;
   return !nullish(val) && val.length !== undefined;
 };
+var numericOriginMap = {
+  number: "number",
+  bigint: "bigint",
+  object: "date"
+};
+var $ZodCheckGreaterThan = /* @__PURE__ */ $constructor("$ZodCheckGreaterThan", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  const origin = numericOriginMap[typeof def.value];
+  inst._zod.check = (payload) => {
+    if (def.inclusive ? payload.value >= def.value : payload.value > def.value) {
+      return;
+    }
+    payload.issues.push({
+      origin: numericOriginMap[typeof payload.value] ?? origin,
+      code: "too_small",
+      minimum: typeof def.value === "object" ? def.value.getTime() : def.value,
+      input: payload.value,
+      inclusive: def.inclusive,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  def.format = def.format || "float64";
+  const isInt = def.format?.includes("int");
+  const origin = isInt ? "int" : "number";
+  const [minimum, maximum] = NUMBER_FORMAT_RANGES[def.format];
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    if (isInt) {
+      if (!Number.isInteger(input)) {
+        payload.issues.push({
+          expected: origin,
+          format: def.format,
+          code: "invalid_type",
+          continue: false,
+          input,
+          inst
+        });
+        return;
+      }
+      if (!Number.isSafeInteger(input)) {
+        if (input > 0) {
+          payload.issues.push({
+            input,
+            code: "too_big",
+            maximum: Number.MAX_SAFE_INTEGER,
+            note: "Integers must be within the safe integer range.",
+            inst,
+            origin,
+            inclusive: true,
+            continue: !def.abort
+          });
+        } else {
+          payload.issues.push({
+            input,
+            code: "too_small",
+            minimum: Number.MIN_SAFE_INTEGER,
+            note: "Integers must be within the safe integer range.",
+            inst,
+            origin,
+            inclusive: true,
+            continue: !def.abort
+          });
+        }
+        return;
+      }
+    }
+    if (input < minimum) {
+      payload.issues.push({
+        origin: "number",
+        input,
+        code: "too_small",
+        minimum,
+        inclusive: true,
+        inst,
+        continue: !def.abort
+      });
+    }
+    if (input > maximum) {
+      payload.issues.push({
+        origin: "number",
+        input,
+        code: "too_big",
+        maximum,
+        inclusive: true,
+        inst,
+        continue: !def.abort
+      });
+    }
+  };
+});
 var $ZodCheckMaxLength = /* @__PURE__ */ $constructor("$ZodCheckMaxLength", (inst, def) => {
   var _a;
   $ZodCheck.init(inst, def);
@@ -803,6 +904,10 @@ var $ZodNumber = /* @__PURE__ */ $constructor("$ZodNumber", (inst, def) => {
     });
     return payload;
   };
+});
+var $ZodNumberFormat = /* @__PURE__ */ $constructor("$ZodNumberFormat", (inst, def) => {
+  $ZodCheckNumberFormat.init(inst, def);
+  $ZodNumber.init(inst, def);
 });
 var $ZodBoolean = /* @__PURE__ */ $constructor("$ZodBoolean", (inst, def) => {
   $ZodType.init(inst, def);
@@ -1534,6 +1639,15 @@ function _string(Class, params) {
 function _number(Class, params) {
   return new Class(snapshotChecks({ type: "number", checks: [], ...normalizeParams(params) }));
 }
+function _int(Class, params) {
+  return new Class({
+    type: "number",
+    check: "number_format",
+    abort: false,
+    format: "safeint",
+    ...normalizeParams(params)
+  });
+}
 function _boolean(Class, params) {
   return new Class({
     type: "boolean",
@@ -1543,6 +1657,14 @@ function _boolean(Class, params) {
 function _unknown(Class) {
   return new Class({
     type: "unknown"
+  });
+}
+function _gte(value, params) {
+  return new $ZodCheckGreaterThan({
+    check: "greater_than",
+    ...normalizeParams(params),
+    value,
+    inclusive: true
   });
 }
 function _maxLength(maximum, params) {
@@ -1633,6 +1755,13 @@ var ZodMiniNumber = /* @__PURE__ */ $constructor("ZodMiniNumber", (inst, def) =>
 });
 function number2(params) {
   return _number(ZodMiniNumber, params);
+}
+var ZodMiniNumberFormat = /* @__PURE__ */ $constructor("ZodMiniNumberFormat", (inst, def) => {
+  $ZodNumberFormat.init(inst, def);
+  ZodMiniNumber.init(inst, def);
+});
+function int(params) {
+  return _int(ZodMiniNumberFormat, params);
 }
 var ZodMiniBoolean = /* @__PURE__ */ $constructor("ZodMiniBoolean", (inst, def) => {
   $ZodBoolean.init(inst, def);
@@ -1852,8 +1981,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 // src/orca/app.ts
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 var OUT = join("app.asar.unpacked", "out");
 var MARK = join(OUT, "cli", "index.js");
 var COMMANDS = { win32: ["orca.exe"], linux: ["orca-ide", "orca"] };
@@ -1867,8 +1996,13 @@ var commandIn = (resources, platform = process.platform, exists = existsSync) =>
   const names = COMMANDS[platform] ?? ["orca"];
   return resources && names.map((name) => join(resources, "bin", name)).find(exists) || names[0] || "orca";
 };
+var LINKS = { ...COMMANDS, win32: ["orca.cmd", "orca.exe"] };
+var linkedIn = (paths, platform = process.platform, exists = existsSync, real = realpathSync) => {
+  const found = paths.split(delimiter).filter(Boolean).flatMap((folder) => (LINKS[platform] ?? ["orca"]).map((name) => join(folder, name))).find(exists);
+  return found && real(found);
+};
 var electron = process.resourcesPath;
-var RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC]);
+var RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC, linkedIn(process.env.PATH ?? "")]);
 var CLI = commandIn(RESOURCES);
 var bundleOf = (resources) => resources?.match(/^(.+\.app)\/Contents\/Resources$/)?.[1] ?? null;
 var BUNDLE = bundleOf(RESOURCES);
@@ -1884,7 +2018,7 @@ var FAILED = object({ error: object({ code: string2() }) });
 var failed = (error) => {
   const { stdout, killed } = object({ stdout: _catch(string2(), ""), killed: _catch(boolean2(), false) }).parse(error);
   const code = killed ? "runtime_timeout" : FAILED.safeParse(jsonOf(stdout)).data?.error.code;
-  throw Object.assign(new Error("orca 명령이 실패했습니다", { cause: error }), code ? { code } : {});
+  throw Object.assign(new Error(`orca 명령이 실패했습니다(${code ?? codeOf(error) ?? "까닭 모름"})`, { cause: error }), code ? { code } : {});
 };
 var jsonOf = (text) => {
   try {
@@ -2175,7 +2309,7 @@ var SHAPES = {
     bots: list({ id: s, name: s, agent: text, specialty: text, paused: _catch(nullish2(boolean2()), null), server: maybe({ name: s, on: s }) }),
     unreachable: nullish2(list({ name: s }))
   }),
-  chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
+  chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), homeOf: _catch(text, null), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
   jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n, source: _catch(maybe({ title: text }), null) }) }),
   asks: object({ items: list({
     uid: s,
@@ -2210,10 +2344,10 @@ var SHAPES = {
       role: s,
       timestamp: n,
       completedAt: n,
-      blocks: list({ type: s, text, name: text, state: text, input: _catch(maybe({ description: text }), null), failure: _catch(maybe({ kind: text, usageLimit: _catch(maybe({ resetsAt: n }), null) }), null) })
+      blocks: list({ type: s, text, name: text, state: text, callId: _catch(text, null), input: _catch(maybe({ description: text }), null), failure: _catch(maybe({ kind: text, usageLimit: _catch(maybe({ resetsAt: n }), null) }), null) })
     }) })
   }),
-  chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text }) })
+  chat: object({ entries: list({ kind: s, role: text, text, name: text, state: text, tools: _catch(nullish2(list({ name: text, state: text })), null) }) })
 };
 
 // src/orca/reads.ts
@@ -2241,6 +2375,7 @@ var RETRY_MS = 300000;
 var AGAIN_MS2 = 60000;
 var MISSING = "method_not_found";
 var blocked = new Map;
+var isClosed = (error) => codeOf(error) === "bots_disabled";
 var isMissing = (error) => codeOf(error) === MISSING;
 var get = async ({ method, params, args, shape }, host = "", { direct = call, command = ask, now = Date.now() } = {}) => {
   const key = `${host} ${method}`, old = blocked.get(key), way = old && old.until > now ? old.way : null, missing = (cause) => Object.assign(new Error(`이 Orca에는 ${method}가 없습니다`, { cause }), { code: MISSING });
@@ -2251,11 +2386,13 @@ var get = async ({ method, params, args, shape }, host = "", { direct = call, co
   try {
     return shape.parse(await direct(method, params, host));
   } catch (error) {
-    if (isAway(error) || way === "direct")
+    if (isAway(error) || isClosed(error) || way === "direct")
       throw error;
     const found = await command(args, shape, host).catch((other) => {
       const gone = isMissing(error);
       blocked = put(blocked, key, gone ? { until: now + RETRY_MS, way: "missing" } : { until: now + AGAIN_MS2, way: "direct" });
+      if (!gone)
+        console.error(`${method}를 읽지 못했습니다. 바로 물은 결과:`, messageOf(error), "/ 명령으로 물은 결과:", messageOf(other));
       throw gone ? missing(other) : other;
     });
     console.error(`${method}를 바로 읽지 못해 orca 명령으로 읽습니다:`, messageOf(error));
@@ -2266,30 +2403,46 @@ var get = async ({ method, params, args, shape }, host = "", { direct = call, co
 
 // src/util/secrets.ts
 var LINK = "";
-var PASS = "비밀번호|비번|암호|패스워드|password|passwd|passphrase|pwd|pw";
-var CODE = "인증 ?번호|인증 ?코드|otp|(?:verification|security|login) code";
-var KEY = "(?:access|auth|refresh|api|bot)?[ _-]?token|토큰|(?:client[ _-]?)?secret|credentials?|(?:api|access|private|secret|encryption)[ _-]?key";
+var PASS = "비밀번호|비번|암호|패스워드|password|passwd|passphrase|passcode|pwd|pw|パスワード|密码|密碼|contraseña|senha|passwort|kennwort|mot de passe|пароль";
+var CODE = "인증 ?번호|인증 ?코드|복구 ?코드|2fa(?: ?(?:code|코드))?|otp|(?:verification|security|login|recovery|backup) code|認証コード|验证码|驗證碼";
+var KEY = "(?:access|auth|refresh|api|bot)?[ _-]?token|토큰|(?:client[ _-]?)?secret|credentials?|(?:api|access|account|private|secret|encryption)[ _-]?key";
 var TAIL = "(?:s|[_-]?\\d{1,3}|[_-]\\w{1,20})?";
 var QUOTED = "\"[^\"\\n]*\"|'[^'\\n]*'|`[^`\\n]*`";
-var BARE = "(?!\\S*[가-힣])[^\\s}]+";
+var BARE = "(?!\\S*[가-힣]|~?/[\\w.-]+(?:/|\\s|$)|(?:stored|set|missing|required|none|null|undefined|true|false|invalid|expired|expires)\\b)[^\\s}]+";
 var IS = "[\"'`*]{0,3}\\s{0,3}[:=：]\\*{0,2}\\s{0,3}";
+var BE = "(?:(?:は|が|是|为|為)\\s{0,3}|(?: ?값)?(?:는|은|가|이|를)?(?: (?:is|es|ist|est))?\\s{1,3})";
 var flag = (source, flags = "gi") => new RegExp(source, flags);
-var long = (text) => /[A-Za-z0-9]{30,}/.test(text) || /\d/.test(text) && /[A-Za-z0-9]{16,}/.test(text) ? "…" : text;
+var named = (text) => {
+  const words = text.split(/(?=[A-Z])/);
+  return !/\d/.test(text) && words.length > 2 && text.length / words.length >= 4;
+};
+var long = (text) => named(text) ? text : /[A-Za-z0-9]{30,}/.test(text) || /\d/.test(text) && /[A-Za-z0-9]{16,}/.test(text) ? "…" : text;
 var RULES = [
   [/-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,30}-----|$)/g, "…"],
   [flag(`((?:authorization|x-api-key)["']?\\s{0,3}[:=：]\\s{0,3}["']?(?:(?:basic|bearer|token)\\s+)?)[!-~]+`), "$1…"],
   [flag(`((?:${PASS}|${CODE}|${KEY})${TAIL}${IS})(?:${QUOTED}|${BARE})`), "$1…"],
-  [flag(`(\\w{1,20}[_-]pass${IS})(?:${QUOTED}|(?!\\d{1,4}(?:\\D|$))${BARE})`), "$1…"],
+  [flag(`((?:${PASS}|${CODE}|${KEY})\\s{0,3}\\|\\s{0,3})${BARE}`), "$1…"],
+  [flag(`((?:seed|recovery|mnemonic|secret) phrase${IS})[^\\n]+`), "$1…"],
+  [flag(`((?:set-)?cookie["']?\\s{0,3}[:=]\\s{0,3})(?=[^\\n]{0,80}=)[^\\n"']+`), "$1…"],
+  [flag(`((?:\\w{1,20}[_-]pass|패스)${IS})(?:${QUOTED}|(?!\\d{1,4}(?:\\D|$))${BARE})`), "$1…"],
   [flag(`(--?(?:${PASS}|${KEY})[ =])(?:${QUOTED}|[^\\s]+)`), "$1…"],
-  [flag(`((?:${PASS}|${CODE})(?:는|은|가|이|를)?(?: is)?\\s{1,3})(?=[!-~]{0,60}\\d)[!-~]{4,}`), "$1…"],
-  [flag(`((?:${KEY}|bearer)(?:는|은|가|이|를)?(?: is)?\\s{1,3})(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{6,}`), "$1…"],
+  [flag(`((?:${PASS}|${CODE})${BE})(?=[!-~]{0,60}\\d)[!-~]{4,}`), "$1…"],
+  [flag(`((?:${PASS})(?:는|은|이)?\\s{1,3})[!-~]{10,}(?=\\s{0,2}(?:입니다|이에요|예요|이야|야|이고|으로|로)(?:[\\s.,]|$))`), "$1…"],
+  [flag(`((?:${CODE})(?:는|은|이)?)\\d{4,}`), "$1…"],
+  [/(\bPIN(?: ?번호)?(?:는|은|이)?(?: is)?[ :=]{1,4})\d{4,8}\b(?![.-])/gi, "$1…"],
+  [flag(`((?:${KEY}|bearer)${BE})(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{6,}`), "$1…"],
   [/((?:^|\s)(?:-u|--user)\s+[^\s:]{1,80}:)\S+/g, "$1…"],
   [/(\bmysql\w{0,10}\b[^\n]{0,200}?\s-p)\S+/g, "$1…"],
-  [/\b(?:sk|rk|pk|xox[abeprs]|glpat|shp[a-z]{2})[-_](?=[\w-]{0,200}\d)[\w-]{8,}|\b(?:gh[oprsu]|github_pat|npm|hf)_(?=\w{0,200}\d)\w{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|\bAIza[\w-]{20,}|\beyJ[\w-]{5,}\.[\w-]+(?:\.[\w-]*)?/g, "…"],
+  [/(\blogin\b[^\n]{0,200}?\s-p[ =]?)\S+/g, "$1…"],
+  [/(?<![\w-])[\w-]{23,28}\.[\w-]{6,7}\.[\w-]{27,}/g, "…"],
+  [/(?<![\w/+.-])(?=[A-Za-z/+]{0,39}\d)(?=[a-z\d/+]{0,39}[A-Z])(?=[A-Z\d/+]{0,39}[a-z])[\w/+]{40}(?![\w/+=.-])/g, "…"],
+  [/\b(?:sk|rk|pk|xox[abeprs]|glpat|shp[a-z]{2})[-_](?=[\w-]{0,200}\d)[\w-]{8,}|\b(?:gh[oprsu]|github_pat|npm|hf)_(?=\w{0,200}\d)\w{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|\bAIza[\w-]{20,}|\bGOCSPX-[\w-]{10,}|\bSG\.[\w-]{10,}\.[\w-]{10,}|\bxapp-[\w-]{8,}|\beyJ[\w-]{5,}\.[\w-]+(?:\.[\w-]*)?/g, "…"],
   [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s)\]>"'`]+|\bwww\.[^\s)\]>"'`]+/gi, LINK],
   [/[\w.+-]{1,64}@[\w-]+\.[\w.-]+/g, "…"],
   [/[A-Za-z0-9_-]{30,}/g, long],
   [/\b\d{6}-[1-4]\d{6}\b/g, "…"],
+  [/\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, "…"],
+  [/\+\d{1,3}(?=(?:[- .()]{0,2}\d){7,14}\b)(?:[- .()]{0,2}\d){7,14}/g, "…"],
   [/\b[3-6]\d{3}([- ]?)\d{4}\1\d{4}\1\d{4}\b|\b3[47]\d{2}[- ]\d{6}[- ]\d{5}\b/g, "…"],
   [/(?<![\d.])(?:\+\d{1,3}[- .]?\(?\d{1,4}\)?|\(?0\d{1,2}\)?|\(\d{3}\))[- .]?\d{3,4}[- .]?\d{4}\b|\b\d{3}-\d{3,4}-\d{4}\b/g, "…"]
 ];
@@ -2312,16 +2465,17 @@ var hide2 = (text) => {
 
 // src/util/text.ts
 var MOST = 20000;
-var cut = (text, max) => text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+var cut = (text, max) => text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : text;
 var mask = (text, max = 90) => cut(hide2((text ?? "").slice(0, MOST)).trim(), max);
 var unmark = (text) => hide2(text.slice(0, MOST)).replace(/```[\s\S]*?(```|$)/g, " ").replace(/\[([^\]\n]+)\]\([^)\s]*\)?/g, "$1").replace(/^[ \t]*(#+|[-*])[ \t]+/gm, "").replace(/\*\*|`/g, "");
 var spoken = (text, max = 170) => mask((unmark(text ?? "").trim().split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " "), max);
 var bodyOf = (text) => mask(unmark(text ?? "").replace(/\n{3,}/g, `
 
 `), 1500);
+var CODE2 = /`[^`]*`|[\w$@./-]*[\w$][._/$-][\w$][\w$@./-]*|\b[a-z]+[A-Z]\w*/g;
 var korean = (text) => {
-  const hangul = (text?.match(/[가-힣]/g) ?? []).length, latin = (text?.match(/[A-Za-z]/g) ?? []).length;
-  return hangul > 3 && hangul / (hangul + latin) > 0.33;
+  const words = (text ?? "").replace(CODE2, " "), hangul = (words.match(/[가-힣]/g) ?? []).length, latin = (words.match(/[A-Za-z]/g) ?? []).length;
+  return hangul > 1 && hangul / (hangul + latin) > 0.33;
 };
 var subject = (text) => mask((text ?? "").replace(/^(\s*Re:\s*)+/i, ""));
 
@@ -2329,23 +2483,28 @@ var subject = (text) => mask((text ?? "").replace(/^(\s*Re:\s*)+/i, ""));
 import { readFile, readdir } from "node:fs/promises";
 import { join as join4 } from "node:path";
 var KEEP_MS = 60000;
-var LOOKS = object({ bots: array(object({ id: string2(), avatar: nullish2(string2()), avatarColor: _catch(nullish2(string2().check(_regex(/^#[0-9a-f]{6}$/))), null) })) });
+var SOON_MS = 5000;
+var LOOKS = object({ botsEnabled: _catch(optional(boolean2()), undefined), bots: array(object({ id: string2(), avatar: nullish2(string2()), avatarColor: _catch(nullish2(string2().check(_regex(/^#[0-9a-f]{6}$/))), null) })) });
 var PICTURE = object({ png: nullish2(string2()) });
 var BASE_COLOR = "#b3dbf4";
 var kept = new Map;
 var looksNow = (host) => kept.get(host)?.looks ?? new Map;
+var isOff = (host) => !!kept.get(host)?.off;
 var looksOf = async (host) => {
   const old = kept.get(host);
   return old && Date.now() < old.until ? old.looks : once(`looks ${host}`, () => readLooks(host));
 };
 var readLooks = async (host) => {
   const old = kept.get(host);
-  const looks = await call("bots.list", undefined, host).then((result) => new Map(LOOKS.parse(result).bots.map(({ id, avatar, avatarColor }) => [id, { avatar: avatar ?? "", color: avatarColor ?? "" }]))).catch((error) => {
+  const seen = await call("bots.list", undefined, host).then((result) => {
+    const { bots, botsEnabled } = LOOKS.parse(result);
+    return { off: botsEnabled === false, looks: new Map(bots.map(({ id, avatar, avatarColor }) => [id, { avatar: avatar ?? "", color: avatarColor ?? "" }])) };
+  }).catch((error) => {
     console.error("봇 얼굴을 읽지 못했습니다:", messageOf(error));
-    return old?.looks ?? new Map;
+    return { looks: old?.looks ?? new Map, off: !!old?.off };
   });
-  kept = put(kept, host, { until: Date.now() + KEEP_MS, looks });
-  return looks;
+  kept = put(kept, host, { until: Date.now() + (seen.off ? SOON_MS : KEEP_MS), ...seen });
+  return seen.looks;
 };
 var mascot = async (name, color) => {
   const folder = join4(app(), "renderer", "assets"), file = (await readdir(folder)).find((item) => item.startsWith(`${name}-`) && item.endsWith(".svg"));
@@ -2366,6 +2525,15 @@ var faceOf = async (id, host) => {
   const { png } = PICTURE.parse(await call("bots.avatar.read", { botId: id }, host));
   return { image: png ? `data:image/png;base64,${png}` : null, emoji: null };
 };
+var PART = 700000;
+var large = null;
+var facePart = async (id, from, read) => {
+  const face = from && large?.id === id ? { image: large.image, emoji: null } : await read(), { image } = face, end = from + PART;
+  if (!image || image.length <= PART)
+    return face;
+  large = end < image.length ? { id, image } : null;
+  return { emoji: null, image: image.slice(from, end), ...large ? { next: end } : {} };
+};
 
 // src/bots/roster.ts
 var KEEP_MS2 = 30000;
@@ -2374,9 +2542,11 @@ var kept2 = null;
 var waited = new Set;
 var botOf = ({ id, name, specialty, server, paused }, look) => ({ id, name, about: mask((specialty ?? "").split(`
 `)[0], 80), host: server?.on ?? "", look, ...paused ? { paused } : {} });
-var readRoster = async () => {
-  if (!kept2 || Date.now() >= kept2.until)
-    kept2 = { until: Date.now() + KEEP_MS2, raw: await get(READS.bots()) };
+var readRoster = async (maxAge = KEEP_MS2) => {
+  if (!kept2 || Date.now() - kept2.at >= maxAge) {
+    const raw = await get(READS.bots());
+    kept2 = { at: Date.now(), raw };
+  }
   const { bots, unreachable } = kept2.raw;
   const servers = new Map(bots.flatMap(({ server }) => server ? [[server.on, server.name]] : [])), hosts = [...new Set(bots.map((bot) => bot.server?.on ?? ""))];
   const faces = Promise.all(hosts.map(looksOf)), fresh = hosts.some((host) => !waited.has(host));
@@ -2388,6 +2558,7 @@ var readRoster = async () => {
   const looks = new Map(hosts.flatMap((host) => [...looksNow(host)]));
   return {
     offline: (unreachable ?? []).map((server) => server.name),
+    off: hosts.filter(isOff),
     hosts: hosts.map((id) => id ? { id, name: servers.get(id) ?? id } : { id, os: process.platform }),
     bots: bots.map((bot) => botOf(bot, Object.values(looks.get(bot.id) ?? {}).join("|")))
   };
@@ -2710,9 +2881,10 @@ var dueOf = ({ at, worked, marks, moved, bot }, signal, now) => {
     return "all";
   return moved === "jobs" && now - worked >= soon ? "jobs" : null;
 };
+var isMates = ({ homeOf }) => !!homeOf && homeOf !== "owner";
 var timeOf = (value) => value == null ? null : typeof value === "number" ? value : Date.parse(value) || null;
 var readJobs = async ({ id, name, host }) => {
-  const work = await get(READS.jobs({ id, name }), host).catch(() => null);
+  const work = await get(READS.jobs({ id, name }), host).catch((error) => isClosed(error) ? { items: [] } : null);
   return work && work.items.flatMap((job) => job.state ? [{
     id: job.id,
     bot: id,
@@ -2729,7 +2901,7 @@ var readJobs = async ({ id, name, host }) => {
 };
 var readItems = async ({ id, name, host }, old, now) => {
   const read = () => get(READS.waits({ id, name }), host).then((found) => ({ waits: waitsOf(found, now), held: found.counts?.waiting ?? found.items.length }), () => null);
-  const asked = get(READS.asks({ id, name }), host).catch((error) => isMissing(error) ? { items: [], counts: null } : null);
+  const asked = get(READS.asks({ id, name }), host).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null } : null);
   const [found, first] = await Promise.all([asked, old ? null : read()]), counts = found?.counts ? JSON.stringify(found.counts) : null;
   if (found?.counts && !found.counts.waiting)
     return { found, waiting: { waits: [], held: 0 }, counted: { counts, at: now } };
@@ -2826,7 +2998,7 @@ var noticeOf = (asks, known, lang) => {
 // src/alert/watch.ts
 var EVERY_MS = 60000;
 var FRESH_MS = 25000;
-var SOON_MS = 1500;
+var SOON_MS2 = 1500;
 var HIDDEN = itemOf([], "en");
 var WATCHED = new Set(["groups", "notify", "lang"]);
 var readAsks = async ({ id, name, host }) => {
@@ -2834,7 +3006,7 @@ var readAsks = async ({ id, name, host }) => {
   if (old?.asksRead)
     return old.asks;
   return reach(host, () => get(READS.asks({ id, name }), host), () => get(READS.working(), host)).then(({ items }) => asksOf(items, Date.now()), (error) => {
-    if (isMissing(error))
+    if (isMissing(error) || isClosed(error))
       return [];
     throw error;
   });
@@ -2877,12 +3049,12 @@ var watchAsks = (orca) => {
   });
   orca.storage.onDidChange(({ key }) => {
     if (WATCHED.has(key))
-      plan(SOON_MS);
+      plan(SOON_MS2);
   });
   safely(async () => {
     await orca.host.call("statusBar.update", HIDDEN);
   });
-  plan(SOON_MS);
+  plan(SOON_MS2);
   return { seen: (flow, picked) => {
     safely(() => tell(fromFlow(flow, picked, waiting)));
     plan(EVERY_MS);
@@ -2890,47 +3062,77 @@ var watchAsks = (orca) => {
 };
 
 // src/mail/notices.ts
-var LIMIT2 = "Worker hit its usage limit";
-var TASK = /while running task "(.+?)(?:" \(task_|$)/m;
-var limitNotice = (title, body) => title?.trim() === LIMIT2 ? subject(TASK.exec(body ?? "")?.[1] ?? "") : null;
+var LIMIT2 = new Set(["Worker hit its usage limit", "Worker is still on its usage limit"]);
+var TASK = /\b(?:while running|on) task "(.+?)(?:" \(task_|$)/m;
+var limitNotice = (title, body) => LIMIT2.has(title?.trim() ?? "") ? subject(TASK.exec(body ?? "")?.[1] ?? "") : null;
+
+// src/work/channel.ts
+var HEAD = /^\[Orca: [^\n]* · /;
+var THEIRS = "[Orca: their message]";
+var OWNER = /\(your owner\)(?=\]| · )/;
+var PROXY = "written for them by";
+var quotesIn = (text) => {
+  const open = /\]\s+(<{3,})(?=\s)/.exec(text), mark = open?.[1];
+  if (!open || !mark)
+    return [];
+  const rest = text.slice(open.index + open[0].length), close = new RegExp(`\\s>{${mark.length}}(?!\\S)`).exec(rest);
+  return [{ label: text.slice(text.lastIndexOf("[Orca: ", open.index), open.index + 1), text: rest.slice(0, close?.index).trim() }, ...close ? quotesIn(rest.slice(close.index + close[0].length)) : []];
+};
+var channelOf = (text) => {
+  if (!HEAD.test(text))
+    return null;
+  const next = text.indexOf("[Orca: ", 1), head = text.slice(0, next < 0 ? undefined : next).split(`
+`)[0]?.split(/\s+<{3,}/)[0]?.trim() ?? "";
+  const quotes = quotesIn(text), theirs = quotes.filter(({ label }) => label === THEIRS), said = theirs.length ? theirs : quotes.filter(({ label }) => label === head);
+  return { mine: OWNER.test(head) && !head.includes(PROXY), text: said.map((quote) => quote.text).join(`
+
+`) };
+};
 
 // src/work/asked.ts
 var MAIL = /^─+ From: [^\n]*?\((\w+)\) ─+\s*Subject: ([^\n]*)/gm;
 var BUNDLE2 = /^\[Orca: \d+ messages?\b[^\]\n]*\]\s*/;
-var AUTO = /^(?:\/\w+(?:\s|$)|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/;
+var AUTO = /^(?:\/[^\s\/]+\s*$|\/(?:model|compact|effort|config|resume|rename|add-dir|permissions|agents|mcp|plugin|memory|export|theme|color)\s|Orca: |Continue where you left off\.|This session is being continued from|\[Request interrupted|\[Orca: [^\]\n]*\]\s*$|<(?:task-notification|system-reminder|local-command|command-)[\w-]*>)/;
 var ITEM2 = /^─+ From: ORCA:ITEMS [\s\S]*?\(item \d+ "(.+?)"\)/;
 var PICTURE2 = /\[image(?: #\d+)?\]/gi;
 var picturesIn = (text) => {
   const found = text.match(PICTURE2) ?? [], numbered = new Set(found.filter((item) => item.includes("#")).map((item) => item.toLowerCase())).size;
   return Math.max(numbered, found.filter((item) => !item.includes("#")).length);
 };
-var OUTSIDE = /^(\[Orca: [^\n]*)[\s\S]*?<<<\s*([\s\S]*?)\s*(?:>>>|$)/;
+var NOTE = /^(?:\[Orca: [^\]\n]*\]\s*)+/;
+var MATE = "a teammate your owner shared you with";
+var GIVEN = /^\[Orca: your owner just handed you the workspace ([^\n]+?) \(id:/;
+var WORDS2 = "Your owner's words:";
 var LONG = 250;
 var SIGN = 180;
-var HEAD = 60;
+var HEAD2 = 60;
 var flat = (text) => text.replace(/\s+/g, " ").trim();
 var heads = new WeakMap;
 var headOf = (plan) => {
-  const head = heads.get(plan) ?? flat(plan.prompt).slice(0, HEAD);
+  const head = heads.get(plan) ?? flat(plan.prompt).slice(0, HEAD2);
   heads.set(plan, head);
   return head;
 };
 var moreOf = ({ text, body }) => body && body.replace(/\s+/g, " ") !== text ? body : null;
 var firstLine = (text) => mask(text.trim().split(`
 `)[0], 60);
-var said = (kind, text) => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...kind === "direct" ? { body: bodyOf(text) } : {}, ...kind === "direct" && text.length > LONG ? { long: true } : {} });
+var said = (kind, text) => ({ kind, title: firstLine(text), text: spoken(text), at: null, ...kind === "direct" ? { body: bodyOf(text) } : {} });
 var typed = (text) => {
-  const pictures = picturesIn(text), words = text.replace(PICTURE2, " ").trim(), { long, ...asked } = said("direct", words);
-  return pictures ? { ...asked, pictures } : long ? { ...asked, long } : asked;
+  const pictures = picturesIn(text), words = text.replace(PICTURE2, " ").trim();
+  return { ...said("direct", words), ...pictures ? { pictures } : words.length > LONG ? { long: true } : {} };
 };
 var askedOf = ({ texts, ...where }) => {
   const text = texts.find((item) => item?.trim() && !AUTO.test(item.trim()));
   return text ? { ...sortOut(text, where), sign: flat(text).slice(0, SIGN) } : null;
 };
+var givenIn = (text) => {
+  const name = GIVEN.exec(text.trimStart())?.[1], at = text.indexOf(WORDS2);
+  return name === undefined ? null : at < 0 ? name : text.slice(at + WORDS2.length).trim() || name;
+};
 var sortOut = (text, { bot, chat, plans, runs }) => {
-  const words = flat(text), plan = plans.find((item) => {
+  const line = flat(text), plan = plans.find((item) => {
     const head = item.bot === bot ? headOf(item) : "";
-    return head && words.startsWith(head);
+    return head && line.startsWith(head);
   });
   if (plan)
     return { kind: "schedule", title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null };
@@ -2939,8 +3141,11 @@ var sortOut = (text, { bot, chat, plans, runs }) => {
     const title = limitNotice(mail[2], letter.slice(mail.index)) ?? subject(ITEM2.exec(mail[0])?.[1] ?? mail[2]);
     return { kind: mail[1] === "worker_done" ? "report" : "message", title, text: title, at: null };
   }
-  const outside = text.match(OUTSIDE);
-  return outside ? said(outside[1]?.includes("(your owner)") ? "direct" : "message", outside[2] ?? "") : typed(text);
+  const given = givenIn(text);
+  if (given)
+    return said("direct", given);
+  const channel = channelOf(text), note = text.match(NOTE)?.[0] ?? "", words = text.slice(note.length);
+  return channel ? said(channel.mine ? "direct" : "message", channel.text) : note.includes(MATE) ? said("message", words) : typed(words);
 };
 var nextOf = (plans, { id, paused }, now) => plans.filter((plan) => !paused && plan.bot === id && plan.enabled && !plan.checks && plan.next > now).map((plan) => ({ at: plan.next, title: mask(plan.name, 60) })).sort((a, b) => a.at - b.at)[0] ?? null;
 var WATCH_MS = 15000;
@@ -3010,7 +3215,7 @@ var saidIn = (lines, bot, chat) => lines.flatMap(({ asked, since, by }, i) => {
   const after = Math.max(0, ...times([since, ...lines.slice(0, i).map((line) => line.mark)])), before = Math.min(Infinity, ...times([by, ...lines.slice(i + 1).map((line) => line.mark)]).filter((time) => time > after));
   return [{ id: `${chat} ${asked.text.slice(0, 60)}`, bot, chat, sign: asked.sign ?? "", text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {}, at, after: after || null, before: before === Infinity ? null : before }];
 });
-var linkedIn = ({ works, handoffs, members }) => {
+var linkedIn2 = ({ works, handoffs, members }) => {
   const pairs = [...works.flatMap(({ bot, by }) => by ? [[by.from, bot]] : []), ...handoffs.map((item) => [item.from, item.to])].filter(([from, to]) => from !== to && members.includes(from));
   return [...new Set(pairs.flat())];
 };
@@ -3024,7 +3229,7 @@ var inOrder2 = (told, heard) => {
   return told.map((item) => ({ ...item, at: Math.min(item.at, ...told.filter((other) => other.chat === item.chat && place(other) > place(item)).map((other) => other.at - (place(other) - place(item)))) }));
 };
 var toldFor = (group, heard, now) => {
-  const linked = new Set(linkedIn(group)), of = (bot) => linked.has(bot) ? heard.get(bot) ?? [] : [];
+  const linked = new Set(linkedIn2(group)), of = (bot) => linked.has(bot) ? heard.get(bot) ?? [] : [];
   const before = (bot, until) => of(bot).filter((item) => {
     const from = item.after ?? item.at ?? item.before;
     return from !== null && from <= until && until - from < FAR;
@@ -3096,7 +3301,7 @@ var noteTail = (chat, { entries }, now = Date.now()) => {
 var movedAt = (chat) => String(chat.lastActivityAt ?? "");
 var keyOf2 = (chat) => `${movedAt(chat)} ${tails.get(chat.id)?.sign ?? ""}`;
 var busy = (chat, now) => now - (tails.get(chat.id)?.at ?? 0) < BUSY_MS2;
-var pickChats = (chats, now) => chats.map((chat) => ({ chat, home: Number(!!chat.home), busy: Number(busy(chat, now)), at: timeOf(chat.lastActivityAt) ?? 0 })).sort((a, b) => b.home - a.home || b.busy - a.busy || b.at - a.at).slice(0, CHATS).map(({ chat }) => chat);
+var pickChats = (chats, now) => chats.filter((chat) => !isMates(chat)).map((chat) => ({ chat, home: Number(!!chat.home), busy: Number(busy(chat, now)), at: timeOf(chat.lastActivityAt) ?? 0 })).sort((a, b) => b.home - a.home || b.busy - a.busy || b.at - a.at).slice(0, CHATS).map(({ chat }) => chat);
 var readPage = async ({ bot, host, planned }, chat, now, read) => {
   const old = pages.get(chat.id), moved = keyOf2(chat);
   if (old?.moved === moved && now - old.read < STALE_MS)
@@ -3132,7 +3337,7 @@ var keepHeard = async ({ id, name, host }, read = get) => {
 
 // src/flow/keep.ts
 var EVERY_MS2 = 600000;
-var SOON_MS2 = 5000;
+var SOON_MS3 = 5000;
 var keepTeams = (orca) => {
   let timer;
   const failed = (error) => console.error("봇이 들은 말을 읽지 못했습니다:", messageOf(error));
@@ -3148,29 +3353,42 @@ var keepTeams = (orca) => {
   };
   orca.storage.onDidChange(({ key }) => {
     if (key === "groups")
-      plan(SOON_MS2);
+      plan(SOON_MS3);
   });
-  plan(SOON_MS2);
+  plan(SOON_MS3);
 };
 
 // src/mail/origin.ts
 var WINDOW = 45 * 60000;
 var LATE = 60000;
 var ENOUGH = 2.4;
-var wordsOf = (text) => [...new Set(text.toLowerCase().match(/[a-z0-9]{2,}|[가-힣]{2,}/g) ?? [])];
+var plain2 = (text) => text.normalize("NFC").toLowerCase();
+var DENSE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー\p{Script=Thai}]`;
+var WORD = new RegExp(String.raw`[\p{Script=Latin}\p{Nd}]{2,}|[가-힣]{2,}|${DENSE}{2,}|(?:(?![\p{Script=Latin}\p{Script=Hangul}]|${DENSE})[\p{L}\p{M}]){2,}`, "gu");
+var PACKED = new RegExp(`^${DENSE}`, "u");
+var pairs = (word) => {
+  const all = [...word];
+  return all.slice(1).map((letter, i) => `${all[i]}${letter}`).filter((pair) => !/^\p{Script=Hiragana}+$/u.test(pair));
+};
+var wordsOf = (text) => [...new Set((plain2(text).match(WORD) ?? []).flatMap((word) => PACKED.test(word) ? pairs(word) : [word]))];
 var stem = (word) => /[가-힣]/.test(word) && word.length > 2 ? word.slice(0, -1) : word;
 var shared = (stems, text) => stems.length ? stems.filter((word) => text.includes(word)).length / stems.length : 0;
-var scoreOf = (job, stems, named, item) => {
-  if (named && named !== item.from)
+var calledIn = (title, bots, aliases) => bots.flatMap((bot) => {
+  const name = (aliases.get(bot) ?? [bot]).find((item) => title.startsWith(item));
+  return name ? [{ bot, sure: /^\s*(?:\S{1,12}\s*)?[:：]/.test(title.slice(name.length)) }] : [];
+})[0];
+var scoreOf = (job, stems, called, item) => {
+  const named = called?.bot === item.from;
+  if (called?.sure && !named)
     return 0;
-  const words = 3 * shared(stems, item.title.toLowerCase()) + 1.5 * shared(stems, (item.body ?? "").toLowerCase());
+  const words = 3 * shared(stems, plain2(item.title)) + 1.5 * shared(stems, plain2(item.body ?? ""));
   return words < 0.6 && !named ? 0 : words + (1 - Math.abs(job.at - item.at) / WINDOW) + (item.kind === "handoff" ? 1 : 0) + (named ? 1.5 : 0);
 };
 var originsOf = (jobs, messages, aliases = new Map) => {
   const senders = [...new Set(messages.map((item) => item.from))], byTo = Map.groupBy(messages, (item) => item.to);
   const pairs = jobs.flatMap((job) => job.at ? [{ ...job, at: job.at }] : []).flatMap((job) => {
-    const stems = wordsOf(job.title).map(stem), named = senders.find((bot) => bot !== job.bot && (aliases.get(bot) ?? [bot]).some((name) => job.title.startsWith(name)));
-    return (byTo.get(job.bot) ?? []).filter((item) => item.from !== job.bot && item.at <= job.at + LATE && item.at > job.at - WINDOW).map((item) => ({ job, item, score: scoreOf(job, stems, named, item) }));
+    const stems = wordsOf(job.title).map(stem), called = calledIn(job.title, senders.filter((bot) => bot !== job.bot), aliases);
+    return (byTo.get(job.bot) ?? []).filter((item) => item.from !== job.bot && item.at <= job.at + LATE && item.at > job.at - WINDOW).map((item) => ({ job, item, score: scoreOf(job, stems, called, item) }));
   }).filter(({ score }) => score >= ENOUGH).sort((a, b) => b.score - a.score);
   const used = new Set;
   return pairs.reduce((out, { job, item, score }) => {
@@ -3311,22 +3529,30 @@ var mailOf = (host) => boxes.get(host)?.letters ?? [];
 
 // src/work/live.ts
 var NAMES = {
-  command: "bash shell localshell powershell terminal execute execcommand runcommand runshellcommand runterminalcmd runterminalcommand",
-  edit: "edit write diff patch replace multiedit notebookedit editfile writefile createfile applypatch strreplace strreplaceeditor searchreplace",
-  read: "read view grep glob ls list find search readfile readmanyfiles viewimage listdir listdirectory grepsearch filesearch codebasesearch searchfilecontent",
-  delegate: "task agent spawnagent",
-  web: "websearch webfetch googlewebsearch fetch"
+  command: "bash shell localshell powershell terminal execute execcommand shellcommand executecommand executecode runcommand runshellcommand runterminalcmd runterminalcommand",
+  edit: "edit write diff patch replace multiedit notebookedit editfile writefile createfile applypatch strreplace strreplaceeditor searchreplace create delete move writetofile replacefilecontent multireplacefilecontent",
+  read: "read view grep glob ls list find search readfile readmanyfiles viewimage listdir listdirectory grepsearch filesearch codebasesearch searchfilecontent viewfile findbyname searchfiles readmediafile",
+  delegate: "task agent spawnagent spawnsubagent delegatetask",
+  web: "websearch webfetch googlewebsearch fetch fetchurl fetchcontent searchweb readurlcontent openpage",
+  think: "think"
 };
 var TOOLS = new Map(Object.entries(NAMES).flatMap(([kind, names]) => names.split(" ").map((name) => [name, kind])));
-var readable = (text, lang) => lang === "ko" ? korean(text) : !!text?.trim();
+var readable = (items, lang, textOf) => {
+  const said = items.filter((item) => textOf(item)?.trim()), ours = lang === "ko" ? said.filter((item) => korean(textOf(item))) : [];
+  return ours.length ? ours : said;
+};
 var toolKind = (name) => TOOLS.get((name ?? "").toLowerCase().replace(/[^a-z]/g, "")) ?? "tool";
 var talks = (message) => message?.role === "assistant" && message.blocks.every((block) => block.type === "text");
+var openTool = (messages) => {
+  const last = messages.at(-1), running = last?.blocks.find((block) => block.type === "tool-call" && block.state === "running");
+  if (!last || running || talks(last))
+    return running && { name: running.name, input: running.input, at: last?.timestamp ?? null };
+  const blocks = messages.flatMap((message) => message.blocks.map((block) => ({ ...block, at: message.timestamp ?? null })));
+  return blocks.findLast(({ type, state, callId }, i) => type === "tool-call" && !state && !blocks.slice(i + 1).some((later) => later.type === "tool-result" && (!callId || !later.callId || later.callId === callId)));
+};
 var behind = (messages) => messages.some((message) => message.blocks.some((block) => block.type === "background-task" && block.state === "working"));
 var unsure = ({ projection, transcript }) => !projection?.stage.backgroundWait && talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? []);
-var waitedFor = (held, lang) => {
-  const name = held.commands?.find((command) => readable(command, lang));
-  return name ? mask(name, 60) : "";
-};
+var waitedFor = (held, lang) => mask(readable(held.commands ?? [], lang, (name) => name)[0], 60);
 var HUMAN = new Set(["waiting", "blocked"]);
 var needsHuman = (state) => HUMAN.has(state ?? "");
 var ASKING = new Set(["input", "approval"]);
@@ -3338,16 +3564,17 @@ var doingOf = ({ stage, liveness, attention }, messages, lang) => {
     return { kind: "asks", since };
   if (needsHuman(activity))
     return { kind: "blocked", since };
+  const rests = !!activity && activity !== "working" && activity !== "unknown";
   if (!last)
-    return null;
+    return rests ? { kind: "wait", since } : activity === "working" ? { kind: "busy", since } : null;
   const stop = last.blocks.find(({ failure }) => failure?.kind === "usageLimitReached")?.failure, resets = stop?.usageLimit?.resetsAt;
   if (stop)
     return { kind: "limit", since, ...resets ? { limit: { at: resets, auto: false } } : {} };
-  if (activity && activity !== "working" && activity !== "unknown")
+  if (rests)
     return { kind: "wait", since };
-  const tool = last.blocks.find((block) => block.type === "tool-call" && block.state === "running");
+  const tool = openTool(messages);
   if (tool)
-    return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input?.description, 60) : "" };
+    return { kind: toolKind(tool.name), since: tool.at, note: mask(tool.input?.description, 60) };
   if (held)
     return { kind: "background", since: held.since ?? since, note: waitedFor(held, lang) };
   return { kind: talks(last) && behind(messages) ? "background" : "think", since };
@@ -3363,17 +3590,18 @@ var settled2 = (doing, { limit, lifted, busy, at }, now) => {
 };
 var liveOf = ({ projection, transcript }, startedAt = 0, lang = "ko", earlier = []) => {
   const messages = transcript?.messages ?? [];
-  const heard = messages.filter((message) => message.role === "assistant" || message.role === "reasoning").flatMap((message) => message.blocks.filter((block) => block.type === "text" && readable(block.text, lang)).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })));
+  const by = (role) => messages.filter((message) => message.role === role).flatMap((message) => message.blocks.filter((block) => block.type === "text" && block.text?.trim()).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })));
+  const words = by("assistant"), heard = words.length || earlier.some(Boolean) ? words : by("reasoning");
   const from = heard.find((item) => item.at)?.at;
-  const said = [...earlier.filter((item) => item !== null).filter((item) => item.at && (from == null || item.at < from)), ...heard].filter((item) => !item.at || item.at >= (startedAt ?? 0)).filter((item, i, all) => item.text && item.text !== all[i - 1]?.text);
+  const said = readable([...earlier.filter((item) => item !== null).filter((item) => item.at && (from == null || item.at < from)), ...heard], lang, (item) => item.text).filter((item) => !item.at || item.at >= (startedAt ?? 0)).filter((item, i, all) => item.text && item.text !== all[i - 1]?.text);
   return { run: projection.runId ?? null, doing: doingOf(projection, messages, lang), now: said.at(-1) ?? null, before: said.at(-2) ?? null };
 };
 var askedIn = ({ entries }) => entries.filter((entry) => entry.role === "user").map((entry) => entry.text).reverse();
 var liveChat = ({ entries }, updatedAt, lang = "ko") => {
   const asked = entries.findLastIndex((entry) => entry.role === "user");
-  const said = entries.slice(asked + 1).findLast((entry) => entry.role === "assistant" && readable(entry.text, lang));
-  const last = entries.at(-1), tool = last?.kind === "tool" && last.state === "running" ? last : null;
-  return { run: null, doing: { kind: tool ? toolKind(tool.name) : "think", since: updatedAt ?? null }, now: said ? { text: spoken(said.text), at: null } : null, before: null };
+  const said = readable(entries.slice(asked + 1).filter((entry) => entry.role === "assistant"), lang, (entry) => entry.text).at(-1);
+  const last = entries.at(-1), tool = (last?.kind === "tool" ? [last] : last?.tools ?? []).find((item) => item.state === "running");
+  return { run: null, doing: { kind: tool ? toolKind(tool.name) : last ? "think" : "busy", since: updatedAt ?? null }, now: said ? { text: spoken(said.text), at: null } : null, before: null };
 };
 
 // src/work/helpers.ts
@@ -3417,11 +3645,12 @@ var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () =
   if (read)
     seen(chat.id, read);
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id };
-  const asked = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }));
+  const heard = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }));
+  const asked = heard?.kind === "direct" && isMates(chat) ? { ...heard, kind: "message" } : heard;
   const at = asked && ["schedule", "direct"].includes(asked.kind) ? asked.at ?? watch.startOf({ bot: bot.id, chat: chat.id, asked }, Date.now()) : null;
   const title = asked && (chat.home || asked.kind === "schedule") ? asked.title : chat.home ? "" : mask(chat.title);
   const moved = signal?.at(chat.id) ?? session.updatedAt ?? null;
-  const live = read ? liveChat(read, moved, lang) : { run: null, doing: null, now: null, before: null };
+  const live = liveChat(read ?? { entries: [] }, moved, lang);
   const sure = asked && (!asked.long || at !== null);
   const helpers = helpersOf(signal, chat.id), doing = needsHuman(session.state) ? { kind: "blocked", since: moved } : waitingOn(live.doing, helpers, !!signal?.behind(chat.id));
   return { ...live, doing, helpers, id: chat.id, bot: bot.id, host: bot.host, kind: "chat", title, home: !!chat.home, agent: session.agent ?? "", where: "", state: "working", at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {} } : null };
@@ -3489,7 +3718,7 @@ var readJob = async (job, lang, signal = null, { read = get, room = roomNow } = 
 // src/work/sessions.ts
 var NAMES_MS = 20000;
 var BEAT_MS = 12000;
-var named = new Map;
+var named2 = new Map;
 var latest = new Map;
 var readSessions = async (host, now = Date.now(), read = get, signal = null) => {
   const old = latest.get(host);
@@ -3500,14 +3729,14 @@ var readSessions = async (host, now = Date.now(), read = get, signal = null) => 
   return found;
 };
 var receive2 = async (host, now, read, signal) => {
-  const old = named.get(host);
+  const old = named2.get(host);
   if (old && now - old.at < (signal ? SAFE_MS : NAMES_MS)) {
     const [{ agents, truncated }, ...held] = await Promise.all([read(READS.working(), host), read(READS.asking("waiting"), host), read(READS.asking("blocked"), host)]), asking = held.flatMap((item) => item.agents), known = new Set(old.names.map(({ id }) => id));
     if (now - old.at < NAMES_MS || [...agents, ...asking].every((agent) => known.has(agent.orcaSessionId)))
       return { working: agents, asking, names: old.names, truncated: !!truncated || old.truncated };
   }
   const { agents, truncated } = await read(READS.sessions(), host), names = agents.map(({ orcaSessionId, title, worktreeId }) => ({ id: orcaSessionId, title, where: worktreeId }));
-  named = put(named, host, { at: now, names, truncated: !!truncated });
+  named2 = put(named2, host, { at: now, names, truncated: !!truncated });
   return { working: agents.filter((agent) => agent.state === "working"), asking: agents.filter((agent) => needsHuman(agent.state)), names, truncated: !!truncated };
 };
 
@@ -3695,7 +3924,7 @@ var heardBy = async (hosts, linked) => {
 };
 var pickedIn = (input) => GROUPS2.parse(input).groups.flatMap((group) => group.bots);
 var readFlow = async (input) => {
-  const { groups, lang } = GROUPS2.parse(input), { bots: all, offline, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots));
+  const { groups, lang } = GROUPS2.parse(input), { bots: all, offline, off, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots));
   const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))];
   const readOne = (host) => reach(host, () => readHost(host, picked.filter((bot) => bot.host === host), all, lang), () => get(READS.working(), host)).catch((error) => {
     console.error("컴퓨터 하나를 읽지 못했습니다:", messageOf(error));
@@ -3713,12 +3942,13 @@ var readFlow = async (input) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === "chat" ? item.sign : null }));
     return { id: group.id, members, works, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside: ready.flatMap((item) => outsideOf(members, item.outside, linked)) };
   });
-  const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now();
+  const heard = await heardBy(ready, new Set(own.flatMap(linkedIn2))), now = Date.now();
   return {
     at: now,
     truncated: ready.some((item) => item.truncated),
     partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
     offline: [...new Set([...offline, ...away])],
+    off: off.filter((host) => hosts.includes(host)),
     people: all.map(({ about: _about, ...bot }) => bot),
     hosts: machines,
     groups: own.map((group) => ({
@@ -3734,17 +3964,18 @@ var readFlow = async (input) => {
 
 // src/index.ts
 var RECENT_MS2 = 120000;
-var FACE = object({ id: string2() });
-var roster = () => once("bots", readRoster).catch(failing("봇 목록 조회 실패"));
+var FACE = object({ id: string2(), from: _default(number2().check(int(), _gte(0)), 0) });
+var roster = (maxAge) => once("bots", () => readRoster(maxAge)).catch(failing("봇 목록 조회 실패"));
+var CHOOSING_MS = 5000;
 var botOf2 = async (id) => (await roster()).bots.find((bot) => bot.id === id);
 var src_default = (orca) => {
   const watch = watchAsks(orca);
   keepTeams(orca);
   let last = null;
-  orca.panels.handle("bots.list", roster);
+  orca.panels.handle("bots.list", () => roster(CHOOSING_MS));
   orca.panels.handle("bots.face", async (input) => {
-    const { id } = FACE.parse(input), bot = await botOf2(id);
-    return bot ? once(`face ${id}`, () => faceOf(id, bot.host)).catch(failing("봇 얼굴 조회 실패")) : { image: null, emoji: null };
+    const { id, from } = FACE.parse(input), bot = await botOf2(id);
+    return bot ? once(`face ${id} ${from}`, () => facePart(id, from, () => faceOf(id, bot.host))).catch(failing("봇 얼굴 조회 실패")) : { image: null, emoji: null };
   });
   orca.panels.handle("chat.open", async (input) => {
     const { bot: id, chat, item, dispatch } = OPEN.parse(input), bot = await botOf2(id);
