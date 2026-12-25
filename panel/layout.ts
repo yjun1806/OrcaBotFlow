@@ -7,8 +7,10 @@ export const everyone = ({ bots, outside }: Pick<GroupFlow, 'bots' | 'outside'>)
 const STILL = new Set(['wait', 'gone', 'blocked', 'limit'])
 export const moving = (work: Work): boolean => !!work.doing && !STILL.has(work.doing.kind)
 export const blocked = (work: Work): boolean => work.doing?.kind === 'blocked'
-/** 뒤에서 돌린 명령이나 맡긴 하위 작업의 결과를 기다리는 일. 카드의 표시와 줄이 멈춘 모양이 된다. */
-const HELD = new Set(['background', 'delegate'])
+/** 사람이 답하거나 승인해야 이어지는 일. 같은 대화에서 봇이 따로 올린 질문이 있으면 그것으로 충분하다. */
+export const stuckIn = ({ asks, work }: Pick<BotFlow, 'asks' | 'work'>): Work[] => { const asked = new Set(asks.map((ask) => ask.chat)); return work.filter((item) => blocked(item) && !asked.has(item.id)) }
+/** 뒤에서 돌린 명령이나 맡긴 하위 작업의 결과, 일을 맡긴 봇의 답을 기다리는 일. 카드의 표시와 줄이 멈춘 모양이 된다. */
+const HELD = new Set(['background', 'delegate', 'asks'])
 export const held = (work: Work): boolean => !!work.doing && HELD.has(work.doing.kind)
 
 const PASSES = 3 // 지난 일은 짧게, 마지막에 넘긴 것만

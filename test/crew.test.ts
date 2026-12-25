@@ -31,7 +31,7 @@ test('맡은 일과 지금 쓰는 도구의 종류만 내보내고, 명령의 �
   const signal = signalFrom([kid('1', { operation: { toolName: 'Bash', input: 'cat 비밀.txt' } }), kid('2', { description: ' ', operation: undefined }), kid('3', { description: undefined, name: undefined, operation: { toolName: '새 도구' } }), kid('4', { state: 'waiting' }), kid('5', { state: 'blocked' }), kid('6', { operation: '다른 모양', firstObservedAt: undefined, description: 'token ghp_abcdefghijklmnopqrstuvwxyz0123456789 확인' })])
   const helpers = helpersOf(signal, 's'), by = new Map(helpers.map((item) => [item.id, item]))
   assert.deepEqual(by.get('1'), { id: '1', title: '맡은 일 1', doing: 'command', since: NOW - 5 * MIN })
-  assert.deepEqual(['2', '3', '4', '5', '6'].map((id) => by.get(id)?.doing), [null, 'tool', 'wait', 'blocked', null])
+  assert.deepEqual(['2', '3', '4', '5', '6'].map((id) => by.get(id)?.doing), [null, 'tool', 'blocked', 'blocked', null])
   assert.deepEqual(['2', '3'].map((id) => by.get(id)?.title), ['이름', 'web-fetch'])
   assert.equal(by.get('6')?.since, null)
   assert.ok(!JSON.stringify(helpers).includes('비밀') && !JSON.stringify(helpers).includes('ghp_'))
@@ -68,7 +68,6 @@ test('작업과 대화가 저마다 부른 하위 에이전트를 담는다', as
   const job = { id: 'j1', bot: 'b', host: 'h', title: '시험', agent: 'claude', where: '', state: 'working', at: NOW - MIN, dispatch: 'd1', note: null, source: null } as unknown as Parameters<typeof readJob>[0]
   const found = await readJob(job, 'ko', signalFrom([kid('1')], { status: 'idle' }), { read, room: () => false })
   assert.deepEqual([found.helpers?.map(({ id }) => id), found.doing?.kind], [['1'], 'delegate'])
-  assert.equal((await readJob({ ...job, id: 'j2', state: 'blocked' }, 'ko', signalFrom([kid('1')]), { read })).helpers, undefined)
   const chat = { id: 's', title: '대화', home: false, closed: false, lastActivityAt: null, lastAsked: null }, session = { orcaSessionId: 's', paneKey: null, title: null, worktreeId: null, hostId: null, agent: 'claude', state: 'working', updatedAt: NOW }
   const entries = [{ kind: 'message', role: 'user', text: '나눠서 시험해 줘' }, { kind: 'message', role: 'assistant', text: '둘로 나눠 맡겼습니다.' }], ask = (async ({ shape }: Parameters<Reader>[0]) => shape.parse({ entries })) as Reader
   const talk = (children: unknown, status: string) => readChat({ bot: { id: 'b', host: 'h' }, chat, session }, { known: [], runs: [] }, 'ko', undefined, signalFrom(children, { status }), ask)

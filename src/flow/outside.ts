@@ -30,8 +30,8 @@ export const sentOut = ({ letters, jobs, sessionBot, picked, now }: Sent): Reado
 
 let owners: ReadonlyMap<string, string | null> = new Map() // 대화의 주인은 바뀌지 않는다. 봇의 것이 아니면 null이다
 /** 대화가 어느 봇의 것인지. 봇의 대화는 그 봇의 공간에 놓이므로, 처음 보는 대화가 있을 때만 공간의 목록을 한 번 읽는다. */
-const ownersOf = async (host: string, chats: readonly string[], { working, names }: Pick<Sessions, 'working' | 'names'>, all: readonly Bot[], read: Reader): Promise<Map<string, string>> => {
-  const where = new Map([...names.map(({ id, where }) => [id, where] as const), ...working.map((agent) => [agent.orcaSessionId, agent.worktreeId] as const)]), fresh = chats.filter((chat) => !owners.has(chat) && where.get(chat))
+const ownersOf = async (host: string, chats: readonly string[], { working, asking, names }: Pick<Sessions, 'working' | 'asking' | 'names'>, all: readonly Bot[], read: Reader): Promise<Map<string, string>> => {
+  const where = new Map([...names.map(({ id, where }) => [id, where] as const), ...[...working, ...asking].map((agent) => [agent.orcaSessionId, agent.worktreeId] as const)]), fresh = chats.filter((chat) => !owners.has(chat) && where.get(chat))
   if (fresh.length) {
     const { worktrees } = await read(READS.spaces(), host), homes = new Map(worktrees.flatMap(({ worktreeId, bot, botHome }) => (bot && botHome ? [[worktreeId, bot] as const] : []))), byName = new Map(all.filter((bot) => bot.host === host).map((bot) => [bot.name, bot.id]))
     owners = tail(fresh.reduce((map, chat) => put(map, chat, byName.get(homes.get(where.get(chat) ?? '') ?? '') ?? null), owners), 500)
@@ -44,13 +44,13 @@ const chatOf = ({ chats }: Pick<BotLists, 'chats'>, title: string | null | undef
   return chat && !other && !chat.home ? chat.id : null
 }
 
-type Where = Sent & { host: string; all: readonly Bot[]; sessions: Pick<Sessions, 'working' | 'names'>; planned: Plans; lang: Lang; signal: Signal | null }
+type Where = Sent & { host: string; all: readonly Bot[]; sessions: Pick<Sessions, 'working' | 'asking' | 'names'>; planned: Plans; lang: Lang; signal: Signal | null }
 /** 메시지를 받은 봇의 대화와, 받은 뒤에 시작한 작업을 읽는다. 읽지 못해도 고른 봇은 그대로 보인다. */
 export const readOutside = async ({ host, all, sessions, planned, lang, signal, ...sent }: Where, read: Reader = get): Promise<Outside> => {
   const since = sentOut(sent)
   if (!since.size) return NOBODY
   try {
-    const owned = await ownersOf(host, [...since.keys()], sessions, all, read), ids = new Set(owned.values()), byId = new Map(sessions.working.map((agent) => [agent.orcaSessionId, agent]))
+    const owned = await ownersOf(host, [...since.keys()], sessions, all, read), ids = new Set(owned.values()), byId = new Map([...sessions.working, ...sessions.asking].map((agent) => [agent.orcaSessionId, agent]))
     const bots = await pool(all.filter((bot) => ids.has(bot.id) && !sent.picked.has(bot.id)), 4, (bot) => readBot(bot, signal)), first = (bot: BotLists) => Math.min(...bot.chats.map((chat) => since.get(chat.id) ?? Infinity))
     const talks = bots.flatMap((bot) => bot.chats.flatMap((chat) => { const session = since.has(chat.id) && byId.get(chat.id); return session ? [{ bot, chat, session }] : [] })), jobs = bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job) && (job.at ?? 0) >= first(bot) - LATE))
     const [chats, works] = await Promise.all([pool(talks, 4, (talk) => readChat(talk, planned, lang, undefined, signal)), pool(jobs, 4, (job) => readJob(job, lang, signal))])

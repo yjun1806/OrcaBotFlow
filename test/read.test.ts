@@ -92,14 +92,14 @@ test('오래된 메시지 앞이 한참 비어 있어도 같은 것을 되풀이
   for (let i = 0; i < 8; i++) { await readMail('라', read); await reachBack('라', since, read) }
   assert.deepEqual(asked.filter((limit) => limit > 300), [1_000])
 })
-test('세션은 가끔만 모두 받고 그 사이에는 일하는 것만 받는다', async () => {
-  const asked: string[] = [], agents = [{ orcaSessionId: '1', title: '가', state: 'working' }, { orcaSessionId: '2', title: '나', state: 'done' }]
-  const read: Reader = async ({ params, shape }) => { const { state } = z.object({ state: z.optional(z.string()) }).parse(params); asked.push(state ?? '모두'); return shape.parse({ agents: state ? agents.slice(0, 1) : agents }) }
+test('세션은 가끔만 모두 받고 그 사이에는 일하는 것과 사람을 기다리는 것만 받는다', async () => {
+  const asked: string[] = [], agents = [{ orcaSessionId: '1', title: '가', state: 'working' }, { orcaSessionId: '2', title: '나', state: 'done' }, { orcaSessionId: '3', title: '다', state: 'waiting' }, { orcaSessionId: '4', title: '라', state: 'blocked' }]
+  const read: Reader = async ({ params, shape }) => { const { state } = z.object({ state: z.optional(z.string()) }).parse(params); asked.push(state ?? '모두'); return shape.parse({ agents: agents.filter((agent) => !state || agent.state === state) }) }
   const [first, second] = [await readSessions('다', 0, read), await readSessions('다', 3_000, read)]
-  assert.deepEqual([first.working, first.names], [second.working, second.names])
-  assert.deepEqual(first.names.map((item) => item.title), ['가', '나'])
+  assert.deepEqual([first.working, first.asking, first.names], [second.working, second.asking, second.names])
+  assert.deepEqual([first.working, first.asking, first.names].map((list) => list.map((item) => item.title)), [['가'], ['다', '라'], ['가', '나', '다', '라']])
   await readSessions('다', 21_000, read)
-  assert.deepEqual(asked, ['모두', 'working', '모두'])
+  assert.deepEqual(asked, ['모두', 'working', 'waiting', 'blocked', '모두'])
 })
 test('꺼진 컴퓨터는 두 번째부터 기다리지 않고, 응답이 돌아오면 다시 읽는다', async () => {
   let on = false, runs = 0

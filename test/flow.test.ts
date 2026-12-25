@@ -116,7 +116,7 @@ test('예약, 직접 시킨 일, 보고, 다른 곳에서 온 메시지를 가�
 })
 test('다음 예약은 켜져 있고 조건이 없는 것 가운데 가장 이른 것이다', () => {
   const plan = { bot: 'b', enabled: true, checks: false }, plans = [{ ...plan, name: '늦음', next: 90 }, { ...plan, name: '이름', next: 60 }, { ...plan, name: '꺼짐', next: 55, enabled: false }, { ...plan, name: '조건', next: 52, checks: true }, { ...plan, name: '지남', next: 40 }]
-  assert.deepEqual([nextOf(plans, 'b', 50), nextOf(plans, 'a', 50)], [{ at: 60, title: '이름' }, null])
+  assert.deepEqual([nextOf(plans, { id: 'b' }, 50), nextOf(plans, { id: 'a' }, 50), nextOf(plans, { id: 'b', paused: true }, 50)], [{ at: 60, title: '이름' }, null, null])
 })
 const asking = (text: string): Asked => { const asked = askedOf({ texts: [text], bot: 'b', chat: 'c', plans: [], runs: [] }); assert.ok(asked); return asked }
 test('직접 시킨 일의 시각은 지켜보던 중에 시작했을 때만 안다', () => {

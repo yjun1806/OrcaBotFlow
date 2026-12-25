@@ -91,7 +91,7 @@ test('일을 시작하거나 멈춘 에이전트가 없으면 세션 목록과 �
   assert.equal(await ask(3_000, 1), first)
   assert.equal(sessions.asked.length, 1)
   await ask(6_000, 2); await ask(19_000, 2)
-  assert.equal(sessions.asked.length, 3, '일을 시작하거나 멈췄거나, 한동안 묻지 않았으면 다시 묻는다')
+  assert.equal(sessions.asked.length, 7, '일을 시작하거나 멈췄거나, 한동안 묻지 않았으면 일하는 것과 사람을 기다리는 것을 다시 묻는다')
   const mail = reader({ 'orchestration.inbox': { messages: [] } }), look = (now: number, rev: number, turn: number) => readMail('소식', mail.read, signal(rev, turn), now)
   await look(10_000, 1, 1); await look(13_000, 1, 1); await look(16_000, 2, 1)
   assert.equal(mail.asked.length, 1, '하던 일을 계속하는 동안에는 드물게 읽는다')

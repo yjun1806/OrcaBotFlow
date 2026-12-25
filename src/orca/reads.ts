@@ -18,10 +18,12 @@ export const READS = {
   bots: () => read(SHAPES.bots, 'bots.roster', { allComputers: true }, 'bot', 'list'),
   chats: ({ id, name }: Who) => read(SHAPES.chats, 'bots.chats', { excludeWorkers: true, botId: id }, 'bot', 'chats', botArg(name)),
   jobs: ({ id, name }: Who) => read(SHAPES.jobs, 'bots.work.list', { botId: id }, 'bot', 'work', 'list', botArg(name)),
-  asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 20 }, 'bot', 'item', 'list', botArg(name), '--status', 'needs_you', '--limit', '20'),
+  asks: ({ id, name }: Who) => read(SHAPES.asks, 'bots.items.list', { botId: id, statuses: ['needs_you'], limit: 100 }, 'bot', 'item', 'list', botArg(name), '--status', 'needs_you', '--limit', '100'),
   waits: ({ id, name }: Who) => read(SHAPES.waits, 'bots.items.list', { botId: id, statuses: ['waiting'], limit: 5 }, 'bot', 'item', 'list', botArg(name), '--status', 'waiting', '--limit', '5'),
   sessions: () => read(SHAPES.sessions, 'agent.list', {}, 'agent', 'list'),
   working: () => read(SHAPES.sessions, 'agent.list', { state: 'working' }, 'agent', 'list', '--state', 'working'),
+  /** 사람을 기다리는 세션. 에이전트마다 둘 중 하나로 적혀 둘 다 물어야 한다. */
+  asking: (state: 'waiting' | 'blocked') => read(SHAPES.sessions, 'agent.list', { state }, 'agent', 'list', '--state', state),
   states: () => read(SHAPES.states, 'worktree.ps', { limit: 10_000 }, 'worktree', 'ps', '--limit', '10000'),
   spaces: () => read(SHAPES.spaces, 'worktree.ps', { limit: 10_000 }, 'worktree', 'ps', '--limit', '10000'),
   worker: (dispatch: string) => read(SHAPES.worker, 'orchestration.workerShow', { dispatch }, 'orchestration', 'worker-show', '--dispatch', dispatch, '--full'),

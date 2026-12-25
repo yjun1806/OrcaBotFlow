@@ -1,13 +1,12 @@
 import type { Signal } from '../orca/signal.ts'
 import type { Doing, DoingKind, Helper } from '../types.ts'
 import { mask } from '../util/text.ts'
-import { toolKind } from './live.ts'
+import { needsHuman, toolKind } from './live.ts'
 
-const STOPPED: Readonly<Record<string, DoingKind>> = { waiting: 'wait', blocked: 'blocked' }
 /** 이 에이전트가 부른 하위 에이전트가 맡은 일과 지금 하는 동작. 동작은 도구의 종류만 내보내고, 명령의 내용은 내보내지 않는다. */
 export const helpersOf = (signal: Signal | null, key: string | null | undefined): Helper[] =>
   (signal?.kids(key) ?? []).map(({ id, state, description, name, agentType, operation, firstObservedAt }) => ({
-    id, title: mask([description, name, agentType].find((text) => text?.trim())), doing: STOPPED[state] ?? (operation?.toolName ? toolKind(operation.toolName) : null), since: firstObservedAt ?? null
+    id, title: mask([description, name, agentType].find((text) => text?.trim())), doing: needsHuman(state) ? 'blocked' as const : operation?.toolName ? toolKind(operation.toolName) : null, since: firstObservedAt ?? null
   }))
 
 const HELD = new Set<DoingKind>(['wait', 'background'])

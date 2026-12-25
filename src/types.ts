@@ -2,10 +2,10 @@
 export type Lang = 'ko' | 'en'
 
 export type Said = { text: string; at: number | null }
-export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'background' | 'think' | 'limit'
+export type DoingKind = 'command' | 'edit' | 'read' | 'delegate' | 'web' | 'tool' | 'wait' | 'gone' | 'blocked' | 'asks' | 'background' | 'think' | 'limit'
 /** 사용 한도에 걸려 멈춘 것. at은 한도가 풀리거나 이어서 할 때, auto는 Orca가 알아서 이어서 하는지다. open은 계정을 바꾸어 그때를 기다리지 않고 지금 이어서 할 수 있는 것이다. */
 export type Limit = { at: number; auto: boolean; open?: boolean }
-/** limit은 한도에 걸린 일에만 있고, 언제 풀리는지 모르면 없다. */
+/** blocked는 사람이 답하거나 승인해야 이어지는 것, asks는 작업이 자기를 맡긴 봇에게 묻고 기다리는 것이다. limit은 한도에 걸린 일에만 있고, 언제 풀리는지 모르면 없다. */
 export type Doing = { kind: DoingKind; since: number | null; note?: string; limit?: Limit }
 /** 봇이 부른 하위 에이전트. doing은 지금 쓰는 도구에서 읽은 동작으로, Orca가 알려 주지 않으면 null이다. since는 Orca가 처음 본 때다. */
 export type Helper = { id: string; title: string; doing: DoingKind | null; since: number | null }
@@ -47,7 +47,8 @@ export type Work = Omit<Live, 'run'> & {
   helpers?: Helper[]
 }
 
-export type Bot = { id: string; name: string; about: string; host: string; look: string }
+/** paused는 사람이 봇을 일시정지한 것이다. 그동안에는 예약이 실행되지 않는다. */
+export type Bot = { id: string; name: string; about: string; host: string; look: string; paused?: boolean }
 /** 연결된 컴퓨터는 Orca에 등록된 이름을, 이 컴퓨터는 운영체제의 종류만 담는다. */
 export type Machine = { id: string; name?: string; os?: string }
 export type Face = { image: string | null; emoji: string | null }

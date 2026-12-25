@@ -1,4 +1,4 @@
-import type { Asked, AskedKind, Next } from '../types.ts'
+import type { Asked, AskedKind, Bot, Next } from '../types.ts'
 import { limitNotice } from '../mail/notices.ts'
 import { put } from '../util/maps.ts'
 import { bodyOf, mask, spoken, subject } from '../util/text.ts'
@@ -50,8 +50,8 @@ const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>)
   return outside ? said(outside[1]?.includes('(your owner)') ? 'direct' : 'message', outside[2] ?? '') : typed(text)
 }
 
-/** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰므로 알리지 않는다. */
-export const nextOf = (plans: readonly Omit<Plan, 'id' | 'prompt'>[], bot: string, now: number): Next | null => plans.filter((plan) => plan.bot === bot && plan.enabled && !plan.checks && plan.next > now)
+/** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰고, 일시정지한 봇의 예약은 실행되지 않으므로 알리지 않는다. */
+export const nextOf = (plans: readonly Omit<Plan, 'id' | 'prompt'>[], { id, paused }: Pick<Bot, 'id' | 'paused'>, now: number): Next | null => plans.filter((plan) => !paused && plan.bot === id && plan.enabled && !plan.checks && plan.next > now)
   .map((plan) => ({ at: plan.next, title: mask(plan.name, 60) })).sort((a, b) => a.at - b.at)[0] ?? null
 
 const WATCH_MS = 15_000
