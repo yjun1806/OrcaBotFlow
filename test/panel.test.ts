@@ -21,7 +21,7 @@ import { rulesOf, type Shade, shadesIn, share, tone } from '../panel/tones.ts'
 const pass = (from: string, to: string, more: Partial<Pass> = {}): Pass => ({ id: `${from}>${to}`, from, to, run: null, kind: 'handoff', title: '맥락', body: null, at: 1, job: null, ...more })
 const work = (id: string, more: Partial<Work> = {}): Work => ({ id, kind: 'job', title: `일 ${id}`, agent: 'claude', where: '', state: 'working', at: null, doing: { kind: 'think', since: null }, now: null, before: null, by: null, got: [], ...more })
 const bot = (id: string, ...works: Work[]): BotFlow => ({ id, seen: null, asks: [], waits: [], held: 0, next: null, work: works })
-const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], ...more })
+const group = (bots: BotFlow[], more: Partial<GroupFlow> = {}): GroupFlow => ({ id: 'g', told: [], handoffs: [], bots, unread: [], outside: [], ...more })
 const layout = (item: GroupFlow) => layoutOf(item, 400)
 
 const AT = new Date(2026, 0, 2, 9, 30).getTime(), said = (id: string, text: string, more: Partial<Told> = {}): Told => ({ id, bot: '1', chat: 'c', text, at: AT - 60_000, exact: true, ...more })

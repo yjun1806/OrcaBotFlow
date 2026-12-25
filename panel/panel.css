@@ -383,9 +383,11 @@ ol .who { vertical-align: bottom; }
 footer { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--s3); margin-top: var(--s1); }
 footer > * { grid-column: 1 / -1; }
 /* 멈춘 봇: 봇마다 두 줄. 윗줄은 누가 얼마나, 아랫줄은 무엇을 기다리는지다. */
+/* 그룹 밖에 맡긴 일: 카드는 그룹의 것과 같고, 위의 여백과 제목으로 갈라 둔다. */
+.outside { margin: var(--s4) 0 var(--s2); }
 .stops { margin-bottom: var(--s1); }
-.stops > h3 { display: flex; align-items: center; gap: var(--s1); min-height: var(--h1); color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w2); }
-.stops > h3 > .icon { width: var(--i1); height: var(--i1); }
+:is(.stops, .outside) > h3 { display: flex; align-items: center; gap: var(--s1); min-height: var(--h1); color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w2); }
+:is(.stops, .outside) > h3 > .icon { width: var(--i1); height: var(--i1); }
 .stop { margin-top: var(--s1); }
 .stop > button { display: block; width: 100%; }
 .stop .name { min-height: var(--l1); }
@@ -461,7 +463,7 @@ button.fade { transition: var(--fade), var(--touch); }
 .still :is(.fade, .pop, .state, .said, .told > button) { transition: none; animation: none; }
 /* 처음 나올 때: 줄이 내려오는 동안 카드가 위에서부터 차례로 올라온다. */
 .intro .bot.fade { animation: rise calc(var(--t2) * 1.4) var(--ease) calc(var(--t2) * .5 + var(--i, 0) * 45ms) backwards; }
-.intro :is(.asks, .stops).fade { animation: rise calc(var(--t2) * 1.4) var(--ease) backwards; }
+.intro :is(.asks, .outside, .stops).fade { animation: rise calc(var(--t2) * 1.4) var(--ease) backwards; }
 .intro .told > button { animation: spring var(--t2) var(--pop) var(--t1) backwards; }
 
 /* 멈춘 화면과 화면 밖으로 나간 그룹에서는 늘 움직이던 것이 선다. */

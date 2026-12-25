@@ -8,8 +8,8 @@ import { asksOf, waitsOf } from './asks.ts'
 import type { Sessions } from './sessions.ts'
 import { workerNow } from './workers.ts'
 
-/** Orca에 적힌 작업 하나. at은 시작한 때다. */
-export type Job = { id: string; bot: string; host: string; title: string; note: Said | null; agent: string; where: string; state: string; at: number | null; dispatch: string | null }
+/** Orca에 적힌 작업 하나. at은 시작한 때, source는 작업을 나눠 준 대화의 제목이다. */
+export type Job = { id: string; bot: string; host: string; title: string; note: Said | null; agent: string; where: string; state: string; at: number | null; dispatch: string | null; source?: string | null }
 export type BotLists = { id: string; host: string; partial: boolean; asksRead: boolean; chats: RawChat[]; asks: Ask[]; waits: Wait[]; held: number; seen: number | null; jobs: Job[] }
 
 const ENDED = new Set(['completed', 'done', 'failed', 'stopped', 'canceled', 'cancelled'])
@@ -40,7 +40,7 @@ const readJobs = async ({ id, name, host }: Who): Promise<Job[] | null> => {
   const work = await get(READS.jobs({ id, name }), host).catch(() => null)
   return work && work.items.flatMap((job) => (job.state ? [{ // 상태가 없는 것은 아직 시작하지 않은 자리다
     id: job.id, bot: id, host, title: mask(job.title), note: job.progressNote ? { text: spoken(job.progressNote, 240), at: job.progressUpdatedAt ?? null } : null,
-    agent: job.agent ?? '', where: mask(job.workspace), state: job.state, at: job.startedAt ?? null, dispatch: job.dispatchId ?? null
+    agent: job.agent ?? '', where: mask(job.workspace), state: job.state, at: job.startedAt ?? null, dispatch: job.dispatchId ?? null, source: job.source?.title ?? null
   }] : []))
 }
 /** 사람에게 묻는 일과 기다리는 일. 묻는 일을 읽으면 상태마다 몇 건인지도 함께 오므로, 그 수가 그대로면 기다리는 일은 다시 읽지 않는다. */

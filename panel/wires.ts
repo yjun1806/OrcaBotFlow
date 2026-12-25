@@ -51,8 +51,8 @@ const measure = (box: HTMLElement, layout: Layout) => {
     // 여러 봇을 모은 줄은 나머지 봇의 줄까지만 간다. 그 아래에 펼친 봇은 줄기에서 저마다 갈라진다.
     return { ...lane, ...(lane.id === MORE ? { dots: [], last: head + FACE / 2 + EDGE, live: lane.jobs.some((work) => !held(work)) ? head + FACE / 2 + EDGE : null } : dotsOf(lane.jobs, head)), started, head }
   })
-  // 위의 얼굴에서 내려오는 줄이 없는 카드. 혼자 일하는 봇과, 나머지 줄 아래에 펼친 봇이다.
-  const alone = [...layout.alone.map((lane) => ({ ...lane, joined: false })), ...layout.folded].flatMap(({ id, jobs, joined }) => { const head = heads.get(id); return head == null ? [] : [{ id, joined, head, ...dotsOf(jobs, head) }] })
+  // 위의 얼굴에서 내려오는 줄이 없는 카드. 혼자 일하는 봇, 그룹 밖의 봇, 나머지 줄 아래에 펼친 봇이다.
+  const alone = [...[...layout.alone, ...layout.outside].map((lane) => ({ ...lane, joined: false })), ...layout.folded].flatMap(({ id, jobs, joined }) => { const head = heads.get(id); return head == null ? [] : [{ id, joined, head, ...dotsOf(jobs, head) }] })
   // 카드가 없는 봇에게 넘긴 맥락은 「지금」 선까지만 간다.
   const cardOf = (bot: string) => alone.find((item) => item.id === bot && item.joined) ?? busy.find((item) => item.bots.includes(bot))
   const pathTo = (bot: string, job: string | null) => {

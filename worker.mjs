@@ -2176,7 +2176,7 @@ var SHAPES = {
     unreachable: nullish2(list({ name: s }))
   }),
   chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
-  jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n }) }),
+  jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n, source: _catch(maybe({ title: text }), null) }) }),
   asks: object({ items: list({
     uid: s,
     number: n,
@@ -2227,6 +2227,7 @@ var READS = {
   sessions: () => read(SHAPES.sessions, "agent.list", {}, "agent", "list"),
   working: () => read(SHAPES.sessions, "agent.list", { state: "working" }, "agent", "list", "--state", "working"),
   states: () => read(SHAPES.states, "worktree.ps", { limit: 1e4 }, "worktree", "ps", "--limit", "10000"),
+  spaces: () => read(SHAPES.spaces, "worktree.ps", { limit: 1e4 }, "worktree", "ps", "--limit", "10000"),
   worker: (dispatch) => read(SHAPES.worker, "orchestration.workerShow", { dispatch }, "orchestration", "worker-show", "--dispatch", dispatch, "--full"),
   inbox: (limit) => read(SHAPES.inbox, "orchestration.inbox", { limit }, "orchestration", "inbox", "--full", "--limit", String(limit)),
   output: (dispatch, limit) => read(SHAPES.output, "orchestration.workerRead", { dispatch, limit }, "orchestration", "worker-read", "--dispatch", dispatch, "--limit", String(limit)),
@@ -2687,7 +2688,8 @@ var readJobs = async ({ id, name, host }) => {
     where: mask(job.workspace),
     state: job.state,
     at: job.startedAt ?? null,
-    dispatch: job.dispatchId ?? null
+    dispatch: job.dispatchId ?? null,
+    source: job.source?.title ?? null
   }] : []);
 };
 var readItems = async ({ id, name, host }, old, now) => {
@@ -3183,6 +3185,8 @@ var show2 = (item) => {
   shown2.set(item, made);
   return made;
 };
+var passOf = (item, from, to) => ({ ...item, from, to, job: null });
+var REPLY = new Set(["answer", "done"]);
 var handoffs = ({ messages, jobs, sessionBot, aliases, now }) => {
   const resolve = resolver(messages, jobs, sessionBot);
   const all = messages.flatMap((message) => {
@@ -3198,7 +3202,12 @@ var handoffs = ({ messages, jobs, sessionBot, aliases, now }) => {
       const found = origins.get(id);
       return found ? show2(found) : null;
     },
-    toJob: (id) => (got.get(id) ?? []).map(show2)
+    toJob: (id) => (got.get(id) ?? []).map(show2),
+    byChat: (id) => {
+      const own = sessionBot.get(id), address = `orca_session_id:${id}`, sender = (item) => resolve(item.from, item.run).bot;
+      const last = own ? messages.filter((item) => item.to === address && item.title && !item.limited && !REPLY.has(item.kind) && (item.from.startsWith("orca_session_id:") || sender(item)) && sender(item) !== own).reduce((a, b) => a && a.at >= b.at ? a : b, null) : null, from = last && sender(last);
+      return own && last && from ? { pass: show2(passOf(last, from, own)), answered: messages.some((item) => item.from === address && item.to === last.from && item.at > last.at) } : null;
+    }
   };
 };
 
@@ -3264,31 +3273,6 @@ var reachBack = async (host, since, read = get) => {
   }
 };
 var mailOf = (host) => boxes.get(host)?.letters ?? [];
-
-// src/orca/room.ts
-var USAGE = object({ status: literal("ok"), rateLimits: catchall(object({ updatedAt: number2() }), unknown()) });
-var WINDOW2 = object({ usedPercent: number2(), resetsAt: nullish2(number2()) });
-var SAME_MS = 300000;
-var roomIn = (value, { at }, since) => {
-  const { data } = USAGE.safeParse(value);
-  if (!data || data.rateLimits.updatedAt < (since ?? 0))
-    return false;
-  const windows = Object.values(data.rateLimits).flatMap((item) => WINDOW2.safeParse(item).data ?? []);
-  return windows.length > 0 && windows.every(({ usedPercent, resetsAt }) => usedPercent < 100 && Math.abs((resetsAt ?? 0) - at) > SAME_MS);
-};
-var AGAIN_MS5 = 60000;
-var KEPT2 = 50;
-var rooms = new Map;
-var roomNow = ({ host, session, limit, since }, now, ask = call) => {
-  const key = `${host} ${limit.at}`, old = rooms.get(key);
-  if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS5)) {
-    once(`room ${key}`, async () => {
-      const open = await ask("agentSession.accountUsage", { sessionId: session }, host).then((value) => roomIn(value, limit, since), () => false);
-      rooms = tail(put(rooms, key, { at: now, open }), KEPT2);
-    });
-  }
-  return !!old?.open;
-};
 
 // src/work/live.ts
 var TOOLS = { Bash: "command", Edit: "edit", Write: "edit", MultiEdit: "edit", NotebookEdit: "edit", Read: "read", Grep: "read", Glob: "read", Task: "delegate", Agent: "delegate", WebSearch: "web", WebFetch: "web" };
@@ -3376,6 +3360,31 @@ var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () =
   return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: "chat", title, home: !!chat.home, agent: session.agent ?? "", where: "", state: "working", at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {} } : null };
 };
 
+// src/orca/room.ts
+var USAGE = object({ status: literal("ok"), rateLimits: catchall(object({ updatedAt: number2() }), unknown()) });
+var WINDOW2 = object({ usedPercent: number2(), resetsAt: nullish2(number2()) });
+var SAME_MS = 300000;
+var roomIn = (value, { at }, since) => {
+  const { data } = USAGE.safeParse(value);
+  if (!data || data.rateLimits.updatedAt < (since ?? 0))
+    return false;
+  const windows = Object.values(data.rateLimits).flatMap((item) => WINDOW2.safeParse(item).data ?? []);
+  return windows.length > 0 && windows.every(({ usedPercent, resetsAt }) => usedPercent < 100 && Math.abs((resetsAt ?? 0) - at) > SAME_MS);
+};
+var AGAIN_MS5 = 60000;
+var KEPT2 = 50;
+var rooms = new Map;
+var roomNow = ({ host, session, limit, since }, now, ask = call) => {
+  const key = `${host} ${limit.at}`, old = rooms.get(key);
+  if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS5)) {
+    once(`room ${key}`, async () => {
+      const open = await ask("agentSession.accountUsage", { sessionId: session }, host).then((value) => roomIn(value, limit, since), () => false);
+      rooms = tail(put(rooms, key, { at: now, open }), KEPT2);
+    });
+  }
+  return !!old?.open;
+};
+
 // src/work/jobs.ts
 var LONG2 = 24;
 var SHORT2 = 8;
@@ -3437,6 +3446,92 @@ var receive2 = async (host, now, read, signal) => {
   return { working: agents.filter((agent) => agent.state === "working"), names, truncated: !!truncated };
 };
 
+// src/flow/limits.ts
+var limitsOf = (bots, signal, now, room = roomNow) => new Map(bots.map(({ id, host, chats }) => {
+  const found = chats.flatMap((chat) => {
+    const limit = signal?.limit(chat.id, now), since = signal?.at(chat.id) ?? null;
+    return limit ? [{ ...limit, since, ...room({ host, session: chat.id, limit, since }, now) ? { open: true } : {} }] : [];
+  });
+  return [id, found.sort((a, b) => Number(!!b.open) - Number(!!a.open) || a.at - b.at)[0] ?? null];
+}));
+
+// src/flow/outside.ts
+var NOBODY = { bots: [], work: [], past: [], limits: new Map, links: new Map };
+var FAR2 = 12 * 3600000;
+var LATE2 = 60000;
+var SESSION2 = "orca_session_id:";
+var sentOut = ({ letters, jobs, sessionBot, picked, now }) => {
+  const resolve = resolver(letters, jobs, new Map(sessionBot)), mine = ({ bot }) => !!bot && picked.has(bot);
+  const out = letters.filter((item) => now - item.at < FAR2 && item.to.startsWith(SESSION2) && !mine(resolve(item.to, null)) && mine(resolve(item.from, item.run)));
+  return new Map(out.toSorted((a, b) => b.at - a.at).map((item) => [item.to.slice(SESSION2.length), item.at]));
+};
+var owners = new Map;
+var ownersOf = async (host, chats, { working, names }, all, read) => {
+  const where = new Map([...names.map(({ id, where }) => [id, where]), ...working.map((agent) => [agent.orcaSessionId, agent.worktreeId])]), fresh = chats.filter((chat) => !owners.has(chat) && where.get(chat));
+  if (fresh.length) {
+    const { worktrees } = await read(READS.spaces(), host), homes = new Map(worktrees.flatMap(({ worktreeId, bot, botHome }) => bot && botHome ? [[worktreeId, bot]] : [])), byName = new Map(all.filter((bot) => bot.host === host).map((bot) => [bot.name, bot.id]));
+    owners = tail(fresh.reduce((map, chat) => put(map, chat, byName.get(homes.get(where.get(chat) ?? "") ?? "") ?? null), owners), 500);
+  }
+  return new Map(chats.flatMap((chat) => {
+    const bot = owners.get(chat);
+    return bot ? [[chat, bot]] : [];
+  }));
+};
+var chatOf = ({ chats }, title) => {
+  const [chat, other] = title ? chats.filter((item) => item.title === title) : [];
+  return chat && !other && !chat.home ? chat.id : null;
+};
+var readOutside = async ({ host, all, sessions, planned, lang, signal, ...sent }, read = get) => {
+  const since = sentOut(sent);
+  if (!since.size)
+    return NOBODY;
+  try {
+    const owned = await ownersOf(host, [...since.keys()], sessions, all, read), ids = new Set(owned.values()), byId = new Map(sessions.working.map((agent) => [agent.orcaSessionId, agent]));
+    const bots = await pool(all.filter((bot) => ids.has(bot.id) && !sent.picked.has(bot.id)), 4, (bot) => readBot(bot, signal)), first = (bot) => Math.min(...bot.chats.map((chat) => since.get(chat.id) ?? Infinity));
+    const talks = bots.flatMap((bot) => bot.chats.flatMap((chat) => {
+      const session = since.has(chat.id) && byId.get(chat.id);
+      return session ? [{ bot, chat, session }] : [];
+    })), jobs = bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job) && (job.at ?? 0) >= first(bot) - LATE2));
+    const [chats, works] = await Promise.all([pool(talks, 4, (talk) => readChat(talk, planned, lang, undefined, signal)), pool(jobs, 4, (job) => readJob(job, lang, signal))]);
+    return {
+      bots,
+      work: [...works, ...chats],
+      past: bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null })),
+      limits: limitsOf(bots.flatMap((bot) => bot.chats.filter((chat) => since.has(chat.id)).map((chat) => ({ id: chat.id, host, chats: [chat] }))), signal, sent.now),
+      links: new Map(bots.flatMap((bot) => bot.jobs.flatMap((job) => {
+        const chat = chatOf(bot, job.source);
+        return chat ? [[job.id, chat]] : [];
+      })))
+    };
+  } catch (error) {
+    console.error("그룹 밖의 봇을 읽지 못했습니다:", messageOf(error));
+    return NOBODY;
+  }
+};
+var onIt = ({ asked, home }, { pass, answered }) => asked?.kind !== "direct" && asked?.kind !== "schedule" && (!answered && !home || asked?.kind === "message" && asked.text.startsWith(pass.title.replace(/…$/, "")));
+var DONE = new Set(["wait", "gone"]);
+var running2 = ({ doing }) => !!doing && !DONE.has(doing.kind);
+var outsideOf = (members, { bots, work, limits, links }, { byJob, byChat, toJob }) => {
+  const handed = (chat) => {
+    const found = chat ? byChat(chat) : null;
+    return found && members.includes(found.pass.from) ? found : null;
+  };
+  const given = (item) => {
+    if (!running2(item))
+      return [];
+    if (item.kind === "chat") {
+      const { run: _run, bot: _bot, host: _host, source: _source, sign: _sign, ...rest } = item, found = handed(item.id);
+      return found && onIt(item, found) ? [{ ...rest, title: found.pass.title, at: found.pass.at, asked: null, by: found.pass, got: [] }] : [];
+    }
+    const { run: _run, bot: _bot, host: _host, source: _source, ...rest } = item, known = byJob(item.id), from = handed(links.get(item.id))?.pass, by = known ?? (from && from.at <= (item.at ?? 0) + LATE2 ? from : null);
+    return by && members.includes(by.from) ? [{ ...rest, by, got: toJob(item.id) }] : [];
+  };
+  return bots.flatMap(({ id, seen, asks, chats }) => {
+    const open = new Set(chats.filter((chat) => !chat.home && handed(chat.id)?.answered === false).map((chat) => chat.id)), works = work.filter((item) => item.bot === id).flatMap(given), mine = asks.filter((ask) => ask.chat && open.has(ask.chat)), limit = [...open].flatMap((chat) => limits.get(chat) ?? [])[0] ?? null;
+    return works.length || mine.length || limit ? [{ id, seen, asks: mine, waits: [], held: 0, next: null, limit, work: works }] : [];
+  });
+};
+
 // src/flow/host.ts
 var activeOf = (bots) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)));
 var readLetters = async (host, lists, signal) => {
@@ -3451,13 +3546,6 @@ var readLetters = async (host, lists, signal) => {
     await back;
   return mailOf(host);
 };
-var limitsOf = (bots, signal, now, room = roomNow) => new Map(bots.map(({ id, host, chats }) => {
-  const found = chats.flatMap((chat) => {
-    const limit = signal?.limit(chat.id, now), since = signal?.at(chat.id) ?? null;
-    return limit ? [{ ...limit, since, ...room({ host, session: chat.id, limit, since }, now) ? { open: true } : {} }] : [];
-  });
-  return [id, found.sort((a, b) => Number(!!b.open) - Number(!!a.open) || a.at - b.at)[0] ?? null];
-}));
 var REST_MS2 = 12000;
 var latest2 = new Map;
 var readHost = async (host, picked, all, lang) => {
@@ -3466,7 +3554,7 @@ var readHost = async (host, picked, all, lang) => {
   if (old?.asked === asked && still(old, signal, at) && at - old.at < REST_MS2)
     return old.found;
   const found = await readAll(host, picked, all, lang, signal);
-  latest2 = signal && !found.bots.some((bot) => bot.partial || bot.asks.length) ? put(latest2, host, { at, mark: signal.rev, asked, found }) : drop(latest2, host);
+  latest2 = signal && ![...found.bots, ...found.outside.bots].some((bot) => bot.partial || bot.asks.length) ? put(latest2, host, { at, mark: signal.rev, asked, found }) : drop(latest2, host);
   return found;
 };
 var readAll = async (host, picked, all, lang, signal) => {
@@ -3487,23 +3575,27 @@ var readAll = async (host, picked, all, lang, signal) => {
     reading.then((found) => pool(activeOf(found), 8, (job) => readJob(job, lang, signal))),
     readTalks()
   ]);
-  watchLists(host, { working, names }, bots);
   const now = Date.now(), byName = new Map(all.filter((bot) => bot.host === host).map((bot) => [bot.name, bot.id]));
-  watchOf(host).done(bots.map((bot) => bot.id), new Set(chats.map((chat) => chat.id)), now);
+  const past = bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null })), chatsOf = (list) => list.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id]));
+  const sessionBot = [...names.flatMap(({ id, title }) => {
+    const bot = byName.get(title ?? "");
+    return id && bot ? [[id, bot]] : [];
+  }), ...chatsOf(bots)];
+  const outside = picked.length ? await readOutside({ host, all, sessions: { working, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots];
+  watchLists(host, { working, names }, read);
+  watchOf(host).done(read.map((bot) => bot.id), new Set([...chats, ...outside.work].map((item) => item.id)), now);
   return {
     host,
     planned,
     bots,
     letters,
     truncated,
+    outside,
+    past,
     work: [...jobs, ...chats],
     next: new Map(bots.map((bot) => [bot.id, nextOf(planned.plans, bot.id, now)])),
     limits: limitsOf(bots, signal, now),
-    sessionBot: [...names.flatMap(({ id, title }) => {
-      const bot = byName.get(title ?? "");
-      return id && bot ? [[id, bot]] : [];
-    }), ...bots.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id]))],
-    past: bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null }))
+    sessionBot: [...sessionBot, ...chatsOf(outside.bots)]
   };
 };
 
@@ -3548,12 +3640,13 @@ var readFlow = async (input) => {
   if (hosts.length && !ready.length)
     throw new Error("읽은 컴퓨터가 없습니다");
   const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next])), limits = new Map(ready.flatMap((item) => [...item.limits]));
-  const { between, byJob, toJob } = trace({ letters: ready.map((item) => item.letters), jobs: [...work.filter((item) => item.kind === "job"), ...ready.flatMap((item) => item.past)], sessionBot: ready.flatMap((item) => item.sessionBot), all });
-  const show = ({ run: _run, bot: _bot, host: _host, ...item }) => ({ ...item, by: byJob(item.id), got: toJob(item.id) });
+  const jobsIn = ({ work, past }) => [...work.filter((item) => item.kind === "job"), ...past];
+  const linked = trace({ letters: ready.map((item) => item.letters), jobs: ready.flatMap((item) => [...jobsIn(item), ...jobsIn(item.outside)]), sessionBot: ready.flatMap((item) => item.sessionBot), all });
+  const { between, byJob, toJob } = linked, show = ({ run: _run, bot: _bot, host: _host, source: _source, ...item }) => ({ ...item, by: byJob(item.id), got: toJob(item.id) });
   const seen = { read: new Set(bots.keys()), known: new Set(all.map((bot) => bot.id)), away: offline.length > 0 || away.length > 0 };
   const own = groups.map((group) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === "chat" ? item.sign : null }));
-    return { id: group.id, members, works, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen) };
+    return { id: group.id, members, works, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside: ready.flatMap((item) => outsideOf(members, item.outside, linked)) };
   });
   const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now();
   return {
@@ -3568,6 +3661,7 @@ var readFlow = async (input) => {
       told: toldFor(group, heard, now),
       handoffs: group.handoffs,
       unread: group.unread,
+      outside: group.outside,
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   };

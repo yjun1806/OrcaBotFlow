@@ -112,6 +112,19 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <h3>Track work delegated outside the group</h3>
+      <p>When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards.</p>
+      <p>The section leaves out that bot's other work and disappears when the delegated work ends.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/outside-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/outside-light.webp" width="100%" alt="Below the group's cards, a section named Delegated outside the group shows Fern, a bot in no group, comparing delivery prices for Maple.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <h3>Follow a large group</h3>
       <p>The panel draws as many lanes as fit and gathers the other bots in one lane. With more than eight working bots, each card folds to one line.</p>
       <picture>
@@ -160,6 +173,8 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 **Graph.** Every bot that delegates or receives work has a lane, and time runs from top to bottom. Handoffs sent by one bot within the same minute share a row. When more than six rows start jobs, the window widens step by step, up to 12 hours, but a row never spans one of your instructions. Click a row to list its jobs. Jobs requested from outside the group have a ring but no arrow. Bots that work alone are left out of the graph, and jobs you requested from them are labeled "Asked by you" on the card.
 
 **Large groups.** The panel draws as many lanes as fit its width and gathers the other bots in one "+N" lane. Up to three bots with two or more delegations or instructions from you keep their own lanes, along with the most recently active bots. With more than eight working bots, each card folds to one line. A folded card shows the most recently started job, the bot that delegated it and a status icon for each job. Click it to expand.
+
+**Work delegated outside the group.** When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards. The section leaves out that bot's other work and disappears when the delegated work ends. A bot that belongs to another group appears only in that group's timeline. Work delegated more than 12 hours ago is not shown.
 
 **Stopped and idle.** A bot with no running job is stopped, idle or blocked. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job that Orca reports as blocked is listed separately, in orange. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
 

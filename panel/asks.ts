@@ -1,13 +1,14 @@
 import type { Ask, GroupFlow } from '../src/types.ts'
 import { avatar, nameOf } from './bots.ts'
 import { icon } from './icons.ts'
+import { everyone } from './layout.ts'
 import type { State } from './state.ts'
 import { talkTo } from './story.ts'
 import { duration, esc } from './text.ts'
 import { t } from './words.ts'
 
 type Asked = { bot: string; ask: Ask }
-const askedIn = (groups: readonly GroupFlow[]): Asked[] => groups.flatMap((group) => group.bots.flatMap((bot) => bot.asks.map((ask) => ({ bot: bot.id, ask })))).sort((a, b) => (a.ask.at ?? 0) - (b.ask.at ?? 0))
+const askedIn = (groups: readonly GroupFlow[]): Asked[] => groups.flatMap((group) => everyone(group).flatMap((bot) => bot.asks.map((ask) => ({ bot: bot.id, ask })))).sort((a, b) => (a.ask.at ?? 0) - (b.ask.at ?? 0))
 const askRow = ({ bot, ask }: Asked, state: State, now: number) => `<button class="ask fade" data-key="ask-${esc(ask.id)}" ${talkTo(state, bot, { chat: ask.chat, item: ask.number })} title="${esc(ask.number ? t.answer : t.openChat(nameOf(bot)))}"><span class="name">${avatar(bot, { size: 'tiny', named: true })}<span class="title">${esc(ask.title || t.untitled)}</span>${ask.at ? `<time data-ago="${ask.at}">${t.ago(duration(now - ask.at))}</time>` : ''}${icon(ask.number ? 'reply' : 'chat')}</span>${ask.text ? `<span class="act"><span class="said">${esc(ask.text)}</span></span>` : ''}</button>`
 
 const ASKS = 3 // 먼저 보이는 수. 나머지는 눌러서 펼친다

@@ -5,7 +5,7 @@ import { loadFaces, tint } from './faces.ts'
 import { chosen, newGroup, openTo, remove, rename, restore, titleOf, toggle, toggleAll, type Team } from './groups.ts'
 import { nextStale, sightsOf } from './fresh.ts'
 import { headline, notice, subline } from './head.ts'
-import { layoutOf } from './layout.ts'
+import { everyone, layoutOf } from './layout.ts'
 import { isBot } from './related.ts'
 import { arriving, follow, grow, heights, hush, watchAsks, watchAway } from './motion.ts'
 import { load, request, save, type Wanted } from './orca.ts'
@@ -46,7 +46,7 @@ const mark = () => { const id = hovered || unfolded(); for (const box of boxes()
 /** 그룹마다 제목과 자리, 봇의 색을 정한다. */
 const arrangeViews = ({ groups: found }: Flow, teams: readonly Team[]): Shown[] => {
   const width = flow.clientWidth
-  tint(teams.map((team) => team.bots))
+  tint(teams.map(({ id, bots }) => [...bots, ...(found.find((group) => group.id === id)?.outside.map((bot) => bot.id) ?? [])]))
   return found.flatMap((group): Shown[] => {
     const i = teams.findIndex((team) => team.id === group.id), team = teams[i]
     return team?.bots.length ? [{ group, title: titleOf(team, i), layout: layoutOf(group, width) }] : []
@@ -125,8 +125,8 @@ const float = () => { const { data, groups } = state; patch($('float'), data && 
 const watchMarks = watchAsks($('head'), (unseen) => queueMicrotask(() => { state = { ...state, unseen, floating: state.floating && unseen.length > 0 }; float() }))
 
 const passesOf = (data: Flow) => data.groups.flatMap((group) => [...group.handoffs, ...group.bots.flatMap((bot) => bot.work.flatMap((work) => work.by ?? []))]).map((item) => item.id)
-/** 고르지 않았지만 일을 시킨 봇도 이름과 얼굴이 나온다. */
-const senders = (data: Flow) => new Set(data.groups.flatMap((group) => group.bots.flatMap((bot) => bot.work.flatMap((work) => [...(work.by ? [work.by] : []), ...work.got].map((item) => item.from)))))
+/** 고르지 않았지만 일을 시켰거나 맡은 봇도 이름과 얼굴이 나온다. */
+const others = (data: Flow) => new Set(data.groups.flatMap((group) => [...group.outside.map((bot) => bot.id), ...everyone(group).flatMap((bot) => bot.work.flatMap((work) => [...(work.by ? [work.by] : []), ...work.got].map((item) => item.from)))]))
 const wanted = (): Wanted => ({ groups: chosen(state.groups ?? []).map(({ id, bots }) => ({ id, bots })), lang: t.lang })
 const same = (asked: Wanted) => !state.editing && JSON.stringify(asked) === JSON.stringify(wanted()) // 읽는 동안 고른 봇이 바뀌지 않았는지
 
@@ -143,8 +143,8 @@ const show = (data: Flow, asked: Wanted) => {
     try { set({ data, sights, error: '', recalled: false }) } catch (error) { state = { ...state, data: before }; throw error } finally { news = false } // 그릴 수 없는 내용이면 앞의 것으로 돌아간다
   }
   last = text
-  const from = senders(data), picked = new Set(asked.groups.flatMap((group) => group.bots))
-  void loadFaces(data.people.filter((bot) => picked.has(bot.id) || from.has(bot.id)), face)
+  const met = others(data), picked = new Set(asked.groups.flatMap((group) => group.bots))
+  void loadFaces(data.people.filter((bot) => picked.has(bot.id) || met.has(bot.id)), face)
   if (seen) for (const box of boxes()) send(box, passesOf(data).filter((id) => !seen.has(id)).flatMap((id) => routeIn(box, id) ?? []))
   document.body.classList.add('ready')
   if (!seen) hush(flow)

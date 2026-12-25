@@ -1,5 +1,5 @@
 import type { GroupFlow, Work } from '../src/types.ts'
-import { moving } from './layout.ts'
+import { everyone, moving } from './layout.ts'
 
 /** 내가 한 말 하나로 이어진 것. own은 그 말을 들은 봇이 직접 하는 일, handed는 그 봇이 넘겨서 다른 봇이 하는 일이다. 이어진 일이 없으면 아무것도 흐리지 않게 null이다. */
 export type Related = { bot: string; own: readonly string[]; handed: readonly string[] }
@@ -9,8 +9,8 @@ export const botKey = (id: string): string => `bot:${id}`
 export const isBot = (key: string): boolean => key.startsWith(botKey(''))
 
 /** 봇 하나가 지금 하는 일과, 그 봇이 다른 봇에게 넘긴 일. */
-const ofBot = ({ bots }: GroupFlow, id: string): Related | null => {
-  const works = bots.flatMap(({ id: bot, work }): Item[] => work.filter(moving).map((item) => ({ bot, work: item }))), own = works.filter((item) => item.bot === id), handed = works.filter((item) => item.bot !== id && item.work.by?.from === id)
+const ofBot = (group: GroupFlow, id: string): Related | null => {
+  const works = everyone(group).flatMap(({ id: bot, work }): Item[] => work.filter(moving).map((item) => ({ bot, work: item }))), own = works.filter((item) => item.bot === id), handed = works.filter((item) => item.bot !== id && item.work.by?.from === id)
   return own.length + handed.length ? { bot: id, own: own.map(({ work }) => work.id), handed: handed.map(({ work }) => work.id) } : null
 }
 
@@ -23,7 +23,7 @@ export const relatedTo = (group: GroupFlow, id: string): Related | null => {
   if (!said) return null
   const later = group.told.filter((item) => item.bot === said.bot && item.at > said.at && (item.exact || item.at - said.at > CLOSE)).map((item) => item.at), until = Math.min(Infinity, ...later)
   const within = (at: number | null) => at != null && at >= said.at && at < until, last = !group.told.some((item) => item.chat === said.chat && item.at > said.at)
-  const items = group.bots.flatMap(({ id: bot, work }): Item[] => work.filter(moving).map((item) => ({ bot, work: item })))
+  const items = everyone(group).flatMap(({ id: bot, work }): Item[] => work.filter(moving).map((item) => ({ bot, work: item })))
   const first = items.filter(({ bot, work }) => bot !== said.bot && work.by?.from === said.bot && within(work.by.at))
   const jobs = items.filter(({ bot, work }) => bot === said.bot && work.kind === 'job' && within(work.by?.at ?? work.at) && (!work.by || work.by.from === bot))
   // 아직 일로 넘기지 않은 말은 그 대화에서 다루는 중이다.
