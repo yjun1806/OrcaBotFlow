@@ -17,10 +17,10 @@ const HIDDEN = itemOf([], 'en')
 const WATCHED = new Set(['groups', 'notify', 'lang'])
 
 /** 화면이 방금 읽어 둔 것이 있으면 그것을 쓴다. 할 일 목록이 없는 Orca에는 묻는 일도 없다. 봇 기능을 꺼 두었으면 읽은 것이 없다. */
-const readAsks = async ({ id, name, host }: Bot): Promise<Ask[] | null> => {
+export const readAsks = async ({ id, name, host }: Bot, read = get): Promise<Ask[] | null> => {
   const old = recent(id, FRESH_MS)
   if (old?.asksRead) return old.asks
-  return reach(host, () => get(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => { if (isMissing(error)) return []; if (isClosed(error)) return null; throw error })
+  return reach(host, () => read(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error: unknown) => { if (isMissing(error)) return []; if (isClosed(error)) return null; throw error })
 }
 
 export type Watch = { seen(flow: Flow, picked: readonly string[]): void }

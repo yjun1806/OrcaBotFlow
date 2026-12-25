@@ -72,6 +72,7 @@ test('제목의 첫 낱말이 우연히 다른 봇의 이름과 같아도 진짜
   // 제목에 쌍점이 있어도 이름 바로 뒤가 아니면 이름이라고 단정하지 않는다. DevOps는 Dev가 아니다.
   const pick = (title: string, bot: string, wrong: string) => originsOf([{ id: 'j', bot, title, at: 3_000_000 }], [{ ...sent('other', wrong, '로그인 버그', 1_800_000), to: bot }, { ...sent('real', 'lead', title.replace(':', ''), 2_940_000), to: bot }], names).get('j')?.id
   assert.deepEqual([pick('QA 체크리스트: 결제', 'dev', 'qa'), pick('DevOps: 배포 자동화', 'qa', 'dev')], ['real', 'real'])
+  assert.equal(originsOf([{ id: 'j', bot: 'qa', title: 'DevOps 배포 자동화', at: 3_000_000 }], [{ ...sent('other', 'dev', '로그인 버그', 2_940_000), to: 'qa' }], names).size, 0)
 })
 
 test('여러 언어와 여러 서비스의 비밀값을 가리고 평범한 글은 남긴다', () => {

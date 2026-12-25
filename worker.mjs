@@ -3112,11 +3112,11 @@ var FRESH_MS = 25000;
 var SOON_MS2 = 1500;
 var HIDDEN = itemOf([], "en");
 var WATCHED = new Set(["groups", "notify", "lang"]);
-var readAsks = async ({ id, name, host }) => {
+var readAsks = async ({ id, name, host }, read = get) => {
   const old = recent(id, FRESH_MS);
   if (old?.asksRead)
     return old.asks;
-  return reach(host, () => get(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error) => {
+  return reach(host, () => read(READS.asks({ id, name }), host), () => knock(host)).then(({ items }) => asksOf(items, Date.now()), (error) => {
     if (isMissing(error))
       return [];
     if (isClosed(error))

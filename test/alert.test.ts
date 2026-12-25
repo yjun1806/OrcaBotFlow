@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { type BotAsk, fromFlow, itemOf, type Known, knownAfter, noticeOf } from '../src/alert/alert.ts'
+import { readAsks } from '../src/alert/watch.ts'
 import { langOf } from '../src/alert/words.ts'
+import { get } from '../src/orca/reads.ts'
 import { mask } from '../src/util/text.ts'
 
 const ask = (id: string, bot: string, at: number, text = ''): BotAsk => ({ id, bot, name: `봇 ${bot}`, title: `일 ${id}`, text, at, chat: `c${id}`, number: 1 })
@@ -45,4 +47,9 @@ test('링크를 지운 자리는 막대와 알림에서도 보는 사람의 말�
 })
 test('화면이 알려 준 언어를 쓰고, 없으면 컴퓨터의 언어를 따른다', () => {
   assert.deepEqual([langOf('en', 'ko-KR'), langOf(null, 'ko-KR'), langOf(null, 'ja-JP')], ['en', 'ko', 'en'])
+})
+test('봇 기능을 끈 컴퓨터의 봇은 질문이 없는 것이 아니라 읽지 못한 것으로 둔다', async () => {
+  const fails = (code: string) => (async () => { throw Object.assign(new Error(code), { code }) }) as unknown as typeof get, bot = { id: 'closed', name: '봇', about: '', host: '', look: '' }
+  assert.equal(await readAsks(bot, fails('bots_disabled')), null)
+  assert.deepEqual(await readAsks(bot, fails('method_not_found')), []) // 할 일 목록이 없는 Orca
 })
