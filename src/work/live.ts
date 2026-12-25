@@ -7,14 +7,17 @@ type Text = string | null | undefined
 
 // 같은 도구도 에이전트마다 이름이 다르다. 대소문자와 이음표를 떼고 맞춰 본다.
 const NAMES: Partial<Record<DoingKind, string>> = {
-  command: 'bash shell localshell powershell terminal execute execcommand runcommand runshellcommand runterminalcmd runterminalcommand',
-  edit: 'edit write diff patch replace multiedit notebookedit editfile writefile createfile applypatch strreplace strreplaceeditor searchreplace',
-  read: 'read view grep glob ls list find search readfile readmanyfiles viewimage listdir listdirectory grepsearch filesearch codebasesearch searchfilecontent',
-  delegate: 'task agent spawnagent', web: 'websearch webfetch googlewebsearch fetch'
+  command: 'bash shell localshell powershell terminal execute execcommand shellcommand executecommand executecode runcommand runshellcommand runterminalcmd runterminalcommand',
+  edit: 'edit write diff patch replace multiedit notebookedit editfile writefile createfile applypatch strreplace strreplaceeditor searchreplace create delete move writetofile replacefilecontent multireplacefilecontent',
+  read: 'read view grep glob ls list find search readfile readmanyfiles viewimage listdir listdirectory grepsearch filesearch codebasesearch searchfilecontent viewfile findbyname searchfiles readmediafile',
+  delegate: 'task agent spawnagent spawnsubagent delegatetask', web: 'websearch webfetch googlewebsearch fetch fetchurl fetchcontent searchweb readurlcontent openpage', think: 'think'
 }
 const TOOLS = new Map(Object.entries(NAMES).flatMap(([kind, names]) => names.split(' ').map((name) => [name, kind as DoingKind] as const)))
-/** 한국어로 볼 때는 봇이 섞어 쓰는 영어 혼잣말을 빼고, 다른 언어로 볼 때는 모두 보여 준다. */
-const readable = (text: Text, lang: Lang) => (lang === 'ko' ? korean(text) : !!text?.trim())
+/** 한국어로 볼 때는 봇이 섞어 쓰는 영어 혼잣말을 뺀다. 한국어로 한 말이 하나도 없으면 원래 다른 언어로 말하는 봇이므로 모두 보여 준다. */
+const readable = <T>(items: readonly T[], lang: Lang, textOf: (item: T) => Text): readonly T[] => {
+  const said = items.filter((item) => textOf(item)?.trim()), ours = lang === 'ko' ? said.filter((item) => korean(textOf(item))) : []
+  return ours.length ? ours : said
+}
 export const toolKind = (name: Text): DoingKind => TOOLS.get((name ?? '').toLowerCase().replace(/[^a-z]/g, '')) ?? 'tool'
 
 const talks = (message: Message | undefined) => message?.role === 'assistant' && message.blocks.every((block) => block.type === 'text')
@@ -24,7 +27,7 @@ type Stage = RawOutput['projection']['stage']
 export const unsure = ({ projection, transcript }: Pick<RawOutput, 'transcript'> & Partial<Pick<RawOutput, 'projection'>>): boolean => !projection?.stage.backgroundWait && talks(transcript?.messages.at(-1)) && !behind(transcript?.messages ?? [])
 
 /** 뒤에서 돌리고 기다리는 명령에 봇이 붙인 이름. */
-const waitedFor = (held: NonNullable<Stage['backgroundWait']>, lang: Lang) => { const name = held.commands?.find((command) => readable(command, lang)); return name ? mask(name, 60) : '' }
+const waitedFor = (held: NonNullable<Stage['backgroundWait']>, lang: Lang) => mask(readable(held.commands ?? [], lang, (name) => name)[0], 60)
 /** 사람이 답하거나 승인해야 이어지는 상태. 둘 중 어느 것으로 적는지는 에이전트마다 다르다. */
 const HUMAN = new Set(['waiting', 'blocked'])
 export const needsHuman = (state: Text): boolean => HUMAN.has(state ?? '')
@@ -40,7 +43,7 @@ const doingOf = ({ stage, liveness, attention }: RawOutput['projection'], messag
   if (stop) return { kind: 'limit', since, ...(resets ? { limit: { at: resets, auto: false } } : {}) } // Orca는 한도에 걸린 작업도 일하는 중으로 적는다
   if (activity && activity !== 'working' && activity !== 'unknown') return { kind: 'wait', since } // 모른다고 적힌 것은 출력을 보고 가린다
   const tool = last.blocks.find((block) => block.type === 'tool-call' && block.state === 'running')
-  if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: readable(tool.input?.description, lang) ? mask(tool.input?.description, 60) : '' }
+  if (tool) return { kind: toolKind(tool.name), since: last.timestamp ?? null, note: mask(tool.input?.description, 60) }
   if (held) return { kind: 'background', since: held.since ?? since, note: waitedFor(held, lang) }
   return { kind: talks(last) && behind(messages) ? 'background' : 'think', since }
 }
@@ -58,9 +61,9 @@ export const liveOf = ({ projection, transcript }: RawOutput, startedAt: number 
   const messages = transcript?.messages ?? []
   const heard = messages
     .filter((message) => message.role === 'assistant' || message.role === 'reasoning')
-    .flatMap((message) => message.blocks.filter((block) => block.type === 'text' && readable(block.text, lang)).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })))
+    .flatMap((message) => message.blocks.filter((block) => block.type === 'text' && block.text?.trim()).map((block) => ({ text: spoken(block.text), at: message.timestamp ?? null })))
   const from = heard.find((item) => item.at)?.at
-  const said = [...earlier.filter((item) => item !== null).filter((item) => item.at && (from == null || item.at < from)), ...heard]
+  const said = readable([...earlier.filter((item) => item !== null).filter((item) => item.at && (from == null || item.at < from)), ...heard], lang, (item) => item.text)
     // 같은 세션이 이어서 맡은 작업이면 앞 작업에서 한 말이 섞여 있다.
     .filter((item) => !item.at || item.at >= (startedAt ?? 0))
     .filter((item, i, all) => item.text && item.text !== all[i - 1]?.text)
@@ -71,7 +74,7 @@ export const liveOf = ({ projection, transcript }: RawOutput, startedAt: number 
 export const askedIn = ({ entries }: RawTalk): Text[] => entries.filter((entry) => entry.role === 'user').map((entry) => entry.text).reverse()
 export const liveChat = ({ entries }: RawTalk, updatedAt: number | null | undefined, lang: Lang = 'ko'): Live => {
   const asked = entries.findLastIndex((entry) => entry.role === 'user')
-  const said = entries.slice(asked + 1).findLast((entry) => entry.role === 'assistant' && readable(entry.text, lang))
-  const last = entries.at(-1), tool = last?.kind === 'tool' && last.state === 'running' ? last : null
+  const said = readable(entries.slice(asked + 1).filter((entry) => entry.role === 'assistant'), lang, (entry) => entry.text).at(-1)
+  const last = entries.at(-1), tool = (last?.kind === 'tool' ? [last] : last?.tools ?? []).find((item) => item.state === 'running') // 터미널에서 도는 에이전트는 쓰는 도구를 말에 붙여 적는다
   return { run: null, doing: { kind: tool ? toolKind(tool.name) : 'think', since: updatedAt ?? null }, now: said ? { text: spoken(said.text), at: null } : null, before: null }
 }

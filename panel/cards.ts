@@ -18,7 +18,7 @@ const lastOf = (work: Work): { key: string; text: string; mark?: { name: Icon; l
   const said = saying(work), got = work.got.at(-1), { asked, title } = work
   if (said) return { key: said.text, text: said.text }
   if (got) return { key: got.id, text: got.title, mark: { name: LETTER[got.kind], label: kindOf(got) } }
-  return asked && asked.kind !== 'schedule' && !asked.text.startsWith(title.replace(/…$/, '')) ? { key: asked.text, text: asked.text } : null
+  return asked?.text && asked.kind !== 'schedule' && !asked.text.startsWith(title.replace(/…$/, '')) ? { key: asked.text, text: asked.text } : null
 }
 /** 시각도 덧붙일 말도 없이 「메시지」라고만 적히는 작업. 알려 주는 것이 없어 줄을 두지 않는다. */
 const bare = ({ at, asked }: Work) => !at && (asked?.kind === 'message' || asked?.kind === 'report')
