@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as z from 'zod/mini'
+import type { Reader } from '../src/orca/reads.ts'
+import { SHAPES } from '../src/orca/shapes.ts'
+import type { Item } from '../src/types.ts'
+import { itemsFor, itemsOf, linkItems, type Own } from '../src/work/items.ts'
+import { readAside, readBots } from '../src/work/lists.ts'
+
+const raw = (number: number, status: string, more = {}) => ({ uid: `u${number}`, number, title: `일 ${number}`, status, createdAt: number, updatedAt: number * 10, ...more })
+const parsed = (...items: object[]) => itemsOf(SHAPES.items.parse({ items }).items)
+
+test('설명의 첫 줄에 적은 윗일의 번호만 읽는다', () => {
+  const under = (description: unknown) => parsed(raw(1, 'working', { description }))[0]?.under
+  assert.deepEqual(['Parent: #001', 'parent:12\n자세한 설명', '\n  PARENT ： #7', 'Parent: #001번'].map(under), [1, 12, 7, 1])
+  assert.deepEqual(['설명\nParent: #1', 'Parent: 장바구니', 'Parents: #1', '#1', null, undefined, 3].map(under), [null, null, null, null, null, null, null])
+})
+test('할 일은 상태에 맞는 때와 덧붙은 말을 갖고, 취소한 일과 모르는 상태는 빠진다', () => {
+  const found = parsed(raw(1, 'done', { closedAt: 500, closeNote: '끝냈습니다' }), raw(2, 'waiting', { wait: { at: 300, text: '작업자(dispatch:ctx_74508d4e)의 결과' } }), raw(3, 'in_progress', { closeNote: '옛 말', links: [{ kind: 'dispatch', ref: 'ctx_1' }, { kind: 'pr', ref: 'x' }] }), raw(4, 'canceled'), raw(5, '새 상태'))
+  assert.deepEqual(found.map(({ id, state, at, note, jobs }) => [id, state, at, note, jobs]), [['u1', 'done', 500, '끝냈습니다', []], ['u2', 'waiting', 300, '작업자의 결과', []], ['u3', 'working', 3, null, ['ctx_1']]])
+})
+
+test('할 일의 글에 든 비밀값과 주소는 가린다', () => {
+  const secret = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789 a@example.com', [found] = parsed(raw(1, 'done', { title: secret, doneMeans: secret, closeNote: secret }))
+  assert.doesNotMatch(JSON.stringify(found), /ghp_|example/)
+})
+
+const own = (number: number, under: number | null = null, more: Partial<Own> = {}): Own => ({ id: `u${number}`, number, title: `일 ${number}`, state: 'working', under, jobs: [], chat: null, goal: null, note: null, at: number, made: number, ...more })
+test('윗일은 번호로 잇고, 없는 번호와 돌고 도는 번호는 잇지 않는다', () => {
+  const parents = (...bots: Own[][]) => Object.fromEntries(linkItems(bots.map((items, i) => ({ id: `b${i}`, items }))).map((item) => [item.id, item.parent]))
+  assert.deepEqual(parents([own(1)], [own(2, 1), own(3, 2)], [own(4, 99)]), { u1: null, u2: 'u1', u3: 'u2', u4: null })
+  assert.deepEqual(parents([own(1, 1), own(2, 3), own(3, 2), own(4, 2)]), { u1: null, u2: null, u3: null, u4: null })
+})
+test('그룹에는 나눠 맡은 업무 전체와 지금 하거나 기다리는 일만 보낸다', () => {
+  const item = (id: string, bot: string, state: Item['state'], more: Partial<Item> = {}): Item => ({ id, bot, number: null, title: id, state, parent: null, jobs: [], chat: null, goal: null, note: null, at: 1, made: 1, ...more })
+  const items = [
+    item('윗일', '가', 'waiting'), item('끝난 몫', '밖', 'done', { parent: '윗일' }), item('예정된 몫', '밖', 'planned', { parent: '윗일' }),
+    item('다 끝난 윗일', '가', 'done'), item('다 끝난 몫', '나', 'done', { parent: '다 끝난 윗일' }),
+    item('예정', '가', 'planned'), item('끝남', '가', 'done'), item('대기', '나', 'waiting'), item('남의 대기', '밖', 'waiting'), item('밖에서 하는 일', '밖', 'working', { jobs: ['d1'] }), item('남의 일', '밖', 'working', { jobs: ['d2'] })
+  ]
+  assert.deepEqual(itemsFor(['가', '나'], items, [{ id: 'j1', kind: 'job', dispatch: 'd1' }]).map(({ id }) => id), ['윗일', '끝난 몫', '예정된 몫', '밖에서 하는 일', '대기'])
+})
+
+/** 봇마다 할 일을 가진 컴퓨터. 무엇을 물었는지 적어 둔다. */
+const orca = (items: Record<string, ReturnType<typeof raw>[]>) => {
+  const asked: string[] = [], read: Reader = async ({ method, params, shape }) => {
+    if (method !== 'bots.items.list') return shape.parse({ items: [], chats: [] })
+    const { botId, statuses, limit } = z.object({ botId: z.string(), statuses: z.array(z.string()), limit: z.number() }).parse(params), mine = items[botId] ?? []
+    asked.push(`${botId} ${statuses.join('+')}`)
+    return shape.parse({ items: mine.filter((item) => statuses.includes(item.status)).slice(0, limit), counts: Object.fromEntries([...Map.groupBy(mine, (item) => item.status)].map(([status, list]) => [status, list.length])) })
+  }
+  return { asked, read }
+}
+const who = (host: string, ...ids: string[]) => ids.map((id) => ({ id: `${host}-${id}`, name: id, host }))
+test('윗일을 적지 않은 컴퓨터에서는 끝난 일을 읽지 않고, 고르지 않은 봇의 할 일도 읽지 않는다', async () => {
+  const { asked, read } = orca({ '평소-가': [raw(1, 'working'), raw(2, 'done')] })
+  const [bot] = await readBots('평소', who('평소', '가'), null, read)
+  assert.deepEqual([bot?.items.map(({ id }) => id), await readAside('평소', who('평소', '나'), read)], [['u1'], []])
+  assert.deepEqual(asked.filter((line) => line.includes('done') || line.includes('나')), [])
+})
+test('윗일을 처음 보면 함께 읽은 봇의 끝난 일까지 곧바로 마저 읽는다', async () => {
+  const { asked, read } = orca({ '묶음-가': [raw(1, 'waiting')], '묶음-나': [raw(2, 'done', { description: 'Parent: #1' }), raw(3, 'planned', { description: 'Parent: #1' })], '묶음-밖': [raw(4, 'done', { description: 'Parent: #1' })] })
+  const found = await readBots('묶음', who('묶음', '가', '나'), null, read)
+  assert.deepEqual(found.map(({ items }) => items.map(({ id }) => id).sort()), [['u1'], ['u2', 'u3']])
+  const [aside] = await readAside('묶음', who('묶음', '밖'), read)
+  assert.deepEqual(aside?.items.map(({ id }) => id), ['u4'])
+  asked.length = 0
+  await readAside('묶음', who('묶음', '밖'), read)
+  assert.deepEqual(asked, [])
+})

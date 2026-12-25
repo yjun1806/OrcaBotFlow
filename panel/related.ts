@@ -15,15 +15,15 @@ const ofBot = (group: GroupFlow, id: string): Related | null => {
 }
 
 const CLOSE = 1_000 // 때를 모르는 말들이 이만큼 붙어 있으면 자리만 짐작한 것이다
-/** 말을 들은 뒤 같은 봇이 다음 말을 듣기 전까지 시작된 일을 그 말로 시작된 것으로 본다. Orca에는 어느 말로 시작됐는지가 남지 않는다. 사이에 무엇이 시작됐는지 모르는 말들은 같은 일로 잇는다. */
-export const relatedTo = (group: GroupFlow, id: string): Related | null => {
+/** 말을 들은 뒤 같은 봇이 다음 말을 듣기 전까지 시작된 일을 그 말로 시작된 것으로 본다. Orca에는 어느 말로 시작됐는지가 남지 않는다. 사이에 무엇이 시작됐는지 모르는 말들은 같은 일로 잇는다. counts는 어떤 일까지 볼지다. */
+export const relatedTo = (group: GroupFlow, id: string, counts: (work: Work) => boolean = moving): Related | null => {
   const bot = group.bots.find((item) => botKey(item.id) === id)?.id
   if (bot) return ofBot(group, bot)
   const said = group.told.find((item) => item.id === id)
   if (!said) return null
   const later = group.told.filter((item) => item.bot === said.bot && item.at > said.at && (item.exact || item.at - said.at > CLOSE)).map((item) => item.at), until = Math.min(Infinity, ...later)
   const within = (at: number | null) => at != null && at >= said.at && at < until, last = !group.told.some((item) => item.chat === said.chat && item.at > said.at)
-  const items = everyone(group).flatMap(({ id: bot, work }): Item[] => work.filter(moving).map((item) => ({ bot, work: item })))
+  const items = everyone(group).flatMap(({ id: bot, work }): Item[] => work.filter(counts).map((item) => ({ bot, work: item })))
   const first = items.filter(({ bot, work }) => bot !== said.bot && work.by?.from === said.bot && within(work.by.at))
   const jobs = items.filter(({ bot, work }) => bot === said.bot && work.kind === 'job' && within(work.by?.at ?? work.at) && (!work.by || work.by.from === bot))
   // 아직 일로 넘기지 않은 말은 그 대화에서 다루는 중이다.

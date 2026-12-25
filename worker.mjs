@@ -2390,6 +2390,26 @@ var n = nullish2(number2());
 var text = nullish2(s);
 var list = (shape) => pipe(array(_catch(nullable(object(shape)), null)).check(refine((items) => !items.length || items.some((item) => item !== null), "목록의 모양이 달라졌습니다")), transform((items) => items.filter((item) => item !== null)));
 var maybe = (shape) => nullish2(object(shape));
+var items = object({
+  items: list({
+    uid: s,
+    number: n,
+    title: text,
+    status: s,
+    description: _catch(text, null),
+    doneMeans: _catch(text, null),
+    closeNote: _catch(text, null),
+    snoozedUntil: n,
+    createdAt: n,
+    updatedAt: n,
+    closedAt: n,
+    chat: maybe({ id: text }),
+    wait: maybe({ text, at: n }),
+    question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) }),
+    links: _catch(nullish2(list({ kind: text, ref: text, active: nullish2(boolean2()), wakesAt: n })), null)
+  }),
+  counts: _catch(nullish2(record(s, number2())), null)
+});
 var SHAPES = {
   bots: object({
     bots: list({ id: s, name: s, agent: text, specialty: text, paused: _catch(nullish2(boolean2()), null), server: maybe({ name: s, on: s }) }),
@@ -2397,20 +2417,7 @@ var SHAPES = {
   }),
   chats: object({ chats: list({ id: s, title: text, home: optional(boolean2()), homeOf: _catch(text, null), closed: optional(boolean2()), lastActivityAt: nullish2(union([s, number2()])), lastAsked: text }) }),
   jobs: object({ items: list({ id: s, title: text, agent: text, workspace: text, state: text, startedAt: n, dispatchId: text, progressNote: text, progressUpdatedAt: n, source: _catch(maybe({ title: text }), null) }) }),
-  asks: object({ items: list({
-    uid: s,
-    number: n,
-    title: text,
-    status: s,
-    snoozedUntil: n,
-    updatedAt: n,
-    chat: maybe({ id: text }),
-    question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) })
-  }), counts: _catch(nullish2(record(s, number2())), null) }),
-  waits: object({
-    items: list({ uid: s, title: text, status: s, wait: maybe({ text, at: n }), links: _catch(nullish2(list({ active: nullish2(boolean2()), wakesAt: n })), null) }),
-    counts: _catch(maybe({ waiting: n }), null)
-  }),
+  items,
   spaces: object({ worktrees: list({ worktreeId: s, bot: text, botHome: nullish2(boolean2()) }) }),
   sessions: object({ agents: list({ orcaSessionId: text, paneKey: text, title: text, worktreeId: text, hostId: text, agent: text, state: s, updatedAt: n }), truncated: optional(boolean2()) }),
   hosts: object({ hosts: list({ id: s, name: s, kind: s }) }),
@@ -2439,12 +2446,15 @@ var SHAPES = {
 // src/orca/reads.ts
 var botArg = (name) => `--bot=${name}`;
 var read = (shape, method, params, ...args) => ({ method, params, args, shape });
+var items2 = ({ id, name }, statuses, limit) => read(SHAPES.items, "bots.items.list", { botId: id, statuses, limit }, "bot", "item", "list", botArg(name), "--status", statuses.join().replace("working", "in_progress"), "--limit", String(limit));
 var READS = {
   bots: () => read(SHAPES.bots, "bots.roster", { allComputers: true }, "bot", "list"),
   chats: ({ id, name }) => read(SHAPES.chats, "bots.chats", { excludeWorkers: true, botId: id }, "bot", "chats", botArg(name)),
   jobs: ({ id, name }) => read(SHAPES.jobs, "bots.work.list", { botId: id }, "bot", "work", "list", botArg(name)),
-  asks: ({ id, name }) => read(SHAPES.asks, "bots.items.list", { botId: id, statuses: ["needs_you"], limit: 100 }, "bot", "item", "list", botArg(name), "--status", "needs_you", "--limit", "100"),
-  waits: ({ id, name }) => read(SHAPES.waits, "bots.items.list", { botId: id, statuses: ["waiting"], limit: 5 }, "bot", "item", "list", botArg(name), "--status", "waiting", "--limit", "5"),
+  asks: (who) => items2(who, ["needs_you", "working"], 100),
+  waits: (who) => items2(who, ["waiting"], 20),
+  later: (who) => items2(who, ["waiting", "planned"], 100),
+  closed: (who) => items2(who, ["done"], 50),
   sessions: () => read(SHAPES.sessions, "agent.list", {}, "agent", "list"),
   working: () => read(SHAPES.sessions, "agent.list", { state: "working" }, "agent", "list", "--state", "working"),
   asking: (state) => read(SHAPES.sessions, "agent.list", { state }, "agent", "list", "--state", state),
@@ -2974,6 +2984,53 @@ var marksOf = (signal, keys) => keys.map((key) => signal.of(key)?.rev ?? "").joi
 var still = (kept, now, time, limit = SAFE_MS) => !!kept && !!now && kept.mark === now.rev && kept.at - now.since >= SETTLE_MS && time - kept.at < limit;
 var quiet = (kept, now, time) => !!kept && !!now && still(kept, now, time, Math.min(SAFE_MS, Math.max(LIVE_MS, kept.at - Math.min(now.since, now.at ?? now.since))));
 
+// src/work/items.ts
+var PARENT = /^\s*parent\s*[:：]\s*#?0*(\d{1,9})\b/i;
+var STATES = { planned: "planned", working: "working", in_progress: "working", waiting: "waiting", needs_you: "needs_you", done: "done" };
+var itemsOf = (items) => items.flatMap((item) => {
+  const state = STATES[item.status], under = PARENT.exec(item.description ?? "")?.[1];
+  if (!state)
+    return [];
+  const note = state === "done" ? item.closeNote : state === "waiting" ? item.wait?.text?.replace(HANDLES, "") : null, at = state === "done" ? item.closedAt ?? item.updatedAt : state === "waiting" ? item.wait?.at ?? item.updatedAt : item.createdAt ?? item.updatedAt;
+  return [{
+    id: item.uid,
+    number: item.number ?? null,
+    title: mask(item.title),
+    state,
+    under: under ? Number(under) : null,
+    jobs: (item.links ?? []).flatMap((link) => link.kind === "dispatch" && link.ref ? [link.ref] : []),
+    chat: item.chat?.id ?? null,
+    goal: spoken(item.doneMeans, 240) || null,
+    note: spoken(note, 240) || null,
+    at: at ?? null,
+    made: item.createdAt ?? null
+  }];
+});
+var linkItems = (bots) => {
+  const all = bots.flatMap(({ id, items }) => items.map((item) => ({ ...item, bot: id }))), byNumber = new Map(all.flatMap((item) => item.number === null ? [] : [[item.number, item]]));
+  const upOf = ({ under }) => under === null ? undefined : byNumber.get(under);
+  const loops = (item, seen = []) => {
+    const up = upOf(item);
+    return !!up && (seen.includes(up.id) || up.id === item.id || loops(up, [...seen, item.id]));
+  };
+  return all.map((item) => {
+    const { under: _under, ...rest } = item;
+    return { ...rest, parent: loops(item) ? null : upOf(item)?.id ?? null };
+  });
+};
+var QUIET = 40;
+var itemsFor = (members, items, works) => {
+  const byId = new Map(items.map((item) => [item.id, item])), rootOf = (item) => {
+    const up = item.parent ? byId.get(item.parent) : undefined;
+    return up ? rootOf(up) : item;
+  };
+  const trees = Map.groupBy(items, (item) => rootOf(item).id), jobs = new Set(works.flatMap((work) => work.dispatch ?? [])), chats = new Set(works.filter((work) => work.kind === "chat").map((work) => work.id));
+  const shared = [...trees.values()].filter((tree) => tree.length > 1 && tree.some((item) => members.includes(item.bot)) && tree.some((item) => item.state !== "done")).flat();
+  const live = items.filter((item) => item.jobs.some((job) => jobs.has(job)) || item.state === "working" && !!item.chat && chats.has(item.chat));
+  const quiet = items.filter((item) => members.includes(item.bot) && (item.state === "waiting" || item.state === "working")).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, QUIET);
+  return [...new Set([...shared, ...live, ...quiet])];
+};
+
 // src/work/lists.ts
 var ENDED = new Set(["completed", "done", "failed", "stopped", "canceled", "cancelled"]);
 var ended = (job) => ENDED.has(job.state);
@@ -2983,12 +3040,13 @@ var MOVED_MS = 5000;
 var BUSY_MS = 8000;
 var lists = new Map;
 var working = new Map;
+var shared = new Set;
 var marked = (signal, { chats, jobs }) => signal && marksOf(signal, [...chats.map((chat) => chat.id), ...jobs.filter((job) => !ended(job)).map((job) => job.dispatch && workerNow(job.dispatch))]);
-var dueOf = ({ at, worked, marks, moved, bot }, signal, now) => {
+var dueOf = ({ at, worked, marks, moved, bot, whole }, signal, now) => {
   const age = now - at, soon = bot.host ? MOVED_MS : HERE_MS;
   if (bot.partial)
     return age < HERE_MS ? null : "all";
-  if (moved === "all" && age >= soon)
+  if (whole !== shared.has(bot.host) || moved === "all" && age >= soon)
     return "all";
   if (age >= (!signal ? bot.host ? AWAY_MS : HERE_MS : marks !== marked(signal, bot) ? bot.host ? AWAY_MS : BUSY_MS : bot.asks.length ? bot.host ? AWAY_MS : MOVED_MS : SAFE_MS))
     return "all";
@@ -2996,8 +3054,8 @@ var dueOf = ({ at, worked, marks, moved, bot }, signal, now) => {
 };
 var isMates = ({ homeOf }) => !!homeOf && homeOf !== "owner";
 var timeOf = (value) => value == null ? null : typeof value === "number" ? value : Date.parse(value) || null;
-var readJobs = async ({ id, name, host }) => {
-  const work = await get(READS.jobs({ id, name }), host).catch((error) => isClosed(error) ? { items: [] } : null);
+var readJobs = async ({ id, name, host }, ask) => {
+  const work = await ask(READS.jobs({ id, name }), host).catch((error) => isClosed(error) ? { items: [] } : null);
   return work && work.items.flatMap((job) => job.state ? [{
     id: job.id,
     bot: id,
@@ -3012,27 +3070,44 @@ var readJobs = async ({ id, name, host }) => {
     source: job.source?.title ?? null
   }] : []);
 };
-var readItems = async ({ id, name, host }, old, now) => {
-  const read = () => get(READS.waits({ id, name }), host).then((found) => ({ waits: waitsOf(found, now), held: found.counts?.waiting ?? found.items.length }), () => null);
-  const asked = get(READS.asks({ id, name }), host).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null);
-  const [found, first] = await Promise.all([asked, old ? null : read()]), counts = found?.counts ? JSON.stringify(found.counts) : null;
-  if (found?.counts && !found.counts.waiting)
-    return { found, waiting: { waits: [], held: 0 }, counted: { counts, at: now } };
+var readItems = async ({ id, name, host }, old, now, ask) => {
+  const whole = shared.has(host), none = { waits: [], held: 0, items: [] }, keyOf = (counts) => counts ? `${whole} ${JSON.stringify(counts)}` : null;
+  const read = async () => {
+    const [found, closed] = await Promise.all([ask(whole || !old ? READS.later({ id, name }) : READS.waits({ id, name }), host), whole ? ask(READS.closed({ id, name }), host).catch(() => null) : null]), waiting = found.items.filter((item) => item.status === "waiting");
+    return { waits: waitsOf(found, now).slice(0, 5), held: found.counts?.waiting ?? waiting.length, items: itemsOf([...found.items, ...closed?.items ?? []]) };
+  };
+  const asked = ask(READS.asks({ id, name }), host).catch((error) => isMissing(error) || isClosed(error) ? { items: [], counts: null, closed: isClosed(error) } : null);
+  const [found, first] = await Promise.all([asked, old ? null : read().catch(() => null)]), counts = keyOf(found?.counts), doing = itemsOf(found?.items ?? []);
+  if ([...doing, ...first?.items ?? []].some((item) => item.under !== null))
+    shared = add(shared, host);
+  if (found?.counts && !found.counts.waiting && !whole)
+    return { found, doing, whole, waiting: none, counted: { counts, at: now } };
   if (old && counts !== null && counts === old.counted.counts && now - old.counted.at < SAFE_MS)
-    return { found, waiting: null, counted: old.counted };
-  const waiting = first ?? await read();
-  return { found, waiting, counted: { counts: waiting && counts, at: now } };
+    return { found, doing, whole, waiting: null, counted: old.counted };
+  const waiting = first ?? await read().catch(() => null);
+  return { found, doing, whole, waiting, counted: { counts: waiting && counts, at: now } };
 };
-var readBot = async (who, signal = null) => {
+var joined = (later, doing) => [...new Map([...later, ...doing].map((item) => [item.id, item])).values()];
+var aside = new Map;
+var readAside = async (host, bots, ask = get) => shared.has(host) ? pool(bots, 6, async (who) => {
+  const old = aside.get(who.id), at = Date.now();
+  if (old && at - old.at < AWAY_MS)
+    return { id: who.id, items: old.items };
+  const { found, doing, whole, waiting, counted } = await readItems(who, old, at, ask), later = waiting?.items ?? old?.later ?? [], items = found ? joined(later, doing) : old?.items ?? [];
+  aside = put(aside, who.id, { at, later, whole, counted, items });
+  return { id: who.id, items };
+}) : [];
+var readBot = async (who, signal = null, ask = get) => {
   const { id, name, host } = who, old = lists.get(id), at = Date.now(), due = old ? dueOf(old, signal, at) : "all";
   if (old && !due)
     return old.bot;
   if (old && due === "jobs") {
-    const jobs = await readJobs(who), bot = { ...old.bot, jobs: jobs ?? old.bot.jobs };
+    const jobs = await readJobs(who, ask), bot = { ...old.bot, jobs: jobs ?? old.bot.jobs };
     lists = put(lists, id, { ...old, worked: at, moved: jobs ? null : "jobs", bot });
     return bot;
   }
-  const [chats, jobs, { found, waiting, counted }] = await Promise.all([get(READS.chats({ id, name }), host).catch(() => null), readJobs(who), readItems(who, old, at)]);
+  const [chats, jobs, { found, doing, whole, waiting, counted }] = await Promise.all([ask(READS.chats({ id, name }), host).catch(() => null), readJobs(who, ask), readItems(who, old, at, ask)]);
+  const later = waiting?.items ?? old?.later ?? [];
   const bot = {
     id,
     host,
@@ -3043,10 +3118,15 @@ var readBot = async (who, signal = null) => {
     waits: waiting?.waits ?? old?.bot.waits ?? [],
     held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
-    jobs: jobs ?? []
+    jobs: jobs ?? [],
+    items: joined(later, doing)
   };
-  lists = put(lists, id, { at, worked: at, marks: marked(signal, bot), moved: null, bot, counted });
+  lists = put(lists, id, { at, worked: at, marks: marked(signal, bot), moved: null, bot, later, whole, counted });
   return bot;
+};
+var readBots = async (host, bots, signal, ask = get) => {
+  const known = shared.has(host), found = await pool(bots, 8, (bot) => readBot(bot, signal, ask));
+  return known === shared.has(host) ? found : pool(bots, 8, (bot) => readBot(bot, signal, ask));
 };
 var recent = (id, maxAge) => {
   const old = lists.get(id);
@@ -3489,7 +3569,7 @@ var pairs = (word) => {
 };
 var wordsOf = (text) => [...new Set((plain2(text).match(WORD) ?? []).flatMap((word) => PACKED.test(word) ? pairs(word) : [word]))];
 var stem = (word) => /[가-힣]/.test(word) && word.length > 2 ? word.slice(0, -1) : word;
-var shared = (stems, text) => stems.length ? stems.filter((word) => text.includes(word)).length / stems.length : 0;
+var shared2 = (stems, text) => stems.length ? stems.filter((word) => text.includes(word)).length / stems.length : 0;
 var TITLED = /^\s*(?:봇|팀|님|bot|team)?(?:의|이|가)?\s*(?:요청|부탁|전달|인계|지시|결정|승인|검토|질문|답변|답|보고|메시지|request|asks?|handoff|decision|approval|review|message|question|reply|report)?\s*[:：]/i;
 var runsOn = (name, title) => /[\p{Script=Latin}\p{Nd}]$/u.test(name) && /^[\p{Script=Latin}\p{Nd}]/u.test(title.slice(name.length));
 var calledIn = (title, bots, aliases) => bots.flatMap((bot) => {
@@ -3500,7 +3580,7 @@ var scoreOf = (job, stems, called, item) => {
   const named = called?.bot === item.from;
   if (called?.sure && !named)
     return 0;
-  const words = 3 * shared(stems, plain2(item.title)) + 1.5 * shared(stems, plain2(item.body ?? ""));
+  const words = 3 * shared2(stems, plain2(item.title)) + 1.5 * shared2(stems, plain2(item.body ?? ""));
   return words < 0.6 && !named ? 0 : words + (1 - Math.abs(job.at - item.at) / WINDOW) + (item.kind === "handoff" ? 1 : 0) + (named ? 1.5 : 0);
 };
 var originsOf = (jobs, messages, aliases = new Map) => {
@@ -4011,7 +4091,7 @@ var readHost = async (host, picked, all, lang) => {
   return found;
 };
 var readAll = async (host, picked, all, lang, signal) => {
-  const reading = pool(picked, 8, (bot) => readBot(bot, signal)), sessions = readSessions(host, Date.now(), get, signal), known = readPlans(host, signal);
+  const reading = readBots(host, picked, signal), sessions = readSessions(host, Date.now(), get, signal), known = readPlans(host, signal);
   const readTalks = async () => {
     const [bots, { working, asking }, plans] = await Promise.all([reading, sessions, known]), byId = new Map([...working, ...asking].map((agent) => [agent.orcaSessionId, agent]));
     const talks = bots.flatMap((bot) => bot.chats.flatMap((chat) => {
@@ -4034,7 +4114,8 @@ var readAll = async (host, picked, all, lang, signal) => {
     const bot = byName.get(title ?? "");
     return id && bot ? [[id, bot]] : [];
   }), ...chatsOf(bots)];
-  const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots];
+  const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots], seen = new Set(read.map((bot) => bot.id));
+  const aside = await readAside(host, all.filter((bot) => bot.host === host && !seen.has(bot.id)));
   forgetOutputs(now);
   watchLists(host, { working, names }, read);
   watchOf(host).done(read.map((bot) => bot.id), new Set([...chats, ...outside.work].map((item) => item.id)), now);
@@ -4049,6 +4130,7 @@ var readAll = async (host, picked, all, lang, signal) => {
     work: [...jobs, ...chats],
     next: new Map(picked.map((bot) => [bot.id, nextOf(planned.plans, bot, now)])),
     limits: limitsOf(bots, signal, now),
+    items: linkItems([...read, ...aside]),
     sessionBot: [...sessionBot, ...chatsOf(outside.bots)]
   };
 };
@@ -4112,7 +4194,8 @@ var readFlow = async (input) => {
   const seen = { read: new Set(bots.keys()), known: new Set(all.map((bot) => bot.id)), away: offline.length > 0 || away.length > 0 };
   const own = groups.map((group) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === "chat" ? item.sign : null }));
-    return { id: group.id, members, works, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside: ready.flatMap((item) => outsideOf(members, item.outside, linked)) };
+    const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]));
+    return { id: group.id, members, works, items, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside };
   });
   const heard = await heardBy(ready, new Set(own.flatMap(linkedIn2))), now = Date.now();
   return {
@@ -4129,6 +4212,7 @@ var readFlow = async (input) => {
       handoffs: group.handoffs,
       unread: group.unread,
       outside: group.outside,
+      items: group.items,
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   };

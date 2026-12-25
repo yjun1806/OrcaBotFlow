@@ -29,8 +29,8 @@ test('주석과 코드 상자 안의 제목은 항목으로 보지 않는다', (
   assert.deepEqual(unanswered(filled({ Problem: '<!-- ## Problem\nhidden -->' })), ['Problem'])
   assert.deepEqual(unanswered(filled({ Problem: '<!-- 닫지 않은 주석' })), ALL.slice(1))
 })
-test('버전은 0.0.N에서 N만 1 올린다', () => {
-  assert.equal(nextOf('0.0.9'), '0.0.10')
-  assert.throws(() => nextOf('0.1.0'))
-  assert.throws(() => nextOf('1.0.0'))
+test('버전은 끝자리를 1 올리고, 큰 기능을 더할 때만 가운뎃자리를 올린다', () => {
+  assert.deepEqual([nextOf('0.0.9'), nextOf('0.1.0')], ['0.0.10', '0.1.1'])
+  assert.deepEqual([nextOf('0.0.22', 'minor'), nextOf('0.1.4', 'minor')], ['0.1.0', '0.2.0'])
+  for (const wrong of ['1.0', '0.0.9-beta', '']) assert.throws(() => nextOf(wrong))
 })

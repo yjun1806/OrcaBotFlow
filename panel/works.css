@@ -1,0 +1,110 @@
+/* 머리의 보기 전환. 고른 쪽만 바탕색 위로 올라온다. */
+.views { display: flex; flex: none; gap: var(--s0); margin: calc(var(--s1) * -1) var(--s1) calc(var(--s1) * -1) 0; padding: var(--s0); border-radius: var(--r2); background: var(--gap); }
+.views > button { min-height: var(--h1); padding: 0 var(--s2); border-radius: 6px; color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w2); white-space: nowrap; }
+.views > button:hover { color: var(--ink); }
+.views > [aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.dark .views > [aria-pressed=true] { background: color-mix(in srgb, var(--ink) 24%, var(--bg)); }
+/* 보기 전환이 들어간 만큼 좁아진 머리는 늘 한 줄이다. 좁은 패널에서는 내 답이 필요하다는 말만 남긴다. */
+header:has(> .views:not([hidden])) > div { white-space: nowrap; }
+header:has(> .views:not([hidden])) h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+header:has(> .views:not([hidden])) #subline { flex: none; }
+header:has(> .views:not([hidden])) ~ #flow { margin-top: var(--s2); }
+@media (max-width: 380px) { header:has(> .views:not([hidden])) > div:has(> #subline:not(:empty)) > h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); } }
+
+/* 업무별 보기: 업무마다 카드 하나. 왼쪽 자리(--gutter)는 봇 카드와 같고, 얼굴은 모두 한 세로줄에 놓인다. */
+.work { position: relative; margin-bottom: var(--s2); padding: var(--s2) var(--s3) var(--s2) var(--gutter); border-radius: var(--r3); background: var(--card); }
+.top { display: block; position: relative; width: 100%; border-radius: var(--r1); }
+:is(.top, .part > button):hover { background: var(--hover); box-shadow: calc(var(--s1) * -1) 0 0 var(--hover), var(--s1) 0 0 var(--hover); }
+:is(.top, .part > button):active { background: var(--press); box-shadow: calc(var(--s1) * -1) 0 0 var(--press), var(--s1) 0 0 var(--press); }
+.top .name { align-items: flex-start; font-size: var(--f3); font-weight: var(--w3); }
+.top .title { display: -webkit-box; flex: 1; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.top[aria-expanded=true] .title { -webkit-line-clamp: none; }
+.top .chev { margin-block: calc((var(--l2) - var(--i1)) / 2); transform: none; }
+.top[aria-expanded=true] .chev { transform: rotate(180deg); }
+.lead { position: absolute; left: calc(var(--rail) * -1 - var(--a1) / 2); top: calc((var(--l2) - var(--a1)) / 2); }
+/* 이끄는 봇이 그 업무를 다루고 있으면 테두리를 둘러, 일하는 중인지 기다리는 중인지 드러낸다. */
+.top > .framed { top: calc((var(--l2) - var(--a2)) / 2 - var(--s1)); }
+/* 누가 누구에게 시켰는지와 몇 개가 끝났는지 */
+.order { display: flex; align-items: center; gap: var(--s1); margin-top: var(--s0); color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); font-variant-numeric: tabular-nums; }
+.gave { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ended { flex: none; padding-left: var(--s1); }
+.ended b { color: var(--ink); }
+.sep { margin: 0 var(--s1); }
+.avatar.clock { color: var(--muted); }
+.avatar.clock .icon { width: 11px; height: 11px; stroke-width: 1.8; }
+/* 막대는 일 하나에 한 칸이다. 짙은 회색은 끝난 일, 봇 색은 하는 일, 주황은 내 답이 필요한 일, 옅은 봇 색은 기다리는 일이다. */
+.meter { display: flex; gap: var(--s0); height: var(--s1); margin: calc(var(--s1) + var(--s0)) 0 var(--s1); }
+.meter > i { flex: 1 1 0; border-radius: var(--s0); background: color-mix(in srgb, var(--ink) 12%, var(--bg)); transition: background-color var(--t2) var(--ease), flex-grow var(--t2) var(--ease); }
+.meter > .is-done { background: var(--pass); }
+.meter > .is-run { background: var(--tone); }
+.meter > :is(.is-held, .is-limit) { background: color-mix(in srgb, var(--tone) 45%, var(--card)); }
+.meter > .is-ask { background: var(--turn); }
+.note { display: flex; color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); }
+.note > .said { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note > :not(.said) { flex: none; }
+[aria-expanded=true] > .note { display: block; }
+[aria-expanded=true] > .note > .said { white-space: normal; }
+
+/* 나눠 맡은 일. 제목이 한 줄을 다 쓰고, 아랫줄에 누가 어떻게 하고 있는지를 적는다. */
+.part { position: relative; margin-top: var(--s2); }
+h3 + .part { margin-top: calc(var(--s3) - var(--s0)); }
+.loose > h3 + .part, .loose > .part:first-child { margin-top: var(--s0); }
+.part > .line { display: block; width: 100%; border-radius: var(--r1); }
+.line .title, .line > .act { color: var(--muted); font-weight: var(--w1); }
+.part.on > .line .title { color: var(--ink); font-weight: var(--w2); }
+/* 도는 일의 제목은 두 줄까지 보인다. 할 일의 제목은 한 줄에 다 들어가지 않는 것이 더 많다. */
+.part > .line > .name { align-items: flex-start; }
+.part.on > .line:not([aria-expanded=true]) .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.part > .line > .name > .from { min-height: var(--l2); }
+.line > .act { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--l0); font-variant-numeric: tabular-nums; }
+.mode { font-weight: inherit; }
+.part.on.is-run > .line .mode { color: color-mix(in oklab, var(--tone) 55%, var(--deep)); font-weight: var(--w2); }
+.part.is-ask > .line .mode { color: var(--turn-ink); font-weight: var(--w2); }
+.line > .act > .crew-count .icon { margin-right: var(--s0); vertical-align: -2.5px; }
+.line > .said { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+/* 이끄는 봇의 얼굴에서 내려와 맡은 봇의 얼굴을 차례로 잇는 줄. 마지막 얼굴에서 멈춘다. */
+.work:not(.loose) > .part::before, .work:has(> .part) .top::before { content: ''; position: absolute; left: calc(var(--rail) * -1 - 1px); width: var(--s0); background: var(--wire); }
+.work:not(.loose) > .part::before { top: calc(var(--s2) * -1 - var(--s1)); bottom: 0; }
+.work:not(.loose) > .part:not(:has(~ .part))::before { bottom: auto; height: calc(var(--s2) + var(--s1) + var(--l2)); }
+.work:has(> .part) .top::before { top: var(--l2); bottom: 0; }
+
+/* 얼굴을 감싸는 테두리. 그래프의 얼굴과 같다: 일하는 봇은 줄무늬가 흐르고, 기다리는 봇은 멈춰 있다. */
+.framed { position: absolute; z-index: 1; left: calc(var(--rail) * -1 - var(--a2) / 2 - var(--s1)); top: 0; padding: var(--s1); border-radius: var(--r2); background: var(--card); }
+.part:not(.on, .is-ask) > .framed > .avatar { opacity: .5; }
+.ring { position: absolute; inset: 0; overflow: clip; border-radius: var(--r2); }
+.ring::before, .ring .dash { border: var(--s0) solid var(--tone); border-radius: var(--r2); }
+.ring::before { content: ''; position: absolute; inset: 0; opacity: .55; }
+.is-run > .ring::before { opacity: .26; }
+.dark .is-run > .ring::before { opacity: .36; }
+.is-ask > .ring { --tone: var(--turn); }
+.is-ask > .ring::before { opacity: 1; }
+.ring .mask { inset: calc(var(--dash) * -1) 0 0; }
+.ring .dash { inset: var(--dash) 0 0; }
+
+.about { padding-top: var(--s2); font-size: var(--f1); line-height: var(--l1); }
+.about h4 { margin: 0; font: inherit; font-weight: var(--w3); }
+.about > p { color: var(--muted); }
+.about > :is(p, .story):not(:last-child) { margin-bottom: var(--s2); }
+.about .tools { margin-top: var(--s1); padding-left: 0; }
+.loose > .label { color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.works > .more, .works > .hint { margin-left: var(--gutter); }
+.works > .more { display: flex; margin-block: 0; }
+.works > .hint { margin-top: var(--s1); }
+.works code { padding: 0 var(--s1); border-radius: var(--r1); background: var(--fill); color: var(--ink); font-family: var(--orca-font-mono, ui-monospace, monospace); white-space: nowrap; }
+/* 움직임 없는 할 일. 접어 두고, 펼치면 언제부터 그대로인지와 기다리는 이유를 적는다. */
+.quiets { padding: var(--s1) var(--s3) var(--s2) var(--gutter); }
+.quiet { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); padding: var(--s1) 0; font-size: var(--f1); line-height: var(--l1); }
+.quiet > .avatar { position: absolute; left: calc(var(--rail) * -1 - var(--a1) / 2); top: calc(var(--s1) + (var(--l1) - var(--a1)) / 2); }
+.quiet > :is(time, .said) { color: var(--muted); }
+.quiet > .said { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quiets > .beyond { padding: var(--s1) 0 0; }
+
+:is(.work, .part)[data-leaving] { filter: blur(var(--s0)); scale: .97; transition-delay: calc(var(--t2) * .55), 0s, calc(var(--t2) * .55), calc(var(--t2) * .55), 0s, 0s, 0s; }
+@starting-style { :is(.work, .part).fade:not([data-with]) { translate: 0 var(--s2); } }
+.intro .work.fade { animation: rise calc(var(--t2) * 1.4) var(--ease) calc(var(--i, 0) * 45ms) backwards; }
+
+@media (max-width: 340px) { .views > button { padding: 0 var(--s1); } .order > .avatar { display: none; } }
+@media (forced-colors: active) {
+  .ring, .meter > i { forced-color-adjust: none; }
+  .views > [aria-pressed=true] { outline: var(--s0) solid Highlight; outline-offset: calc(var(--s0) * -1); }
+}

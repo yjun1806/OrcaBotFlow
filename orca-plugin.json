@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-flow",
   "name": "Bot Flow",
-  "version": "0.0.23",
-  "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it and what needs your answer, on one timeline per group.",
+  "version": "0.1.0",
+  "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it, how far along the work is and what needs your answer.",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/listing/cover.webp",

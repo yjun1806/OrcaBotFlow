@@ -31,6 +31,7 @@ Local bots and bots on remote hosts paired with your Orca appear in the same pan
 | Situation | What Bot Flow shows |
 | --- | --- |
 | **One bot orchestrates several others** | Which bot each job was delegated to and what that bot is doing now. Click an instruction to highlight the jobs it led to |
+| **Several bots share one piece of work** | In the "By work" view, who asked for it, which bots took a part and how many parts are done |
 | **You return after time away** | Questions that need your answer, longest wait first, above the timeline and the running jobs |
 | **A bot has gone quiet** | Whether the bot is idle, is waiting on something or has an exited session. Stopped bots also show how long they have been stopped |
 | **You are focused on other work** | The number of open questions in the status bar, with optional desktop notifications |
@@ -60,6 +61,8 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-light.webp" align="right" width="400" alt="The panel in use: a click on a black bubble highlights the job it led to, a new job arrives with an N badge, a finished job leaves, and the bot that stopped says what it is waiting for.">
 </picture>
 
+**Two views.** "By bot" shows what each bot is doing now. "By work" shows who asked for each piece of work, which bots share it and how far along it is. Both views show the same running jobs, grouped differently.
+
 **Human-in-the-loop queue.** Questions that need your answer stay at the top of each group, longest wait first. One click takes you to the question in Orca. With the panel closed, the count stays in the status bar.
 
 **Instruction-to-job tracing.** Recent instructions, and those behind running jobs, appear as bubbles on the lane of the bot that received them. Hover over a bubble to expand it, or click it to highlight the jobs it led to, including those handed on to other bots.
@@ -76,6 +79,19 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
 <br>
 
 <table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Follow a piece of work</h3>
+      <p>Items split across several bots are grouped into one card, with a count of the finished ones.</p>
+      <p>A job with no item is grouped under the instruction that started it.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-light.webp" width="100%" alt="The By work view. Bots share the cart work you gave Maple, and one of five items is done. River and Wren are working, and Moss is waiting for a result.">
+      </picture>
+    </td>
+  </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Trace an instruction</h3>
@@ -183,6 +199,14 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 <br>
 
+**By work.** Click "By work" at the top right to group the running jobs by the work they belong to. Orca has no field that links one bot item to another, so Bot Flow reads a `Parent: #number` line at the start of an item's description. Tell your bots once:
+
+```text
+When you hand work to another bot, include the number of your item. The bot that receives it starts the description of its own item with Parent: #number.
+```
+
+Linked items share one card with their progress, such as "1 of 5 done". Each host numbers its items separately, so only items on the same host can be linked. A job without a `Parent` line is grouped under the instruction that started it, and the instruction becomes the title. Jobs with neither appear under "Other work". Items that are not running, such as waiting ones, are counted at the bottom. Click the count to list them.
+
 **Bubbles.** Each group shows up to five instructions: those that led to running jobs, plus any from the last 30 minutes. A bubble also shows the number of attached images.
 
 **Graph.** Every bot that delegates or receives work has a lane, and time runs from top to bottom. Handoffs sent by one bot within the same minute share a row. When more than six rows start jobs, the window widens step by step, up to 12 hours, but a row never spans one of your instructions. Click a row to list its jobs. Jobs requested from outside the group have a ring but no arrow. Bots that work alone are left out of the graph, and jobs you requested from them are labeled "Asked by you" on the card.
@@ -229,12 +253,12 @@ flowchart TB
 
 ## Security and privacy
 
-**Bot Flow is read-only.** It never messages your bots or changes their work. There is no telemetry, and data moves only between your own hosts. Before job and message text reaches the panel, the worker redacts links, email addresses, phone numbers and strings that look like credentials. Redaction is pattern-based and can miss some. To report a vulnerability, follow the [security policy](.github/SECURITY.md).
+**Bot Flow is read-only.** It never messages your bots or changes their work. There is no telemetry, and data moves only between your own hosts. Before job, item and message text reaches the panel, the worker redacts links, email addresses, phone numbers and strings that look like credentials. Redaction is pattern-based and can miss some. To report a vulnerability, follow the [security policy](.github/SECURITY.md).
 
 | Permission | Purpose |
 | --- | --- |
 | Trusted worker | Runs the process that reads Orca data, with your user account's access |
-| Plugin storage | Saves groups and which ones are collapsed, the notification setting and the display language |
+| Plugin storage | Saves groups and which ones are collapsed, the selected view, the notification setting and the display language |
 | Open workspaces | Navigates to the chat or question you click |
 | Notifications | Alerts you to a new question, only if you enable them |
 
@@ -266,7 +290,7 @@ Bot Flow is written in TypeScript. The panel lives in `panel/`, and the worker t
 
 Setup, checks and the pull request process are described in [CONTRIBUTING.md](.github/CONTRIBUTING.md). Issues and pull requests are welcome in English or Korean.
 
-Versions follow `0.0.N`, incremented once for every change merged into `main`.
+Every change merged into `main` raises the last number of the version by one. A big new feature raises the middle number instead.
 
 ## License
 

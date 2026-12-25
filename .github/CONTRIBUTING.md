@@ -45,7 +45,7 @@ A change that breaks one of these needs a very good reason:
 
 1. Branch from `main`, with a name that says what changes, such as `fix/stray-start-dot`.
 2. Keep it to one topic.
-3. Run `bun run bump` once. Versions are `0.0.N`, and every merge adds one. If `main` moves first, merge it and bump again.
+3. Run `bun run bump` once. Every merge adds one to the last number. A big new feature raises the middle one instead (`bun run bump minor`). If `main` moves first, merge it and bump again.
 4. Fill in every section of the [template](pull_request_template.md). A check fails while a required section is empty. Editing the description runs it again.
 5. Commit messages and the PR title follow `<type>: <description>`, with `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf` or `ci`.
 
@@ -53,7 +53,7 @@ CI runs the tests on Linux, macOS and Windows, checks that the committed build m
 
 ## Releases
 
-Merging does not release anything. The maintainer runs the **release** workflow on `main`. It repeats the build, test and validation checks, then tags the commit `v0.0.N` and publishes the release notes. The Orca plugin directory picks up the new tag by itself, and a listed version can never be replaced.
+Merging does not release anything. The maintainer runs the **release** workflow on `main`. It repeats the build, test and validation checks, then tags the commit with the version, such as `v0.1.0`, and publishes the release notes. The Orca plugin directory picks up the new tag by itself, and a listed version can never be replaced.
 
 ---
 
