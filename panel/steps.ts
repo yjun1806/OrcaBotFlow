@@ -1,5 +1,6 @@
 import type { Pass, Said, Work } from '../src/types.ts'
 import { nameOf } from './bots.ts'
+import { crewList, crewOf } from './crew.ts'
 import { ASKED, DOING, icon, LETTER, type Icon } from './icons.ts'
 import type { State } from './state.ts'
 import { kindOf, pictured, saying, talkTo, who, wordsOf } from './story.ts'
@@ -38,8 +39,9 @@ const TELLING = new Set(['delegate', 'background', 'wait', 'gone', 'blocked', 'l
 /** 마지막 걸음은 언제나 지금이다. 마지막에 한 말과, 무엇을 돌리거나 기다리는지를 적는다. */
 const present = (work: Work, now: number): string => {
   const said = saying(work), kind = work.doing?.kind ?? 'unknown', hint = work.doing?.note ?? '', long = wordsOf(work.doing, now)[1]
-  const doing = hint || !said || TELLING.has(kind) ? `<p class="doing" data-key="doing">${long}${hint ? `: ${esc(hint)}` : ''}</p>` : ''
-  return `<li class="now" data-key="now"><i class="mark">${icon(DOING[kind])}</i><div class="row"><b>${t.now}</b><div>${said ? `<p class="saying" data-key="saying">${esc(said.text)}</p>` : ''}${doing}</div></div></li>`
+  const helped = kind === 'delegate' && crewOf(work).length > 0 // 무엇을 기다리는지가 아래에 줄마다 적힌다
+  const doing = !helped && (hint || !said || TELLING.has(kind)) ? `<p class="doing" data-key="doing">${long}${hint ? `: ${esc(hint)}` : ''}</p>` : ''
+  return `<li class="now" data-key="now"><i class="mark">${icon(DOING[kind])}</i><div class="row"><b>${t.now}</b><div>${said ? `<p class="saying" data-key="saying">${esc(said.text)}</p>` : ''}${doing}${crewList(work, now)}</div></div></li>`
 }
 
 /** 펼친 작업. 누가 시켜 시작했고 그 뒤 무엇을 받았는지가 위에서 아래로 이어져 지금으로 끝난다. 그래프와 시간의 방향이 같다. */

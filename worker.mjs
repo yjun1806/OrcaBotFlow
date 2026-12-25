@@ -2509,6 +2509,36 @@ var asksOf = (items, now) => items.filter((item) => item.status === "needs_you" 
 var HANDLES = /\s*\((?:(?:dispatch|run|task|orca_session_id):[\w-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\)/gi;
 var waitsOf = ({ items }, now) => items.filter((item) => item.status === "waiting" && item.wait?.text?.trim()).map((item) => ({ id: item.uid, title: mask(item.title), text: spoken((item.wait?.text ?? "").replace(HANDLES, ""), 240), at: item.wait?.at ?? null, wakes: (item.links ?? []).filter((link) => link.active && (link.wakesAt ?? 0) > now).map((link) => link.wakesAt ?? 0).sort((a, b) => a - b)[0] ?? null })).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 
+// src/orca/kids.ts
+var text2 = nullish2(string2());
+var KID = object({
+  id: string2(),
+  kind: literal("agent"),
+  membership: literal("live"),
+  state: _enum(["working", "waiting", "blocked"]),
+  name: text2,
+  description: text2,
+  agentType: text2,
+  firstObservedAt: nullish2(number2()),
+  operation: _catch(nullish2(object({ toolName: text2 })), null)
+});
+var NONE = [];
+var childrenOf = ({ children, subagentObservation }) => Array.isArray(children) && subagentObservation !== "unverifiable" ? children : [];
+var kidsIn = (row) => {
+  const children = childrenOf(row);
+  if (!children.length)
+    return NONE;
+  const kids = children.flatMap((child) => {
+    const { success, data } = KID.safeParse(child);
+    return success ? [data] : [];
+  });
+  return kids.length ? kids.toSorted((a, b) => (a.firstObservedAt ?? 0) - (b.firstObservedAt ?? 0)) : NONE;
+};
+var LIVE = object({ membership: literal("live") });
+var DONE = object({ state: literal("done") });
+var isBehind = (row) => (row.status === undefined ? DONE.safeParse(row.mainAgent).success : row.status === "idle") && childrenOf(row).some((child) => LIVE.safeParse(child).success);
+var kidsMark = (children) => Array.isArray(children) ? children.map((child) => [child?.id, child?.state, child?.membership]) : children;
+
 // src/orca/limits.ts
 var LIMIT = object({ resetsAt: number2(), continueAt: nullish2(number2()), state: nullish2(string2()) });
 var LATE_MS = 600000;
@@ -2530,6 +2560,8 @@ var signalOf = ({ rev, since, turn, marks }) => {
     of,
     at: (key) => of(key)?.at ?? null,
     busy: (key) => !!of(key)?.busy,
+    kids: (key) => of(key)?.kids ?? [],
+    behind: (key) => !!of(key)?.behind,
     limit: (key, now) => {
       const mark = of(key);
       return mark?.limit && !mark.busy && inForce(mark.limit, now) ? mark.limit : null;
@@ -2540,7 +2572,7 @@ var signalOf = ({ rev, since, turn, marks }) => {
     }
   };
 };
-var markOf = (row, now) => ({ ...now, phase: JSON.stringify([row.status ?? row.state, row.children, row.backgroundTasks]), at: typeof row.updatedAt === "number" ? row.updatedAt : null, busy: row.status === "working", limit: limitIn(row.usageLimitContinue) });
+var markOf = (row, now) => ({ ...now, phase: JSON.stringify([row.status ?? row.state, kidsMark(row.children), row.backgroundTasks]), at: typeof row.updatedAt === "number" ? row.updatedAt : null, busy: row.status === "working", limit: limitIn(row.usageLimitContinue), kids: kidsIn(row), behind: isBehind(row) });
 var SESSION = looseObject({ sessionId: string2() });
 var NEWS = union([
   object({ type: literal("snapshot"), sessions: array(SESSION), namingActiveSessionIds: optional(unknown()) }),
@@ -3327,6 +3359,23 @@ var liveChat = ({ entries }, updatedAt, lang = "ko") => {
   return { run: null, doing: { kind: tool ? toolKind(tool.name) : "think", since: updatedAt ?? null }, now: said ? { text: spoken(said.text), at: null } : null, before: null };
 };
 
+// src/work/helpers.ts
+var STOPPED = { waiting: "wait", blocked: "blocked" };
+var helpersOf = (signal, key) => (signal?.kids(key) ?? []).map(({ id, state, description, name, agentType, operation, firstObservedAt }) => ({
+  id,
+  title: mask([description, name, agentType].find((text) => text?.trim())),
+  doing: STOPPED[state] ?? (operation?.toolName ? toolKind(operation.toolName) : null),
+  since: firstObservedAt ?? null
+}));
+var HELD = new Set(["wait", "background"]);
+var waitingOn = (doing, helpers, behind) => {
+  if (!doing)
+    return null;
+  if (doing.kind === "think" && behind)
+    return { ...doing, kind: helpers.length ? "delegate" : "background" };
+  return helpers.length && HELD.has(doing.kind) && !doing.note ? { ...doing, kind: "delegate" } : doing;
+};
+
 // src/work/chats.ts
 var watches = new Map;
 var watchOf = (host) => {
@@ -3338,17 +3387,17 @@ var watchOf = (host) => {
   return made;
 };
 var talks2 = new Map;
-var readTalk = async (chat, host, mark) => {
+var readTalk = async (chat, host, mark, ask) => {
   const old = talks2.get(chat), now = Date.now();
   if (old && quiet(old, mark, now))
     return old.read;
-  const read = await get(READS.chat(chat), host).catch(() => null);
+  const read = await ask(READS.chat(chat), host).catch(() => null);
   if (read)
     talks2 = tail(put(talks2, chat, { at: now, mark: mark?.rev ?? null, read }), 100);
   return read;
 };
-var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () => {}, signal = null) => {
-  const read = await readTalk(chat.id, bot.host, signal?.of(chat.id) ?? null);
+var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () => {}, signal = null, ask = get) => {
+  const read = await readTalk(chat.id, bot.host, signal?.of(chat.id) ?? null, ask);
   if (read)
     seen(chat.id, read);
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id };
@@ -3357,7 +3406,8 @@ var readChat = async ({ bot, chat, session }, { known, runs }, lang, seen = () =
   const title = asked && (chat.home || asked.kind === "schedule") ? asked.title : chat.home ? "" : mask(chat.title);
   const live = read ? liveChat(read, signal?.at(chat.id) ?? session.updatedAt, lang) : { run: null, doing: null, now: null, before: null };
   const sure = asked && (!asked.long || at !== null);
-  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: "chat", title, home: !!chat.home, agent: session.agent ?? "", where: "", state: "working", at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {} } : null };
+  const helpers = helpersOf(signal, chat.id);
+  return { ...live, doing: waitingOn(live.doing, helpers, !!signal?.behind(chat.id)), helpers, id: chat.id, bot: bot.id, host: bot.host, kind: "chat", title, home: !!chat.home, agent: session.agent ?? "", where: "", state: "working", at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...asked.pictures ? { pictures: asked.pictures } : {} } : null };
 };
 
 // src/orca/room.ts
@@ -3417,8 +3467,8 @@ var readJob = async (job, lang, signal = null, { read = get, room = roomNow } = 
     return { ...job, ...STILL, kind: "job" };
   const { dispatch, host } = job, live = (dispatch && job.state !== "waiting" ? await readOutput(job.id, dispatch, job, lang, signal, read).catch(() => null) : null) ?? STILL;
   const key = signal && dispatch ? await workerOf(dispatch, host, read) : null, now = Date.now();
-  const doing = settled2(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), limit = doing?.kind === "limit" ? doing.limit : null;
-  return { ...job, ...live, doing: doing && limit && room({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, kind: "job" };
+  const helpers = helpersOf(signal, key), doing = waitingOn(settled2(live.doing, { limit: signal?.limit(key, now) ?? null, lifted: !!signal?.lifted(key, now), busy: !!signal?.busy(key), at: signal?.at(key) ?? null }, now), helpers, !!signal?.behind(key)), limit = doing?.kind === "limit" ? doing.limit : null;
+  return { ...job, ...live, doing: doing && limit && room({ host, session: key, limit, since: doing.since }, now) ? { ...doing, limit: { ...limit, open: true } } : doing, helpers, kind: "job" };
 };
 
 // src/work/sessions.ts
@@ -3509,8 +3559,8 @@ var readOutside = async ({ host, all, sessions, planned, lang, signal, ...sent }
   }
 };
 var onIt = ({ asked, home }, { pass, answered }) => asked?.kind !== "direct" && asked?.kind !== "schedule" && (!answered && !home || asked?.kind === "message" && asked.text.startsWith(pass.title.replace(/…$/, "")));
-var DONE = new Set(["wait", "gone"]);
-var running2 = ({ doing }) => !!doing && !DONE.has(doing.kind);
+var DONE2 = new Set(["wait", "gone"]);
+var running2 = ({ doing }) => !!doing && !DONE2.has(doing.kind);
 var outsideOf = (members, { bots, work, limits, links }, { byJob, byChat, toJob }) => {
   const handed = (chat) => {
     const found = chat ? byChat(chat) : null;

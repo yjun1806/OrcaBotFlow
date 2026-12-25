@@ -1,6 +1,7 @@
 import type { Doing, LetterKind, Said, Work } from '../src/types.ts'
 import { agentIcon } from './agents.ts'
 import { avatar, nameOf } from './bots.ts'
+import { crewOf } from './crew.ts'
 import type { State } from './state.ts'
 import { DOING, icon } from './icons.ts'
 import { limitLong, limitText } from './limits.ts'
@@ -30,7 +31,9 @@ export const origin = ({ at, asked }: Work): string => (asked ? [at ? clock(at) 
 
 /** 한도에 걸린 일은 얼마나 됐는지보다 언제 풀리는지가 궁금하므로, 흐른 시간을 적지 않는다. */
 const timer = (doing: Doing | null, now: number) => (doing?.since && doing.kind !== 'limit' ? `<span data-since="${doing.since}">${measured(elapsed(now - doing.since))}</span>` : '')
-const status = (work: Work, now: number, bare: boolean) => `<b class="state ${work.doing?.since ? 'timed' : ''}" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${wordsOf(work.doing, now)[1]}">${bare ? agentIcon(work.agent) : icon(DOING[work.doing?.kind ?? 'unknown'])}<span class="do">${wordsOf(work.doing, now)[0]}</span>${timer(work.doing, now)}</b>`
+/** 하위 에이전트가 몇이고 무엇을 하는지는 따로 적히므로, 그것을 기다리는 일의 상태에는 결과를 기다린다고만 적는다. */
+const labelOf = (work: Work, now: number) => (work.doing?.kind === 'delegate' && crewOf(work).length ? [t.doing.background[0], t.doing.delegate[1]] as const : wordsOf(work.doing, now))
+const status = (work: Work, now: number, bare: boolean) => `<b class="state ${work.doing?.since ? 'timed' : ''}" data-key="state-${work.doing?.kind ?? 'unknown'}" title="${labelOf(work, now)[1]}">${bare ? agentIcon(work.agent) : icon(DOING[work.doing?.kind ?? 'unknown'])}<span class="do">${labelOf(work, now)[0]}</span>${timer(work.doing, now)}</b>`
 /** 방금 시작한 일의 표시. */
 export const newMark = (): string => `<b class="new pop" data-key="new" role="img" aria-label="${t.fresh}" title="${t.fresh}">N</b>`
 /** 제목 줄. 왼쪽에 무엇을, 오른쪽 끝에 지금 어떻게를 둔다. 줄마다 상태가 같은 자리에 놓여 훑어보기 쉽다. 왼쪽 줄에 상태의 아이콘이 이미 있으면(marked) 되풀이하지 않고, 그 자리에 에이전트를 둔다. from은 누가 시킨 일인지다. 「시킨 봇 → 제목」으로 읽히게 둘 사이에는 아무것도 두지 않는다. */

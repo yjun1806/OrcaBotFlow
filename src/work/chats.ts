@@ -1,10 +1,11 @@
-import { get, READS } from '../orca/reads.ts'
+import { get, type Reader, READS } from '../orca/reads.ts'
 import type { RawChat, RawSession, RawTalk } from '../orca/shapes.ts'
 import { type Moved, quiet, type Signal } from '../orca/signal.ts'
 import type { Lang, Live, Work } from '../types.ts'
 import { put, tail } from '../util/maps.ts'
 import { mask } from '../util/text.ts'
 import { askedOf, moreOf, type Plan, type Run, watcher } from './asked.ts'
+import { helpersOf, waitingOn } from './helpers.ts'
 import type { BotLists } from './lists.ts'
 import { askedIn, liveChat } from './live.ts'
 
@@ -19,10 +20,10 @@ export const watchOf = (host: string): ReturnType<typeof watcher> => {
 
 let talks: ReadonlyMap<string, { at: number; mark: number | null; read: RawTalk }> = new Map()
 /** 대화의 끝부분. 앞서 읽은 뒤로 달라지지 않았으면 그것을 쓴다. */
-const readTalk = async (chat: string, host: string, mark: Moved | null): Promise<RawTalk | null> => {
+const readTalk = async (chat: string, host: string, mark: Moved | null, ask: Reader): Promise<RawTalk | null> => {
   const old = talks.get(chat), now = Date.now()
   if (old && quiet(old, mark, now)) return old.read
-  const read = await get(READS.chat(chat), host).catch(() => null)
+  const read = await ask(READS.chat(chat), host).catch(() => null)
   if (read) talks = tail(put(talks, chat, { at: now, mark: mark?.rev ?? null, read }), 100)
   return read
 }
@@ -30,8 +31,8 @@ const readTalk = async (chat: string, host: string, mark: Moved | null): Promise
 export type LiveTalk = Omit<Work, 'by' | 'got'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null; sign: string | null; source?: null }
 type Talk = { bot: Pick<BotLists, 'id' | 'host'>; chat: RawChat; session: RawSession }
 /** 봇이 사람이나 예약에게 직접 받은 일. 읽은 대화는 seen에도 알린다. */
-export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { known: readonly Plan[]; runs: readonly Run[] }, lang: Lang, seen: (chat: string, read: RawTalk) => void = () => {}, signal: Signal | null = null): Promise<LiveTalk> => {
-  const read = await readTalk(chat.id, bot.host, signal?.of(chat.id) ?? null)
+export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { known: readonly Plan[]; runs: readonly Run[] }, lang: Lang, seen: (chat: string, read: RawTalk) => void = () => {}, signal: Signal | null = null, ask: Reader = get): Promise<LiveTalk> => {
+  const read = await readTalk(chat.id, bot.host, signal?.of(chat.id) ?? null, ask)
   if (read) seen(chat.id, read)
   const watch = watchOf(bot.host), where = { plans: known, runs, bot: bot.id, chat: chat.id }
   const asked = askedOf({ ...where, texts: read ? askedIn(read) : [] }) ?? watch.recall(chat.id, askedOf({ ...where, texts: [chat.lastAsked] }))
@@ -40,5 +41,6 @@ export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { 
   const title = asked && (chat.home || asked.kind === 'schedule') ? asked.title : chat.home ? '' : mask(chat.title)
   const live: Live = read ? liveChat(read, signal?.at(chat.id) ?? session.updatedAt, lang) : { run: null, doing: null, now: null, before: null }
   const sure = asked && (!asked.long || at !== null) // 긴 말은 지켜보던 중에 들어온 것만 사람이 시킨 일로 본다
-  return { ...live, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...(asked.pictures ? { pictures: asked.pictures } : {}) } : null }
+  const helpers = helpersOf(signal, chat.id)
+  return { ...live, doing: waitingOn(live.doing, helpers, !!signal?.behind(chat.id)), helpers, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...(asked.pictures ? { pictures: asked.pictures } : {}) } : null }
 }
