@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { linkTo, openerOf } from '../src/bots/link.ts'
 import { openAsk, openChat, openJob } from '../src/bots/open.ts'
 import { bundleOf } from '../src/orca/app.ts'
-import { placeIn, windowHost } from '../src/orca/place.ts'
+import { placeIn, reveal, windowHost } from '../src/orca/place.ts'
 import type { RawSession } from '../src/orca/shapes.ts'
 import type { Host } from '../src/plugin.ts'
 
@@ -28,9 +28,44 @@ test('질문이 있으면 대화 대신 답하는 화면을 연다', async () =>
 test('대화는 번호로, 터미널의 에이전트는 자리 이름으로 탭을 찾고, 자리를 모르면 없는 것으로 본다', () => {
   const agent = (more: Partial<RawSession>): RawSession => ({ orcaSessionId: null, paneKey: null, worktreeId: 'w', state: 'working', ...more } as RawSession)
   const agents = [agent({ orcaSessionId: 's1', paneKey: 'structured-agent-session-s1:leaf', worktreeId: 'repo::/a b', hostId: 'ssh:box' }), agent({ paneKey: 'tab:pane' }), agent({ orcaSessionId: 's2' }), agent({ orcaSessionId: 's3', paneKey: 'tab3:pane3', worktreeId: null })]
-  assert.deepEqual(placeIn(agents, 's1'), { worktreeId: 'repo::/a b', tabId: 'structured-agent-session-s1', leafId: 'leaf', on: 'ssh:box' })
+  assert.deepEqual(placeIn(agents, 's1'), { worktreeId: 'repo::/a b', chat: 's1', on: 'ssh:box' })
   assert.deepEqual(placeIn(agents, 'tab:pane'), { worktreeId: 'w', tabId: 'tab', leafId: 'pane', on: 'local' })
   assert.deepEqual(['s2', 's3', '없음'].map((key) => placeIn(agents, key)), [null, null, null])
+})
+type Sent = { method: string; params: unknown; host: string }
+/** 보낸 요청을 적어 두는 가짜 Orca. tabs는 그 공간의 탭 목록이고, navigated는 창이 그 공간을 열었는지다. */
+const orca = (tabs: unknown[], navigated = true) => {
+  const sent: Sent[] = []
+  const send = async (method: string, params: unknown, host = '') => { sent.push({ method, params, host }); return method === 'session.tabs.list' ? { tabs } : method === 'terminal.reveal' ? { reveal: { navigated } } : {} }
+  return { sent, send }
+}
+const chatTabs = [{ type: 'terminal', id: 't1' }, { type: 'agent-session', id: 'agent-session:s0', sessionId: 's0' }, { type: 'agent-session', id: 'tab-of-s1', sessionId: 's1' }]
+test('다른 컴퓨터의 대화는 공간을 연 뒤 그 컴퓨터에서 고르고, 그 컴퓨터의 화면은 바꾸지 않는다', async () => {
+  const { sent, send } = orca(chatTabs)
+  assert.equal(await reveal({ worktreeId: 'w', chat: 's1', on: 'local' }, 'Studio', 'runtime:e1', send), true)
+  assert.deepEqual(sent, [
+    { method: 'session.tabs.list', params: { worktree: 'id:w' }, host: 'Studio' },
+    { method: 'terminal.reveal', params: { worktreeId: 'w', tabId: 'tab-of-s1', executionHostId: 'runtime:e1' }, host: '' }, // 칸 번호를 보내면 터미널에서만 찾는다
+    { method: 'session.tabs.activate', params: { worktree: 'id:w', tabId: 'tab-of-s1', navigation: 'clients' }, host: 'Studio' }
+  ])
+})
+test('이 컴퓨터의 대화는 이 컴퓨터의 창에서 고른다', async () => {
+  const { sent, send } = orca(chatTabs)
+  assert.equal(await reveal({ worktreeId: 'w', chat: 's1', on: 'ssh:box' }, '', null, send), true)
+  assert.deepEqual(sent.slice(1), [
+    { method: 'terminal.reveal', params: { worktreeId: 'w', tabId: 'tab-of-s1', executionHostId: 'ssh:box' }, host: '' },
+    { method: 'session.tabs.activate', params: { worktree: 'id:w', tabId: 'tab-of-s1', navigation: 'host' }, host: '' }
+  ])
+})
+test('대화의 탭이 닫혀 있으면 공간도 열지 않고, 공간을 열지 못하면 탭을 고르지 않는다', async () => {
+  const closed = orca(chatTabs.slice(0, 2)), stuck = orca(chatTabs, false), place = { worktreeId: 'w', chat: 's1', on: 'local' }
+  assert.deepEqual([await reveal(place, '', null, closed.send), await reveal(place, '', null, stuck.send)], [false, false])
+  assert.deepEqual([closed.sent.length, stuck.sent.length], [1, 2])
+})
+test('터미널에서 도는 에이전트는 그 칸까지 고른다', async () => {
+  const { sent, send } = orca([])
+  assert.equal(await reveal({ worktreeId: 'w', tabId: 'tab', leafId: 'pane', on: 'local' }, '', null, send), true)
+  assert.deepEqual(sent, [{ method: 'terminal.reveal', params: { worktreeId: 'w', tabId: 'tab', leafId: 'pane', executionHostId: 'local' }, host: '' }])
 })
 test('다른 컴퓨터는 등록된 번호로 부르고, 이름이 같은 SSH 연결과 헷갈리지 않는다', () => {
   const hosts = [{ id: 'ssh-1', name: 'Studio', kind: 'ssh' }, { id: 'e 1', name: 'Studio', kind: 'environment' }]

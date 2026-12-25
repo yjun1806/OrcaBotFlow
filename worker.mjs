@@ -2398,9 +2398,13 @@ var withRoster = async (ids) => {
 };
 
 // src/orca/place.ts
+var chatIn = (pane) => /^structured-agent-session-([\w-]+):/.exec(pane ?? "")?.[1] ?? null;
 var placeIn = (agents, key) => {
-  const found = agents.find((agent) => agent.orcaSessionId === key || agent.paneKey === key), [tabId, leafId] = found?.paneKey?.split(":") ?? [];
-  return found?.worktreeId && tabId && leafId ? { worktreeId: found.worktreeId, tabId, leafId, on: found.hostId || "local" } : null;
+  const found = agents.find((agent) => agent.orcaSessionId === key || agent.paneKey === key), chat = chatIn(found?.paneKey), [tabId, leafId] = found?.paneKey?.split(":") ?? [];
+  if (!found?.worktreeId)
+    return null;
+  const space = { worktreeId: found.worktreeId, on: found.hostId || "local" };
+  return chat ? { ...space, chat } : tabId && leafId ? { ...space, tabId, leafId } : null;
 };
 var windowHost = (hosts, host) => {
   const found = hosts.find(({ id, name, kind }) => kind === "environment" && (name === host || id === host));
@@ -2409,18 +2413,27 @@ var windowHost = (hosts, host) => {
   return `runtime:${encodeURIComponent(found.id)}`;
 };
 var SHOWN = object({ reveal: object({ navigated: boolean2() }) });
+var TABS = object({ tabs: array(looseObject({ type: string2(), id: string2(), sessionId: nullish2(string2()) })) });
+var reveal = async (place, host, away, send = call) => {
+  const { worktreeId, on } = place, worktree = `id:${worktreeId}`;
+  const show = async (tab) => SHOWN.parse(await send("terminal.reveal", { worktreeId, ...tab, executionHostId: away ?? on })).reveal.navigated;
+  if (!("chat" in place))
+    return show({ tabId: place.tabId, leafId: place.leafId });
+  const tabId = TABS.parse(await send("session.tabs.list", { worktree }, host)).tabs.find(({ type, sessionId }) => type === "agent-session" && sessionId === place.chat)?.id;
+  if (!tabId || !await show({ tabId }))
+    return false;
+  await send("session.tabs.activate", { worktree, tabId, navigation: away ? "clients" : "host" }, host);
+  return true;
+};
 var showPlace = async (key, host) => {
   const [{ agents }, away] = await Promise.all([get(READS.sessions(), host), host ? ask(["host", "list"], SHAPES.hosts, null).then(({ hosts }) => windowHost(hosts, host)) : null]), place = placeIn(agents, key);
-  if (!place)
-    return false;
-  const { on, ...tab } = place;
-  return SHOWN.parse(await call("terminal.reveal", { ...tab, executionHostId: away ?? on })).reveal.navigated;
+  return !!place && reveal(place, host, away);
 };
 
 // src/work/workers.ts
 var KEPT = 500;
 var AGAIN_MS3 = 60000;
-var agentIn = (pane) => pane ? /^structured-agent-session-([\w-]+):/.exec(pane)?.[1] ?? pane : null;
+var agentIn = (pane) => pane ? chatIn(pane) ?? pane : null;
 var keys = new Map;
 var workerNow = (dispatch) => keys.get(dispatch)?.key ?? null;
 var workerOf = async (dispatch, host, read = get, now = Date.now()) => {
