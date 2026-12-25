@@ -112,6 +112,19 @@ orca plugin install yjun1806/OrcaBotFlow
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <h3>그룹 밖에 위임한 작업</h3>
+      <p>그룹의 봇이 어느 그룹에도 없는 봇에게 작업을 위임하면, 위임받은 봇의 카드가 그룹 카드 아래의 별도 구역에 나옵니다.</p>
+      <p>그 봇이 따로 하는 작업은 나오지 않으며, 위임한 작업이 끝나면 구역도 사라집니다.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/outside-ko-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/outside-ko-light.webp" width="100%" alt="그룹 카드 아래에 그룹 밖에 맡긴 일 구역이 있고, 그룹에 없는 봇 Fern이 Maple에게 받은 배송비 비교를 하고 있습니다.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <h3>봇이 많은 그룹</h3>
       <p>패널의 폭에 들어가는 만큼만 레인을 그리고 나머지 봇은 레인 하나로 모읍니다. 작업 중인 봇이 아홉 개 이상이면 카드는 한 줄로 접힙니다.</p>
       <picture>

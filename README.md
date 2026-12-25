@@ -112,6 +112,19 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <h3>Track work delegated outside the group</h3>
+      <p>When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards.</p>
+      <p>The section leaves out that bot's other work and disappears when the delegated work ends.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/outside-dark.webp">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/outside-light.webp" width="100%" alt="Below the group's cards, a section named Delegated outside the group shows Fern, a bot in no group, comparing delivery prices for Maple.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <h3>Follow a large group</h3>
       <p>The panel draws as many lanes as fit and gathers the other bots in one lane. With more than eight working bots, each card folds to one line.</p>
       <picture>
