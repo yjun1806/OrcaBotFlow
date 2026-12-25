@@ -4,7 +4,7 @@ import { put, tail } from '../util/maps.ts'
 import { once } from '../util/run.ts'
 
 // 작업을 맡은 에이전트가 누구인지. 정해지면 바뀌지 않으므로 작업마다 한 번만 묻는다.
-const KEPT = 500, AGAIN_MS = 60_000
+const KEPT = 5_000, AGAIN_MS = 60_000
 /** Orca가 직접 여는 대화는 자리의 이름에 대화 번호가 들어 있고, 터미널에서 도는 에이전트는 자리의 이름으로 찾는다. */
 export const agentIn = (pane: string | null | undefined): string | null => (pane ? chatIn(pane) ?? pane : null)
 let keys: ReadonlyMap<string, { key: string | null; at: number }> = new Map()

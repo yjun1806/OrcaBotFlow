@@ -11,7 +11,7 @@ import { settingsView } from '../panel/settings.ts'
 import { speak, t } from '../panel/words.ts'
 import { facePart } from '../src/bots/faces.ts'
 import { originsOf } from '../src/mail/origin.ts'
-import { linkedIn } from '../src/orca/app.ts'
+import { commandIn, linkedIn, resourcesFrom } from '../src/orca/app.ts'
 import { get, isClosed, READS } from '../src/orca/reads.ts'
 import type { RawOutput, RawTalk } from '../src/orca/shapes.ts'
 import type { BotFlow, Flow, GroupFlow, Work } from '../src/types.ts'
@@ -85,6 +85,12 @@ test('기본 위치가 아닌 곳에 설치한 Orca를 PATH의 명령에서 찾�
   const sep = process.platform === 'win32' ? '\\' : '/', gap = process.platform === 'win32' ? ';' : ':', at = (name: string) => ['', 'b', name].join(sep)
   const find = (platform: NodeJS.Platform, name: string) => linkedIn(['', 'a'].join(sep) + gap + ['', 'b'].join(sep), platform, (file) => file === at(name), (file) => `real ${file}`)
   assert.deepEqual([find('win32', 'orca.cmd'), find('linux', 'orca-ide'), find('darwin', 'orca'), find('darwin', 'other')], [`real ${at('orca.cmd')}`, `real ${at('orca-ide')}`, `real ${at('orca')}`, undefined])
+})
+test('Orca의 안쪽 구조가 달라져도 명령은 찾는다', () => {
+  const sep = process.platform === 'win32' ? '\\' : '/', path = (...parts: string[]) => parts.join(sep), exists = (file: string) => file === path('', 'app', 'resources', 'bin', 'orca')
+  const starts = [path('', 'app', 'orca')]
+  assert.equal(resourcesFrom(starts, exists), null)
+  assert.equal(commandIn(resourcesFrom(starts, exists, [path('bin', 'orca')]), 'darwin', exists), path('', 'app', 'resources', 'bin', 'orca'))
 })
 test('큰 얼굴은 나누어 보내고, 이으면 원래 그림이 된다', async () => {
   const image = `data:image/png;base64,${'0123456789'.repeat(180_000)}`, counts = { read: 0 }

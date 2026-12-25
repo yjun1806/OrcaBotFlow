@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 import type { Limit } from '../types.ts'
 import { add, drop, put } from '../util/maps.ts'
 import { messageOf } from '../util/run.ts'
+import { learn, offsetOf, shifted } from './clock.ts'
 import { isBehind, type Kid, kidsIn, kidsMark } from './kids.ts'
 import { inForce, limitIn } from './limits.ts'
 import { held, stay, subscribe } from './line.ts'
@@ -58,6 +59,13 @@ export const heard = (old: State | null, news: unknown): State | null | undefine
   return { ...now, turn: marks.get(sessionId)?.phase === mark.phase ? old?.turn ?? now.rev : now.rev, marks: put(marks, sessionId, mark) }
 }
 
+/** 이미 알던 에이전트에 새로 적힌 시각은 방금 적힌 것이라, 그 컴퓨터의 시계가 맞는지 알 수 있다. */
+const tellTime = (host: string, old: State | null | undefined, next: State | null | undefined): void => {
+  if (!host || !old || !next || old === next) return
+  const times = [...next.marks].flatMap(([key, { at }]) => { const mark = old.marks.get(key); return mark?.at && at && at > mark.at ? [at] : [] })
+  if (times.length) learn(host, Math.max(...times))
+}
+
 const FEED = 'agentSession.subscribeStatus', AGAIN_MS = 60_000
 /** 받고 있는 소식. 끊긴 연결에서 뒤늦게 온 소식은 owner가 달라 버린다. */
 type Feed = { owner: object; state: State | null }
@@ -69,8 +77,9 @@ const follow = (host: string): void => {
   const end = () => { if (mine()) feeds = drop(feeds, host) }
   const refuse = (why: string) => { end(); deaf = put(deaf, host, Date.now() + AGAIN_MS); console.error('상태 소식을 받지 못해 직접 묻습니다:', why) }
   const on = (news: unknown) => {
-    const feed = mine(), state = feed && heard(feed.state, news)
+    const feed = mine(), state = feed && heard(feed.state, shifted(news, offsetOf(host)))
     if (!feed) return
+    tellTime(host, feed.state, state)
     if (state === undefined) refuse('더 오지 않거나 모양이 달라졌습니다')
     else feeds = put(feeds, host, { owner, state })
   }
@@ -106,6 +115,7 @@ export const readSignal = async (host: string, read: Reader = get): Promise<Sign
   if (host && !met.has(host)) { met = add(met, host); return null } // 처음에는 어차피 모두 읽어야 하고, 그사이 연결이 열린다
   try {
     const { agents } = await read(READS.working(), host), rows = agents.length ? (await read(READS.states(), host)).worktrees.flatMap((item) => item.agents) : [], next = compare(asked.get(host), rows) // 아무도 일하지 않으면 달라질 것도 없다
+    tellTime(host, asked.get(host), next)
     asked = put(asked, host, next)
     return signalOf(next)
   } catch (error) {

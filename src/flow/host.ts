@@ -1,15 +1,14 @@
 import { mailOf, reachBack, readMail } from '../mail/box.ts'
 import type { Traced } from '../mail/handoffs.ts'
 import { WINDOW } from '../mail/origin.ts'
-import { isAway } from '../orca/reach.ts'
 import { type Kept, readSignal, type Signal, still } from '../orca/signal.ts'
 import { get } from '../orca/reads.ts'
 import type { Bot, BotFlow, Lang, Letter, Next } from '../types.ts'
 import { drop, put } from '../util/maps.ts'
-import { messageOf, pool } from '../util/run.ts'
+import { messageOf, pause, pool } from '../util/run.ts'
 import { nextOf } from '../work/asked.ts'
 import { type LiveTalk, readChat, watchOf } from '../work/chats.ts'
-import { type LiveJob, readJob } from '../work/jobs.ts'
+import { forgetOutputs, type LiveJob, readJob } from '../work/jobs.ts'
 import { type BotLists, ended, readBot, watchLists } from '../work/lists.ts'
 import { type Plans, readPlans } from '../work/plans.ts'
 import { readSessions } from '../work/sessions.ts'
@@ -19,14 +18,15 @@ import { noteTail } from './told.ts'
 
 export type HostFlow = { host: string; planned: Plans; bots: BotLists[]; next: ReadonlyMap<string, Next | null>; limits: ReadonlyMap<string, NonNullable<BotFlow['limit']> | null>; letters: Letter[]; sessionBot: (readonly [string, string])[]; truncated: boolean; work: (LiveJob | LiveTalk)[]; past: Traced[]; outside: Outside }
 
+const BACK_MS = 2_000 // 처음에도 오래된 메시지는 이만큼만 기다린다
 const activeOf = (bots: readonly BotLists[]) => bots.flatMap((bot) => bot.jobs.filter((job) => !ended(job)))
 /** 지금 하는 작업을 누가 시켰는지 찾을 수 있는 데까지 메시지를 읽는다. 처음에만 기다리고, 그 뒤로는 뒤에서 채운다. */
 const readLetters = async (host: string, lists: Promise<BotLists[]>, signal: Signal | null): Promise<Letter[]> => {
-  // 메시지를 못 읽으면 누가 시켰는지만 비고, 봇이 지금 하는 일은 그대로 보여 준다.
-  const first = !mailOf(host).length, letters = readMail(host, get, signal).catch((error: unknown) => { if (isAway(error)) throw error; console.error('메시지를 읽지 못했습니다:', messageOf(error)) })
+  // 메시지를 못 읽으면 누가 시켰는지만 비고, 봇이 지금 하는 일은 그대로 보여 준다. 컴퓨터가 꺼진 것이면 다른 읽기도 실패해 알 수 있다.
+  const first = !mailOf(host).length, letters = readMail(host, get, signal).catch((error: unknown) => { console.error('메시지를 읽지 못했습니다:', messageOf(error)) })
   const [bots] = await Promise.all([lists, letters]), since = Math.min(Date.now(), ...activeOf(bots).map((job) => job.at ?? Infinity)) - WINDOW
   const back = reachBack(host, since).catch((error: unknown) => console.error('오래된 메시지를 읽지 못했습니다:', messageOf(error)))
-  if (first) await back
+  if (first) await Promise.race([back, pause(BACK_MS)])
   return mailOf(host)
 }
 
@@ -56,6 +56,7 @@ const readAll = async (host: string, picked: readonly Bot[], all: readonly Bot[]
   const past = bots.flatMap((bot) => bot.jobs.filter(ended)).map((job) => ({ ...job, run: null })), chatsOf = (list: readonly BotLists[]) => list.flatMap((bot) => bot.chats.map((chat) => [chat.id, bot.id] as const))
   const sessionBot = [...names.flatMap(({ id, title }) => { const bot = byName.get(title ?? ''); return id && bot ? [[id, bot] as const] : [] }), ...chatsOf(bots)]
   const outside = picked.length ? await readOutside({ host, all, sessions: { working, asking, names }, planned, lang, signal, letters, jobs: [...jobs, ...past], sessionBot, picked: new Set(picked.map((bot) => bot.id)), now }) : NOBODY, read = [...bots, ...outside.bots]
+  forgetOutputs(now)
   watchLists(host, { working, names }, read)
   watchOf(host).done(read.map((bot) => bot.id), new Set([...chats, ...outside.work].map((item) => item.id)), now)
   return {

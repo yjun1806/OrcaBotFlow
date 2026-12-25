@@ -1,9 +1,10 @@
 import * as z from 'zod/mini'
 import { readRoster } from '../bots/roster.ts'
 import { reach } from '../orca/reach.ts'
-import { get, READS } from '../orca/reads.ts'
-import type { Flow, Work } from '../types.ts'
-import { messageOf } from '../util/run.ts'
+import { knock } from '../orca/reads.ts'
+import type { Bot, Flow, Lang, Work } from '../types.ts'
+import { put } from '../util/maps.ts'
+import { messageOf, once, within } from '../util/run.ts'
 import type { LiveTalk } from '../work/chats.ts'
 import { type Heard, linkedIn, toldFor } from '../work/heard.ts'
 import type { LiveJob } from '../work/jobs.ts'
@@ -21,6 +22,15 @@ const heardBy = async (hosts: readonly HostFlow[], linked: ReadonlySet<string>):
   return new Map(await Promise.all(from.map(async (item) => [item.bot.id, await Promise.race([readHeard(item), late.then(() => heardNow(item))])] as const)))
 }
 
+const LATE_MS = 1_500, OLD_MS = 60_000
+let before: ReadonlyMap<string, { asked: string; at: number; found: HostFlow }> = new Map()
+/** 한 컴퓨터를 읽는다. 늦는 컴퓨터 하나 때문에 다른 컴퓨터의 봇까지 멈춰 보이지 않게, 앞서 읽은 것이 있으면 조금만 기다리고 그것을 쓴다. 읽던 것은 뒤에서 이어진다. */
+const readInTime = async (host: string, picked: readonly Bot[], all: readonly Bot[], lang: Lang): Promise<HostFlow> => {
+  const asked = JSON.stringify([lang, picked.map(({ id, name, paused }) => [id, name, paused])]), old = before.get(host)
+  const reading = once(`flow ${host} ${asked}`, () => reach(host, () => readHost(host, picked, all, lang), () => knock(host))).then((found) => { before = put(before, host, { asked, at: Date.now(), found }); return found })
+  return host && old?.asked === asked && Date.now() - old.at < OLD_MS ? within(reading, LATE_MS, old.found) : reading
+}
+
 /** 화면이 물은 봇. */
 export const pickedIn = (input: unknown): string[] => GROUPS.parse(input).groups.flatMap((group) => group.bots)
 
@@ -28,7 +38,7 @@ export const pickedIn = (input: unknown): string[] => GROUPS.parse(input).groups
 export const readFlow = async (input: unknown): Promise<Flow> => {
   const { groups, lang } = GROUPS.parse(input), { bots: all, offline, off, hosts: machines } = await readRoster(), wanted = new Set(groups.flatMap((group) => group.bots))
   const picked = all.filter((bot) => wanted.has(bot.id)), hosts = [...new Set(picked.map((bot) => bot.host))]
-  const readOne = (host: string): Promise<HostFlow | string> => reach(host, () => readHost(host, picked.filter((bot) => bot.host === host), all, lang), () => get(READS.working(), host))
+  const readOne = (host: string): Promise<HostFlow | string> => readInTime(host, picked.filter((bot) => bot.host === host), all, lang)
     .catch((error: unknown) => { console.error('컴퓨터 하나를 읽지 못했습니다:', messageOf(error)); return host })
   const found = await Promise.all(hosts.map(readOne)), ready = found.filter((item) => typeof item !== 'string'), away = found.filter((item) => typeof item === 'string')
   if (hosts.length && !ready.length) throw new Error('읽은 컴퓨터가 없습니다')
@@ -45,7 +55,7 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now()
   return {
     at: now, truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
-    offline: [...new Set([...offline, ...away])], off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
+    offline: [...new Set([...offline, ...away.map((id) => machines.find((item) => id && item.id === id)?.name ?? id)])], off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
     groups: own.map((group) => ({
       id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside,
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))

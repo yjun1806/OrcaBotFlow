@@ -26,6 +26,7 @@
 .pill:active { background: var(--fill); }
 .pill[aria-pressed=true] { border-color: var(--ink); color: var(--ink); }
 .none { margin-top: var(--s3); color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.none:only-child { margin-top: 0; }
 .add { display: inline-flex; align-items: center; justify-self: start; gap: var(--s1); height: var(--h2); margin-left: var(--s1); padding: 0 var(--s2); color: var(--muted); font-size: var(--f1); font-weight: var(--w2); }
 .add:hover { background: var(--hover); color: var(--ink); }
 .add:active { background: var(--press); }

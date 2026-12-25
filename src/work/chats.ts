@@ -2,7 +2,7 @@ import { get, type Reader, READS } from '../orca/reads.ts'
 import type { RawChat, RawSession, RawTalk } from '../orca/shapes.ts'
 import { type Moved, quiet, type Signal } from '../orca/signal.ts'
 import type { Doing, Lang, Live, Work } from '../types.ts'
-import { put, tail } from '../util/maps.ts'
+import { only, put } from '../util/maps.ts'
 import { mask } from '../util/text.ts'
 import { askedOf, moreOf, type Plan, type Run, watcher } from './asked.ts'
 import { helpersOf, waitingOn } from './helpers.ts'
@@ -18,13 +18,14 @@ export const watchOf = (host: string): ReturnType<typeof watcher> => {
   return made
 }
 
+const KEEP_MS = 120_000 // 이만큼 다시 읽지 않은 대화는 멈춘 것이라 버린다. 수로 자르면 그보다 많은 대화가 일할 때 매번 모두 다시 읽는다
 let talks: ReadonlyMap<string, { at: number; mark: number | null; read: RawTalk }> = new Map()
 /** 대화의 끝부분. 앞서 읽은 뒤로 달라지지 않았으면 그것을 쓴다. */
 const readTalk = async (chat: string, host: string, mark: Moved | null, ask: Reader): Promise<RawTalk | null> => {
   const old = talks.get(chat), now = Date.now()
   if (old && quiet(old, mark, now)) return old.read
   const read = await ask(READS.chat(chat), host).catch(() => null)
-  if (read) talks = tail(put(talks, chat, { at: now, mark: mark?.rev ?? null, read }), 100)
+  if (read) talks = only(put(talks, chat, { at: now, mark: mark?.rev ?? null, read }), ({ at }) => now - at < KEEP_MS)
   return read
 }
 

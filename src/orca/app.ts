@@ -10,9 +10,9 @@ const MAC = '/Applications/Orca.app/Contents/Resources'
 type Exists = (path: string) => boolean
 const above = (path: string): string[] => { const up = dirname(path); return up === path ? [path] : [path, ...above(up)] }
 
-/** 자원 폴더. start에서 위로 올라가며, 폴더 자신과 그 안의 resources를 본다. */
-export const resourcesFrom = (starts: readonly (string | undefined)[], exists: Exists = existsSync): string | null =>
-  starts.filter((start) => start !== undefined).flatMap(above).flatMap((folder) => [folder, join(folder, 'resources'), join(folder, 'Resources')]).find((folder) => exists(join(folder, MARK))) ?? null
+/** 자원 폴더. start에서 위로 올라가며, 폴더 자신과 그 안의 resources를 본다. marks 가운데 하나라도 있으면 그 폴더다. */
+export const resourcesFrom = (starts: readonly (string | undefined)[], exists: Exists = existsSync, marks: readonly string[] = [MARK]): string | null =>
+  starts.filter((start) => start !== undefined).flatMap(above).flatMap((folder) => [folder, join(folder, 'resources'), join(folder, 'Resources')]).find((folder) => marks.some((mark) => exists(join(folder, mark)))) ?? null
 
 /** orca 명령. 설치본 안에 없으면 PATH에 있는 것을 쓴다. */
 export const commandIn = (resources: string | null, platform: NodeJS.Platform = process.platform, exists: Exists = existsSync): string => {
@@ -28,8 +28,8 @@ export const linkedIn = (paths: string, platform: NodeJS.Platform = process.plat
 }
 
 const electron = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-const RESOURCES = resourcesFrom([process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC, linkedIn(process.env.PATH ?? '')])
-export const CLI = commandIn(RESOURCES)
+const STARTS = [process.env.ORCA_APP_RESOURCES_PATH, electron, process.execPath, MAC, linkedIn(process.env.PATH ?? '')], RESOURCES = resourcesFrom(STARTS)
+export const CLI = commandIn(RESOURCES ?? resourcesFrom(STARTS, existsSync, (COMMANDS[process.platform] ?? ['orca']).map((name) => join('bin', name)))) // Orca의 안쪽 구조가 바뀌어 모듈은 못 찾아도 명령은 그대로일 수 있다
 /** 맥에 설치된 Orca 앱 자체의 자리. */
 export const bundleOf = (resources: string | null): string | null => resources?.match(/^(.+\.app)\/Contents\/Resources$/)?.[1] ?? null
 export const BUNDLE = bundleOf(RESOURCES)

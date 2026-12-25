@@ -18,7 +18,7 @@ const fake = () => {
     Socket, abilities: null, REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES: 1, remoteRuntimeConnectOptions: () => ({}),
     remoteRuntimeUnavailableError: (message = '끊김') => new Error(message), invalidRemoteRuntimeResponseError: (message: string) => new Error(message),
     acceptSealedReady: () => null, remoteRuntimeReadyError: () => null, readSealedFrame: (data: unknown) => data,
-    openSealedText: (_handshake: unknown, text: string) => ({ kind: 'text', text }), parseRemoteRuntimeReplyText: (text: string) => { const [id, ok, result] = text.split(' '); return { id, ...(ok && { ok: ok === 'ok', result }) } },
+    openSealedText: (_handshake: unknown, text: string) => ({ kind: 'text', text }), parseRemoteRuntimeReplyText: (text: string) => { if (text === '아직') return { _keepalive: true }; const [id, ok, result] = text.split(' '); return { id, ...(ok && { ok: ok === 'ok', result }) } },
     prepareRuntimeSocketRequest: () => {
       if (taken.size >= LIMIT) throw new Error('자리가 없습니다')
       const requestId = `요청${made += 1}`
@@ -87,4 +87,23 @@ test('연결이 끊기면 소식을 받던 쪽에 알리고, 끊긴 연결로는
   assert.equal(ended, 1)
   listen('소식', listener)
   assert.equal(ended, 2)
+})
+test('늦은 요청은 그것만 실패하고, 다른 요청과 연결은 그대로다', async () => {
+  const { taken, sent, emit, open } = fake(), { request } = await open()
+  const slow = request('느린 읽기', null, 30, null), quick = request('읽기', null, 1_000, null), id = sent.at(-1)
+  await assert.rejects(slow)
+  emit('message', id)
+  assert.deepEqual([await quick, taken.size], [{ id }, 0])
+  emit('close')
+})
+test('상대가 아직 하는 중이라고 알리면 더 기다리고, 아무것도 오지 않으면 연결을 버린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const { sent, emit, open } = fake(), { request } = await open(), slow = request('느린 읽기', null, 9_000, null), id = sent.at(-1)
+  for (let i = 0; i < 8; i += 1) { t.mock.timers.tick(2_000); emit('message', '아직') }
+  emit('message', id)
+  assert.deepEqual(await slow, { id })
+  const lost = assert.rejects(request('읽기', null, 9_000, null))
+  t.mock.timers.tick(5_000)
+  await lost
+  await assert.rejects(request('읽기', null, 9_000, null))
 })

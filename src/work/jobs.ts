@@ -2,18 +2,19 @@ import { get, type Reader, READS } from '../orca/reads.ts'
 import { roomNow } from '../orca/room.ts'
 import { quiet, type Signal } from '../orca/signal.ts'
 import type { Helper, Lang, Live } from '../types.ts'
-import { drop, tail } from '../util/maps.ts'
+import { only, put } from '../util/maps.ts'
 import { helpersOf, waitingOn } from './helpers.ts'
 import type { Job } from './lists.ts'
 import { liveOf, settled, unsure } from './live.ts'
 import { workerOf } from './workers.ts'
 
-const LONG = 24, SHORT = 8, RECENT_MS = 10_000, KEPT = 200 // 작업의 출력을 받는 길이
+const LONG = 24, SHORT = 8, RECENT_MS = 10_000 // 작업의 출력을 받는 길이
+const KEEP_MS = 120_000 // 이만큼 아무도 찾지 않은 출력은 버린다. 수로 자르면 그보다 많은 작업이 돌 때 넣자마자 밀려나, 매번 모두 다시 읽는다
 /** at은 읽은 때, seen은 그 뒤로 달라지지 않았음을 마지막으로 확인한 때다. */
 type Output = { at: number; seen: number; mark: number | null; lang: Lang; live: Live }
 let outputs: ReadonlyMap<string, Output> = new Map()
 const keep = (id: string, output: Output): Live => {
-  outputs = tail(new Map([...drop(outputs, id), [id, output]]), KEPT)
+  outputs = put(outputs, id, output)
   return output.live
 }
 
@@ -30,6 +31,9 @@ const readOutput = async (id: string, dispatch: string, { host, at }: Job, lang:
   }
   return keep(id, { at: now, seen: now, mark: mark?.rev ?? null, lang, live: await (old ? joined(old) : whole()) })
 }
+
+/** 끝난 작업의 출력을 버린다. */
+export const forgetOutputs = (now = Date.now()): void => { outputs = only(outputs, ({ seen }) => now - seen < KEEP_MS) }
 
 const STILL: Live = { run: null, doing: null, now: null, before: null }
 export type LiveJob = Job & Live & { kind: 'job'; helpers?: Helper[] }
