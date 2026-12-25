@@ -13,7 +13,7 @@ type Client = { call(method: string, params: unknown): Promise<{ result: unknown
 type ClientClass = new (userData: undefined, timeoutMs: number, pairing: null, host: string | null) => Client
 
 /** 다른 컴퓨터의 연결 정보는 orca 명령처럼 이 프로세스에서 바로 읽는다. 따로 띄우는 방식은 플러그인 안에서 파일 위치를 찾지 못한다. */
-const load = async (): Promise<ClientClass> => {
+export const load = async (): Promise<ClientClass> => {
   const from = app(), use = createRequire(import.meta.url)
   use(join(from, 'shared', 'remote-runtime', 'host-store', 'runtime-environment-store-execution.js')).useInlineEnvironmentStoreForCli()
   return use(join(from, 'cli', 'runtime', 'client.js')).RuntimeClient

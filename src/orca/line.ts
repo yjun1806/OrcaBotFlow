@@ -47,7 +47,7 @@ export type Parts = {
 }
 
 /** 연결 모듈에서 쓸 부품. 하나라도 없으면 불러오다 실패하고, 연결을 유지하지 않을 뿐 나머지는 그대로 된다. */
-const partsOf = (from: string): Parts => {
+export const partsOf = (from: string): Parts => {
   const use = createRequire(join(from, 'cli', 'index.js')), shared = (...path: string[]) => use(join(from, 'shared', ...path)), remote = (...path: string[]) => shared('remote-runtime', ...path)
   const surface = shared('agent-session', 'capabilities', 'structured-agent-session-surface-capabilities.js'), session = shared('agent-session', 'capabilities', 'agent-session-runtime-capabilities.js')
   const abilities = [
