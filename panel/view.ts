@@ -48,4 +48,4 @@ const resting = (group: GroupFlow, now: number) => { const { run, needs, unread 
 export const flowView = (groups: readonly Shown[], state: State, now: number): string => `${groups.map(({ group, title, layout }) => {
   const several = groups.length > 1, folded = several && state.folded.includes(group.id)
   return `<section class="group" data-key="group-${esc(group.id)}">${several ? headingOf(group, title, folded, now) : ''}${folded ? '' : `<div class="inside fade" data-key="inside">${askBox(group, state, now)}<div class="timeline" data-key="flow" data-flow="${esc(group.id)}" style="--text:${layout.text}px">${timeline(group, layout, state, now)}</div></div>`}</section>`
-}).join('')}${groups.length && groups.every(({ group }) => resting(group, now)) ? `<p class="hint fade" data-key="hint">${t.quietHint}</p>` : ''}`
+}).join('')}${groups.length && !state.data?.off.length && groups.every(({ group }) => resting(group, now)) ? `<p class="hint fade" data-key="hint">${t.quietHint}</p>` : ''}`

@@ -41,6 +41,8 @@ Bot Flow observes and never orchestrates: your bots split, delegate and execute 
 
 ## Install
 
+Bot Flow requires the Orca desktop app, version 1.4.318 or later. The panel does not open in Orca on the web or on mobile.
+
 On [Bot Flow's page](https://orca.dev/plugins/yjun1806/orcabotflow) in the Orca plugin directory, click **Open in Orca** and approve the installation.
 
 To install from a terminal, run the command below. It lists the permissions the plugin requests and prints an approval command. Run that command too to finish.
@@ -191,11 +193,13 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 
 **Work delegated outside the group.** When a bot in the group delegates to a bot that is in no group, the receiving bot gets a card in a separate section below the group's cards. The section leaves out that bot's other work and disappears when the delegated work ends. A bot that belongs to another group appears only in that group's timeline. Work delegated more than 12 hours ago is not shown.
 
-**Stopped and idle.** A bot with no running job is stopped, idle or waiting for a person. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job or chat that cannot continue until a person answers or approves is listed separately, in orange, as "Needs you". If the bot has filed a question from the same chat, only the question appears. A bot paused in Orca is labeled "Paused" and shows no next scheduled run. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle.
+**Stopped and idle.** A bot with no running job is stopped, idle or waiting for a person. It counts as stopped when it has hit a usage limit, or has a waiting job, an exited session or a wait reason recorded in Orca. A job or chat that cannot continue until a person answers or approves is listed separately, in orange, as "Needs you". If the bot has filed a question from the same chat, only the question appears. A bot paused in Orca is labeled "Paused" and shows no next scheduled run. Idle bots show how many jobs they have delegated or when their next scheduled run starts, if that is within a day. Bots on unreachable hosts are listed as "Not read", never as idle. If bots are turned off in the Orca settings of a host, a notice at the top of the panel explains how to turn them on.
 
 **Groups.** Open "Choose bots" with the button to the left of Pause. A bot belongs to one group at a time. Click a group title to collapse it.
 
 **Status bar and notifications.** The status bar item appears only while a question is open, and clicking it opens the one that has waited longest. Work listed as "Needs you" is not included in its count. Desktop notifications are off by default and can be enabled at the bottom of the "Choose bots" screen. Questions snoozed in Orca appear in neither the panel, the status bar nor the notifications.
+
+**When a read fails.** The panel explains why it could not read your bots. If Orca is slow to respond or the saved groups cannot be read, it retries automatically. If a group cannot be saved, a **Save again** button appears.
 
 **Localization and accessibility.** The panel follows Orca's language: Korean when Orca is in Korean, English otherwise. Animations are disabled when the system is set to reduce motion.
 
@@ -240,6 +244,7 @@ flowchart TB
 - **Instructions can be missing or have no timestamp.** Orca returns only the last 100 entries of a chat, without timestamps. Bot Flow shows a time only for instructions that arrived while the panel was open.
 - **It relies on an internal Orca API.** If an update breaks compatibility, Bot Flow falls back to the public `orca` CLI, and avatars become initials.
 - **Usage limits in a local bot's own chat are not shown.** Orca does not report them. Limits on the jobs delegated to a local bot are shown.
+- **Details vary by agent.** Orca provides no transcript for some terminal agents. Their jobs show "Working" instead of the current action, and no progress text.
 - **It is verified on macOS only.** On Windows and Linux, the automated tests pass, but the panel has not been tried there.
 
 <details>

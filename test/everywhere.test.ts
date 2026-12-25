@@ -139,6 +139,13 @@ test('모두 쉬고 있으면 봇의 이름과, 무엇을 하면 되는지를 �
   assert.ok(idle.includes(t.quietHint) && idle.includes('<span>하나</span>'))
   assert.ok(!busy.includes(t.quietHint) && !busy.includes('<span>둘</span>'))
 })
+test('아주 긴 봇 이름도 이름표가 화면 밖으로 나가지 않는다', () => {
+  know([{ id: 'l1', name: '긴이름'.repeat(40), host: '', look: '' }, { id: 'l2', name: '둘', host: '', look: '' }] as never)
+  const by = { id: 'm', from: 'l1', to: 'l2', run: null, kind: 'handoff' as const, title: '맥락', body: null, at: AT, job: 'x' }, item = group(bot('l1'), bot('l2', work('x', { at: AT, by }))), width = 400
+  const page = flowView([{ group: item, title: '팀', layout: layoutOf(item, width) }], state(), AT), [, left, shift] = /data-head="l1"[^>]*style="left:([\d.]+)px[^"]*--shift:(-?\d+)px/.exec(page) ?? []
+  assert.ok(left && shift, '이름표가 없습니다')
+  assert.ok(Math.abs(Number(left) + Number(shift) - width / 2) <= 9, `${left} ${shift}`)
+})
 test('봇 기능을 끈 컴퓨터가 있으면 켜는 곳을 알린다', () => {
   assert.ok(notice(state({ data: flow({ off: [''] }) })).includes(t.botsOff('')?.slice(-10) ?? ''))
   assert.equal(notice(state({ data: flow() })), '')
