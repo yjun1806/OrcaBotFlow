@@ -10,6 +10,7 @@ import type { State } from './state.ts'
 import { story, trail } from './steps.ts'
 import { labelOf, newMark, saying, talkTo } from './story.ts'
 import { duration, esc, past } from './text.ts'
+import { todayPart } from './today.ts'
 import { tone } from './tones.ts'
 import { t } from './words.ts'
 
@@ -63,7 +64,7 @@ const fold = (key: string, label: string, open: boolean) => `<button class="more
 export const worksPart = (group: GroupFlow, state: State, now: number): string => {
   const { bundles, loose, quiet, still } = bundlesOf(group), all = `works:${group.id}`, rest = `quiet:${group.id}`, wide = state.more.includes(all), asleep = state.more.includes(rest), first = wide || bundles.length <= CARDS + 1 ? bundles : bundles.filter(({ id, parts }, i) => i < CARDS || state.work === id || parts.some((part) => part.works.some((work) => work.id === state.job)))
   const hidden = bundles.length - first.length, lines = quiet.slice(0, QUIET)
-  return `${first.map((bundle, i) => card(bundle, i, group, state, now)).join('')}${hidden || (wide && bundles.length > CARDS + 1) ? fold(all, wide ? t.less : t.moreWorks(hidden), wide) : ''}${looseCard(loose, bundles.length > 0, first.length, state, now)}${bundles.length + loose.length ? '' : `<p class="hint fade" data-key="nothing">${t.nothing}</p>`}
+  return `${todayPart(group, state, now)}${first.map((bundle, i) => card(bundle, i, group, state, now)).join('')}${hidden || (wide && bundles.length > CARDS + 1) ? fold(all, wide ? t.less : t.moreWorks(hidden), wide) : ''}${looseCard(loose, bundles.length > 0, first.length, state, now)}${bundles.length + loose.length ? '' : `<p class="hint fade" data-key="nothing">${t.nothing}</p>`}
     ${still ? `${fold(rest, t.quietItems(still), asleep)}${asleep ? `<div class="quiets fade" data-key="quiets">${lines.map((item) => quietRow(item, now)).join('')}${still > lines.length ? `<p class="beyond" data-key="beyond">${t.moreHeld(still - lines.length)}</p>` : ''}</div>` : ''}` : ''}${loose.length > 1 && !bundles.some(({ shared }) => shared.length) ? `<p class="hint fade" data-key="parent">${t.parentHint[0]}<code>${t.parentHint[1]}</code>${t.parentHint[2]}</p>` : ''}`
 }
 /** 머리의 보기 전환. */

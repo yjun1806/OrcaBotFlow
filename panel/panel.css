@@ -387,7 +387,7 @@ ol .who { vertical-align: bottom; }
 .chip .icon { width: var(--i1); height: var(--i1); }
 
 /* 지금: 위에서 내려온 줄이 모두 모이는 자리. 줄기는 이 이름표 뒤로 들어가 아래로 나온다. */
-.now-line { display: flex; align-items: center; height: var(--l2); margin: 0 0 var(--s1); font-size: var(--f1); }
+.now-line { display: flex; align-items: center; height: var(--l2); margin: 0 0 calc(var(--s2) + var(--s0)); font-size: var(--f1); }
 .now-line > b { position: relative; z-index: 1; padding: 0 var(--s1); border-radius: var(--r1); background: var(--gap); line-height: var(--l1); }
 .now-line::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--ink) 30%, var(--bg)); }
 

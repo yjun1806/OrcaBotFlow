@@ -1,0 +1,33 @@
+/* 오늘 끝난 일: 업무별 보기의 맨 위. 막대 하나가 한 시간이고, 카드가 아니라 바탕에 바로 놓인다. */
+.today { margin-bottom: var(--s4); }
+h2 + .inside > .works:first-child > .today { margin-top: var(--s2); }
+.asks + .works > .today { margin-top: var(--s4); }
+.today > button { display: block; width: 100%; border-radius: var(--r1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.today > button:hover { background: var(--hover); box-shadow: 0 0 0 var(--s1) var(--hover); }
+.today > button:active { background: var(--press); box-shadow: 0 0 0 var(--s1) var(--press); }
+.day-head { display: flex; align-items: center; min-height: var(--h1); padding-right: var(--s3); font-size: var(--f3); line-height: var(--l2); white-space: pre; }
+.day-head > b { color: var(--ink); }
+.day-head > .chev { margin-left: auto; transform: none; }
+[aria-expanded=true] > .day-head > .chev { transform: rotate(180deg); }
+/* 칸은 늘 스물넷이라 막대의 자리가 하루 내내 그대로다. 아직 오지 않은 시간은 비워 둔다. 칸 전체가 손을 대는 자리다. */
+.hours { display: flex; gap: var(--s0); height: var(--h3); margin-top: var(--s2); }
+.hours > i { display: flex; flex: 1; align-items: flex-end; }
+.hours > i::after { content: ''; width: 100%; height: var(--s0); border-radius: var(--s0); background: color-mix(in srgb, var(--ink) 12%, var(--bg)); transform-origin: 50% 100%; transition: height var(--t2) var(--ease), background-color var(--t2) var(--ease); }
+.hours > .some::after { height: calc(var(--s0) + (100% - var(--s0)) * var(--n)); background: var(--pass); }
+.hours > .later::after { opacity: 0; }
+.axis { display: block; position: relative; height: var(--l0); margin: var(--s1) 0 var(--s3); font-size: var(--f1); line-height: var(--l0); }
+.axis > * { position: absolute; left: calc(var(--at) / 24 * 100%); }
+.axis > b { color: var(--ink); }
+.axis > .last { left: auto; right: 0; }
+.finishers { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--f1); line-height: var(--l2); }
+.finishers > span { display: flex; align-items: center; gap: var(--s1); }
+/* 무엇이 끝났는지. 왼쪽 자리는 아래의 업무 카드와 같다. */
+.ended-list { margin-top: var(--s3); padding: var(--s2) var(--s3) var(--s2) var(--gutter); border-radius: var(--r3); background: var(--card); }
+.ended-row { position: relative; display: flex; align-items: center; gap: var(--s2); min-height: var(--h2); }
+.ended-row > .avatar { position: absolute; left: calc(var(--rail) * -1 - var(--a1) / 2); }
+.ended-row > .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ended-row > time, .ended-list > .beyond { color: var(--muted); font-size: var(--f1); line-height: var(--l1); }
+.ended-list > .beyond { padding: var(--s1) 0; }
+.ended-list > .more { display: flex; margin: 0; }
+.intro .today.fade { animation: rise calc(var(--t2) * 1.4) var(--ease) backwards; }
+@media (forced-colors: active) { .hours > i::after { forced-color-adjust: none; } }

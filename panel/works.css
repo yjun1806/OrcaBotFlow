@@ -9,6 +9,9 @@ header:has(> .views:not([hidden])) > div { white-space: nowrap; }
 header:has(> .views:not([hidden])) h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 header:has(> .views:not([hidden])) #subline { flex: none; }
 header:has(> .views:not([hidden])) ~ #flow { margin-top: var(--s2); }
+/* 그룹이 하나뿐이면 제목이 없어, 첫 내용이 머리에 바로 붙는다. 보기 전환과 16px 벌린다. */
+header:has(> .views:not([hidden])) ~ #flow:not(:has(> .group > h2)) { margin-top: calc(var(--s4) + var(--s0)); }
+#flow:not(:has(> .group > h2)) .inside > .asks { margin-top: 0; }
 @media (max-width: 380px) { header:has(> .views:not([hidden])) > div:has(> #subline:not(:empty)) > h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); } }
 
 /* 업무별 보기: 업무마다 카드 하나. 왼쪽 자리(--gutter)는 봇 카드와 같고, 얼굴은 모두 한 세로줄에 놓인다. */

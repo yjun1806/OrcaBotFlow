@@ -1,4 +1,6 @@
+import { todayOf } from '../src/flow/today.ts'
 import type { Ask, Bot, BotFlow, Doing, Flow, Lang, Pass, Told, Work } from '../src/types.ts'
+import { crowdEnded } from './today.ts'
 
 // 여럿이 한꺼번에 일하는 지어낸 팀. 줄과 카드가 많을 때의 화면을 확인하는 데만 쓴다. 주소에 ?crowd를 붙이면 여덟, ?crowd=20을 붙이면 스물이다.
 const MIN = 60_000
@@ -24,7 +26,7 @@ const WORDS = {
 const DOES: Doing['kind'][] = ['command', 'edit', 'background', 'think', 'read', 'background', 'delegate', 'web']
 
 export const crowd = (now: number, size = 8, lang: Lang = 'ko') => {
-  const words = WORDS[lang], members = crowdOf(size), all = size * 3, gap = 170 / all
+  const words = WORDS[lang], members = crowdOf(size), ids = members.map(([id]) => id), all = size * 3, gap = 170 / all
   const people: Bot[] = members.map(([id, name], i) => ({ id, name, host: i % 3 ? 'studio' : '', about: '', look: id })), ago = (minutes: number) => now - minutes * MIN
   const pass = (i: number, from: string, to: string, minutes: number): Pass => ({ id: `p${i}`, from, to, run: null, kind: 'handoff', title: words.titles[i % 8] ?? '', body: null, at: ago(minutes), job: null })
   // 앞의 둘이 나머지에게 일을 나눠 준다. 일은 세 시간에 걸쳐 봇마다 세 건이다.
@@ -39,6 +41,6 @@ export const crowd = (now: number, size = 8, lang: Lang = 'ko') => {
   return {
     roster: { bots: people, offline: [], off: [], hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }] },
     groups: [{ id: 'crowd', name: words.shop, bots: members.map(([id]) => id) }],
-    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, unread: [], outside: [] }] })
+    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, today: todayOf(ids, crowdEnded(ids, words.titles, now, lang)), unread: [], outside: [] }] })
   }
 }

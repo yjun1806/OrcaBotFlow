@@ -3167,7 +3167,8 @@ var readBot = async (who, signal = null, ask = get) => {
     held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null,
     jobs: jobs ?? [],
-    items: found ? joined(later, doing) : old?.bot.items ?? joined(later)
+    items: found ? joined(later, doing) : old?.bot.items ?? joined(later),
+    done: !found ? old?.bot.done ?? null : ("closed" in found) && found.closed ? 0 : found.counts ? found.counts.done ?? 0 : null
   };
   lists = put(lists, id, { at, worked: at, marks: marked(signal, bot), moved: sure ? null : "all", bot, later, whole, counted });
   return bot;
@@ -3603,6 +3604,43 @@ var keepTeams = (orca) => {
   plan(SOON_MS3);
 };
 
+// src/work/ended.ts
+var PAGES3 = 5;
+var SAFE_MS2 = 600000;
+var UNSURE_MS = 60000;
+var AGAIN_MS5 = 20000;
+var kept4 = new Map;
+var dayOf = (now) => new Date(now).setHours(0, 0, 0, 0);
+var readPages = async (who, day, ask, pages = PAGES3, cursor) => {
+  const { items, nextCursor } = await ask(READS.closed(who, cursor), who.host), last = items.at(-1);
+  const found = itemsOf(items).flatMap(({ id, state, title, at }) => state === "done" && at !== null && at >= day ? [{ id, bot: who.id, title, at }] : []);
+  if (!nextCursor || pages <= 1 || (last?.updatedAt ?? last?.closedAt ?? 0) < day)
+    return found;
+  return [...found, ...await readPages(who, day, ask, pages - 1, nextCursor)];
+};
+var endedNow = (id, now = Date.now()) => {
+  const old = kept4.get(id);
+  return old?.day === dayOf(now) ? old.items : [];
+};
+var readEnded = async (who, done, now = Date.now(), ask = get) => {
+  const day = dayOf(now), old = kept4.get(who.id), seen = endedNow(who.id, now);
+  if (done === 0)
+    return [];
+  if (old?.day === day && old.done === done && now < old.due)
+    return seen;
+  return once(`ended ${who.id}`, async () => {
+    const found = await readPages(who, day, ask).catch((error) => {
+      const never = isMissing(error) || isClosed(error);
+      if (!never)
+        console.error("오늘 끝난 일을 읽지 못했습니다:", messageOf(error));
+      return { due: now + (never ? SAFE_MS2 : AGAIN_MS5) };
+    });
+    const next = "due" in found ? { due: found.due, items: seen } : { due: now + (done === null ? UNSURE_MS : SAFE_MS2), items: found };
+    kept4 = put(kept4, who.id, { day, done, ...next });
+    return next.items;
+  });
+};
+
 // src/mail/origin.ts
 var WINDOW = 45 * 60000;
 var LATE = 60000;
@@ -3939,12 +3977,12 @@ var roomIn = (value, { at }, since) => {
   const windows = Object.values(data.rateLimits).flatMap((item) => WINDOW2.safeParse(item).data ?? []);
   return windows.length > 0 && windows.every(({ usedPercent, resetsAt }) => usedPercent < 100 && Math.abs((resetsAt ?? 0) - at) > SAME_MS);
 };
-var AGAIN_MS5 = 60000;
+var AGAIN_MS6 = 60000;
 var KEPT2 = 50;
 var rooms = new Map;
 var roomNow = ({ host, session, limit, since }, now, ask = call) => {
   const key = `${host} ${limit.at}`, old = rooms.get(key);
-  if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS5)) {
+  if (session && /^[\w-]+$/.test(session) && !(old && now - old.at < AGAIN_MS6)) {
     once(`room ${key}`, async () => {
       const open = await ask("agentSession.accountUsage", { sessionId: session }, host).then((value) => roomIn(shifted(value, offsetOf(host)), limit, since), () => false);
       rooms = tail(put(rooms, key, { at: now, open }), KEPT2);
@@ -4183,8 +4221,22 @@ var readAll = async (host, picked, all, lang, signal) => {
   };
 };
 
+// src/flow/today.ts
+var LATEST = 50;
+var todayOf = (members, ended) => {
+  const all = [...new Map(members.flatMap((id) => ended.get(id) ?? []).toReversed().map((item) => [item.id, item])).values()].sort((a, b) => b.at - a.at);
+  if (!all.length)
+    return null;
+  const hours = Map.groupBy(all, (item) => new Date(item.at).getHours()), bots = Map.groupBy(all, (item) => item.bot), countOf = (id) => bots.get(id)?.length ?? 0;
+  return {
+    hours: Array.from({ length: 24 }, (_, hour) => hours.get(hour)?.length ?? 0),
+    latest: all.slice(0, LATEST),
+    bots: members.flatMap((id) => countOf(id) ? [{ id, count: countOf(id) }] : []).sort((a, b) => b.count - a.count)
+  };
+};
+
 // src/flow/trace.ts
-var kept4 = null;
+var kept5 = null;
 var trace = ({ letters, jobs, sessionBot, all }) => {
   const now = Date.now(), key = JSON.stringify([
     Math.floor(now / 60000),
@@ -4193,10 +4245,10 @@ var trace = ({ letters, jobs, sessionBot, all }) => {
     sessionBot,
     all.map(({ id, name }) => [id, name])
   ]);
-  if (kept4?.key === key)
-    return kept4.found;
+  if (kept5?.key === key)
+    return kept5.found;
   const found = handoffs({ messages: letters.flat(), jobs, sessionBot: new Map(sessionBot), aliases: aliasesOf(all), now });
-  kept4 = { key, found };
+  kept5 = { key, found };
   return found;
 };
 
@@ -4212,6 +4264,15 @@ var heardBy = async (hosts, linked) => {
     setTimeout(done, HEARD_MS).unref();
   });
   return new Map(await Promise.all(from.map(async (item) => [item.bot.id, await Promise.race([readHeard(item), late.then(() => heardNow(item))])])));
+};
+var ENDED_MS = 500;
+var endedBy = (picked, lists) => {
+  const bots = picked.flatMap((bot) => {
+    const list = lists.get(bot.id);
+    return list ? [{ bot, done: list.done }] : [];
+  });
+  const reading = pool(bots, 8, async ({ bot, done }) => [bot.id, await readEnded(bot, done)]).then((found) => new Map(found));
+  return within(reading, ENDED_MS, new Map(bots.map(({ bot }) => [bot.id, endedNow(bot.id)])));
 };
 var LATE_MS3 = 1500;
 var OLD_MS = 60000;
@@ -4245,7 +4306,7 @@ var readFlow = async (input) => {
     const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]));
     return { id: group.id, members, works, items, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside };
   });
-  const heard = await heardBy(ready, new Set(own.flatMap(linkedIn2))), now = Date.now();
+  const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn2))), endedBy(picked, bots)]), now = Date.now();
   return {
     at: now,
     truncated: ready.some((item) => item.truncated),
@@ -4261,6 +4322,7 @@ var readFlow = async (input) => {
       unread: group.unread,
       outside: group.outside,
       items: group.items,
+      today: todayOf(group.members, ended),
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   };
