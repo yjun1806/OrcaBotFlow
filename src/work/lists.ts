@@ -12,7 +12,8 @@ import { workerNow } from './workers.ts'
 
 /** Orca에 적힌 작업 하나. at은 시작한 때, source는 작업을 나눠 준 대화의 제목이다. */
 export type Job = { id: string; bot: string; host: string; title: string; note: Said | null; agent: string; where: string; state: string; at: number | null; dispatch: string | null; source?: string | null }
-export type BotLists = { id: string; host: string; partial: boolean; asksRead: boolean; chats: RawChat[]; asks: Ask[]; waits: Wait[]; held: number; seen: number | null; jobs: Job[]; items: Own[] }
+/** done은 이제까지 끝낸 할 일의 수다. 알려 주지 않는 Orca에서는 null이다. */
+export type BotLists = { id: string; host: string; partial: boolean; asksRead: boolean; chats: RawChat[]; asks: Ask[]; waits: Wait[]; held: number; seen: number | null; jobs: Job[]; items: Own[]; done: number | null }
 
 const ENDED = new Set(['completed', 'done', 'failed', 'stopped', 'canceled', 'cancelled'])
 export const ended = (job: Job): boolean => ENDED.has(job.state)
@@ -130,7 +131,8 @@ export const readBot = async (who: Who, signal: Signal | null = null, ask: Reade
     asks: found ? asksOf(found.items, at) : old?.bot.asks ?? [], // 잠깐 못 읽은 것을 「묻는 것이 없음」으로 보이지 않는다
     waits: waiting?.waits ?? old?.bot.waits ?? [], held: waiting?.held ?? old?.bot.held ?? 0,
     seen: Math.max(0, ...(chats?.chats ?? []).map((chat) => timeOf(chat.lastActivityAt) ?? 0)) || null, jobs: jobs ?? [],
-    items: found ? joined(later, doing) : old?.bot.items ?? joined(later)
+    items: found ? joined(later, doing) : old?.bot.items ?? joined(later),
+    done: !found ? old?.bot.done ?? null : 'closed' in found && found.closed ? 0 : found.counts ? found.counts.done ?? 0 : null
   }
   lists = put(lists, id, { at, worked: at, marks: marked(signal, bot), moved: sure ? null : 'all', bot, later, whole, counted })
   return bot

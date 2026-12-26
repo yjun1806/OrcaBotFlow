@@ -31,6 +31,10 @@ export type ItemState = 'planned' | 'working' | 'waiting' | 'needs_you' | 'done'
 /** 봇의 할 일. parent는 이 일이 나온 윗일이다. Orca에는 그것을 적는 칸이 없어, 설명 첫 줄의 「Parent: #번호」를 읽는다.
  * jobs는 이 일을 하려고 맡긴 작업의 번호(dispatch), goal은 완료 기준, note는 무엇을 기다리는지나 어떻게 끝났는지다. at은 지금 상태가 된 때, made는 만든 때다. */
 export type Item = { id: string; bot: string; number: number | null; title: string; state: ItemState; parent: string | null; jobs: string[]; chat: string | null; goal: string | null; note: string | null; at: number | null; made: number | null }
+/** 오늘 끝난 할 일 하나. at은 끝난 때다. */
+export type Finished = { id: string; bot: string; title: string; at: number }
+/** 그룹이 오늘 끝낸 일. hours는 0시부터 시간마다 끝난 수, bots는 봇마다 끝낸 수로 많은 것부터다. latest는 새것 몇 건이다. */
+export type Today = { hours: number[]; bots: { id: string; count: number }[]; latest: Finished[] }
 /** 다음 예약. */
 export type Next = { at: number; title: string }
 
@@ -68,8 +72,9 @@ export type Told = { id: string; bot: string; chat: string; text: string; body?:
 export type BotFlow = { id: string; seen: number | null; asks: Ask[]; waits: Wait[]; held: number; next: Next | null; limit?: (Limit & { since: number | null }) | null; work: Work[] }
 /** waits는 기다리는 일 가운데 새것 몇 건이고, held는 전체 수다.
  * items는 업무별 보기에 쓰는 할 일이다. 하위 작업이 있는 업무, 지금 하는 일, 기다리는 일만 담는다.
+ * today는 오늘 끝낸 일로, 아직 없으면 null이다.
  * unread는 컴퓨터에 연결하지 못해 무엇을 하는지 모르는 봇이다. outside는 이 그룹의 봇이 맡긴 일을 하는, 어느 그룹에도 없는 봇이다. 맡긴 일만 담는다. */
-export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[]; outside: BotFlow[]; items?: Item[] }
+export type GroupFlow = { id: string; told: Told[]; handoffs: Pass[]; bots: BotFlow[]; unread: string[]; outside: BotFlow[]; items?: Item[]; today?: Today | null }
 export type Flow = { at: number; truncated: boolean; partial: string[]; offline: string[]; off: string[]; people: Omit<Bot, 'about'>[]; hosts: Machine[]; groups: GroupFlow[] }
 /** off는 Orca 설정에서 봇 기능을 꺼 둔 컴퓨터다. 봇의 이름은 그대로 오지만 맡긴 일과 묻는 일은 읽을 수 없다. */
 export type Roster = { bots: Bot[]; offline: string[]; off: string[]; hosts: Machine[] }

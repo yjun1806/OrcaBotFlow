@@ -2,15 +2,18 @@ import * as z from 'zod/mini'
 import { readRoster } from '../bots/roster.ts'
 import { reach } from '../orca/reach.ts'
 import { knock } from '../orca/reads.ts'
-import type { Bot, Flow, Lang, Work } from '../types.ts'
+import type { Bot, Finished, Flow, Lang, Work } from '../types.ts'
 import { put } from '../util/maps.ts'
-import { messageOf, once, within } from '../util/run.ts'
+import { messageOf, once, pool, within } from '../util/run.ts'
 import type { LiveTalk } from '../work/chats.ts'
+import { endedNow, readEnded } from '../work/ended.ts'
 import { type Heard, linkedIn, toldFor } from '../work/heard.ts'
 import { itemsFor } from '../work/items.ts'
 import type { LiveJob } from '../work/jobs.ts'
+import type { BotLists } from '../work/lists.ts'
 import { type HostFlow, readHost } from './host.ts'
 import { outsideOf } from './outside.ts'
+import { todayOf } from './today.ts'
 import { heardNow, readHeard } from './told.ts'
 import { trace } from './trace.ts'
 import { offlineIn, unreadIn } from './unread.ts'
@@ -21,6 +24,13 @@ const HEARD_MS = 500 // 사람이 한 말은 이만큼만 기다리고, 늦는 �
 const heardBy = async (hosts: readonly HostFlow[], linked: ReadonlySet<string>): Promise<ReadonlyMap<string, readonly Heard[]>> => {
   const from = hosts.flatMap(({ bots, planned, letters }) => bots.filter((bot) => linked.has(bot.id)).map((bot) => ({ bot, planned, letters }))), late = new Promise<void>((done) => { setTimeout(done, HEARD_MS).unref() })
   return new Map(await Promise.all(from.map(async (item) => [item.bot.id, await Promise.race([readHeard(item), late.then(() => heardNow(item))])] as const)))
+}
+
+const ENDED_MS = 500 // 오늘 끝난 일도 이만큼만 기다린다. 늦으면 앞서 읽은 것을 쓰고, 읽던 것은 다음에 나온다
+const endedBy = (picked: readonly Bot[], lists: ReadonlyMap<string, BotLists>): Promise<ReadonlyMap<string, readonly Finished[]>> => {
+  const bots = picked.flatMap((bot) => { const list = lists.get(bot.id); return list ? [{ bot, done: list.done }] : [] })
+  const reading = pool(bots, 8, async ({ bot, done }) => [bot.id, await readEnded(bot, done)] as const).then((found) => new Map(found))
+  return within(reading, ENDED_MS, new Map(bots.map(({ bot }) => [bot.id, endedNow(bot.id)])))
 }
 
 const LATE_MS = 1_500, OLD_MS = 60_000
@@ -54,12 +64,12 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
     const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]))
     return { id: group.id, members, works, items, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside }
   })
-  const heard = await heardBy(ready, new Set(own.flatMap(linkedIn))), now = Date.now()
+  const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn))), endedBy(picked, bots)]), now = Date.now()
   return {
     at: now, truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
     offline: offlineIn(offline, away, machines), off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
     groups: own.map((group) => ({
-      id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside, items: group.items,
+      id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside, items: group.items, today: todayOf(group.members, ended),
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   }

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-flow",
   "name": "Bot Flow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it, how far along the work is and what needs your answer.",
   "icon": "assets/icon.png",
   "cover": {
@@ -19,6 +19,11 @@
       "path": "assets/listing/now.webp",
       "alt": "Three bot cards below the Now line; each job shows the bot that delegated it, the agent running it, its current action and the elapsed time",
       "caption": "See who asked, which agent runs each job and for how long"
+    },
+    {
+      "path": "assets/listing/work.webp",
+      "alt": "The By work view: a chart of the 22 items finished today by hour, then two pieces of work with the bots that share them and how many items are done",
+      "caption": "See what got done today and who shares each piece of work"
     },
     {
       "path": "assets/listing/job.webp",

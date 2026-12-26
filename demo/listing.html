@@ -22,6 +22,7 @@
     trace: { title: 'Trace every instruction', text: 'Click a bubble to follow it to each job it started', from: '.head', to: '.bot[data-lane=moss]', press: ['.told > button'] },
     now: { title: 'See what runs now', text: 'Who asked, which agent runs it, and for how long', from: '.now-line > b', to: '.bot[data-lane=moss]' },
     job: { title: 'Open a job for its history', text: 'The request, the latest messages and the current step', from: '.bot[data-lane=wren]', to: '.bot[data-lane=wren]', press: ['.bot[data-lane=wren] .job > button'] },
+    work: { title: 'Follow each piece of work', text: 'What got done today, who shares each piece and what comes next', query: '&view=work', from: '.today', to: '.work:has(.meter)' },
     crowd: { title: 'Follow 20 bots at once', text: 'Large teams fold into one line per bot', query: '&crowd=20', from: '.now-line > b', to: '.others' },
     groups: { title: 'Group bots by team', text: 'Each group gets its own timeline', press: ['#gear'], from: '.pick', to: '.pick' }
   }

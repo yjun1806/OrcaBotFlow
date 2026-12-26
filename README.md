@@ -32,6 +32,7 @@ Local bots and bots on remote hosts paired with your Orca appear in the same pan
 | --- | --- |
 | **One bot orchestrates several others** | Which bot each job was delegated to and what that bot is doing now. Click an instruction to highlight the jobs it led to |
 | **Several bots share one piece of work** | In the "By work" view, who asked for it, which bots share it and how many items are done |
+| **You want to know what got done today** | In the "By work" view, the items finished today by hour and by bot. Click the chart to list them |
 | **You return after time away** | Questions that need your answer, longest wait first, above the timeline and the running jobs |
 | **A bot has gone quiet** | Whether the bot is idle, is waiting on something or has an exited session. Stopped bots also show how long they have been stopped |
 | **You are focused on other work** | The number of open questions in the status bar, with optional desktop notifications |
@@ -61,7 +62,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-light.webp" align="right" width="400" alt="The panel in use: a click on a black bubble highlights the job it led to, a new job arrives with an N badge, a finished job leaves, and the bot that stopped says what it is waiting for.">
 </picture>
 
-**Two views.** "By bot" shows what each bot is doing now. "By work" shows who asked for each piece of work, which bots share it and how far along it is. Both views show the same running jobs. The timeline and the stopped and idle bots appear only in "By bot".
+**Two views.** "By bot" shows what each bot is doing now. "By work" shows who asked for each piece of work, which bots share it and how far along it is, below a chart of the items finished today. Both views show the same running jobs. The timeline and the stopped and idle bots appear only in "By bot".
 
 **Human-in-the-loop queue.** Questions that need your answer stay at the top of each group, longest wait first. One click takes you to the question in Orca. With the panel closed, the count stays in the status bar.
 
@@ -88,7 +89,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-dark.webp">
-        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-light.webp" width="100%" alt="The By work view. Bots share the cart work you gave Maple, and one of five items is done. River and Wren are working, and Moss is waiting for a result.">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-light.webp" width="100%" alt="The By work view. A chart shows the 22 items finished today by hour. Below it, bots share the cart work you gave Maple, and one of five items is done. River and Wren are working, and Moss is waiting for a result.">
       </picture>
     </td>
   </tr>
@@ -210,6 +211,8 @@ While at least one of them is running, linked items share one card with their pr
 A job with no linked item is grouped under the instruction that started it, and the instruction becomes the title. If no instruction is found, the job joins the job of the bot that delegated it, as long as that bot is running only one. Jobs with nothing to group with appear under "Other work", including a job that the bot you asked handles alone.
 
 Items not shown above that are waiting, or marked in progress with no activity, are counted at the bottom. Click the count to list them.
+
+**Finished today.** "By work" opens with a chart of the items the group's bots have finished since midnight. Each bar is one hour, and the avatars below it show how many items each bot finished. Hover over a bar for its count, or click the chart to list the latest 50 items, newest first. Only bot items marked done in Orca are counted, up to 500 per bot, so a job without an item is not. If nothing has been finished today, the chart is hidden.
 
 **Bubbles.** Each group shows up to five instructions: those that led to running jobs, plus any from the last 30 minutes. A bubble also shows the number of attached images.
 

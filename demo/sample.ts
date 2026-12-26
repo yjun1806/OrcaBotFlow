@@ -1,4 +1,6 @@
+import { todayOf } from '../src/flow/today.ts'
 import type { Ask, Bot, BotFlow, Doing, Face, Flow, Helper, Item, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
+import { sampleEnded } from './today.ts'
 
 // 소개 그림과 화면 확인에 쓰는 지어낸 팀. 실제 봇이나 작업이 아니다.
 const MIN = 60_000
@@ -88,7 +90,7 @@ export const sample = (lang: Lang, now: number) => {
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
       at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: HOSTS,
-      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), items: items.filter((one) => group.bots.includes(one.bot) || (one.parent && group.bots.includes('maple'))), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
+      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), items: items.filter((one) => group.bots.includes(one.bot) || (one.parent && group.bots.includes('maple'))), today: todayOf(group.bots, sampleEnded(now, lang)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
     })
   }
 }
