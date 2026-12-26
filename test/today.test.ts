@@ -102,10 +102,14 @@ test('얼굴은 일곱까지 보이고, 넘으면 여섯만 두고 나머지는 
   assert.deepEqual([keys(show(day(9)), 'by').length, /봇 3개 더/.test(show(day(9)))], [6, true])
   assert.match(show(day(9)), /aria-label="오늘 18개 끝, 봇1 2개, .*봇9 2개"/)
 })
-test('막대는 스물네 칸이고, 오지 않은 시간은 비우고, 「지금」과 겹치는 시각은 적지 않는다', () => {
+test('막대는 0시부터 지금까지만 그리고, 「지금」과 겹치는 시각은 적지 않는다', () => {
   const html = show(day(1))
-  assert.deepEqual([keys(html, 'hour').length, html.match(/class="later"/g)?.length, html.match(/class="some"/g)?.length], [24, 9, 1])
-  assert.deepEqual([keys(html, 'mark'), keys(show(day(1), [], at(23, 10)), 'mark'), keys(show(day(1), [], at(1)), 'mark')], [['0', '6', '18'], ['0', '6', '12', '18'], ['6', '12', '18']])
+  assert.deepEqual([keys(html, 'hour').length, keys(html, 'hour').at(-1), html.match(/class="some"/g)?.length], [15, '14', 1])
+  const early = (hour: number) => show(day(1, { hours: Array.from({ length: 24 }, (_, i) => (i === 0 ? 2 : 0)) }), [], at(hour, 10))
+  assert.deepEqual([0, 1, 7, 14, 15, 23].map((hour) => keys(early(hour), 'mark')), [[], ['0'], ['0', '6'], ['0', '6'], ['0', '6', '12'], ['0', '6', '12', '18']])
+})
+test('다른 컴퓨터의 시계가 빨라 다음 시간에 끝났다고 적힌 일도 막대에 나온다', () => {
+  assert.equal(keys(show(day(1), [], at(8, 58)), 'hour').at(-1), '9')
 })
 test('누르면 새것 여덟 건이 나오고, 더 보기를 누르면 보낸 것이 모두 나온다', () => {
   const today = day(1, { bots: [{ id: '봇1', count: 60 }], latest: Array.from({ length: 50 }, (_, i) => finished(`e${i}`, '봇1', NOW - i * MIN)) })
