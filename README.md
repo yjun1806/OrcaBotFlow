@@ -32,7 +32,7 @@ Local bots and bots on remote hosts paired with your Orca appear in the same pan
 | --- | --- |
 | **One bot orchestrates several others** | Which bot each job was delegated to and what that bot is doing now. Click an instruction to highlight the jobs it led to |
 | **Several bots share one piece of work** | In the "By work" view, who asked for it, which bots share it and how many items are done |
-| **You want to know what got done today** | In the "By work" view, the items finished today by hour and by bot. Click the chart to list them |
+| **You want to know how today is going** | In the "By work" view, today's items by hour and by bot: done, in progress, waiting or needing you. Click the chart to list the finished ones |
 | **You return after time away** | Questions that need your answer, longest wait first, above the timeline and the running jobs |
 | **A bot has gone quiet** | Whether the bot is idle, is waiting on something or has an exited session. Stopped bots also show how long they have been stopped |
 | **You are focused on other work** | The number of open questions in the status bar, with optional desktop notifications |
@@ -62,7 +62,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/use-light.webp" align="right" width="400" alt="The panel in use: a click on a black bubble highlights the job it led to, a new job arrives with an N badge, a finished job leaves, and the bot that stopped says what it is waiting for.">
 </picture>
 
-**Two views.** "By bot" shows what each bot is doing now. "By work" shows who asked for each piece of work, which bots share it and how far along it is, below a chart of the items finished today. Both views show the same running jobs. The timeline and the stopped and idle bots appear only in "By bot".
+**Two views.** "By bot" shows what each bot is doing now. "By work" shows who asked for each piece of work, which bots share it and how far along it is, below a chart of the items that moved today, stacked by state. Both views show the same running jobs. The timeline and the stopped and idle bots appear only in "By bot".
 
 **Human-in-the-loop queue.** Questions that need your answer stay at the top of each group, longest wait first. One click takes you to the question in Orca. With the panel closed, the count stays in the status bar.
 
@@ -83,13 +83,13 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
   <tr>
     <td width="50%" valign="top">
       <h3>Follow a piece of work</h3>
-      <p>When your bots note the parent item's number in an Orca item's description, items split across bots share one card with a count of the finished ones. The message to send your bots is in the full reference below.</p>
+      <p>When your bots put the parent item's number on the first line of an Orca item's description, items split across bots share one card with a count of the finished ones. Each item shows its state in Orca. The message to send your bots is in the full reference below.</p>
       <p>A job with no linked item is grouped under the instruction that started it.</p>
     </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-dark.webp">
-        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-light.webp" width="100%" alt="The By work view. A chart shows the 22 items finished today by hour. Below it, bots share the cart work you gave Maple, and one of five items is done. River and Wren are working, and Moss is waiting for a result.">
+        <img src="https://raw.githubusercontent.com/yjun1806/OrcaBotFlow/media/work-light.webp" width="100%" alt="The By work view. A chart stacks the 30 items that moved today by hour and by state: 22 done, 4 in progress, 3 waiting and 1 that needs you. Below it, bots share the cart work you gave Maple, and one of five items is done. The items of River, Wren and Moss are in progress, and Moss is waiting for a result.">
       </picture>
     </td>
   </tr>
@@ -206,13 +206,15 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 When you hand work to another bot, include the number of your own Orca item (orca bot item) for that work. When another bot hands you work with an item number, create your own item and put that number on the first line of its description, like this: Parent: #12
 ```
 
-While at least one of them is running, linked items share one card with their progress, such as "1 of 5 done". Each host numbers its items separately, so only items on the same host can be linked by number.
+While at least one of them is running, linked items share one card with their progress, such as "1 of 5 done". Work and jobs that have an item show its Orca state with the icon and color Orca uses. Each host numbers its items separately, so only items on the same host can be linked by number.
 
-A job with no linked item is grouped under the instruction that started it, and the instruction becomes the title. If no instruction is found, the job joins the job of the bot that delegated it, as long as that bot is running only one. Jobs with nothing to group with appear under "Other work", including a job that the bot you asked handles alone.
+A job with no linked item is grouped under the instruction that started it, and the instruction becomes the title. If no instruction is found, the job joins the job of the bot that delegated it, as long as that bot is running only one. A job with nothing to group with, including one that the bot you asked handles alone, appears under "One-bot items" if it has an item and under "Other work" if it does not. "One-bot items" lists items that need you first, then those in progress, then those waiting.
 
 Items not shown above that are waiting, or marked in progress with no activity, are counted at the bottom. Click the count to list them.
 
-**Finished today.** "By work" opens with a chart of the items the group's bots have finished since midnight. Each bar is one hour, and the avatars below it show how many items each bot finished. Hover over a bar for its count, or click the chart to list the latest 50 items, newest first. Only bot items marked done in Orca are counted, up to 500 per bot, so a job without an item is not. If nothing has been finished today, the chart is hidden.
+**Items moved today.** In "By work", each group opens with a chart of the items that moved today. Each bar is one hour, stacked by state: done, in progress, waiting and needs you. Hover over a bar for that hour's counts by state and by bot. The avatars below the chart show each bot's total; hover over one to see it by state. If anything was finished today, click the chart to list the latest 8 items, newest first. "Show N more" extends the list to 50.
+
+An item is counted once, in the hour it reached its current state: when it was closed (done), last delegated or else created (in progress), put on hold (waiting) or last edited (needs you). Items still running since yesterday are added to the midnight bar and marked "Since yesterday". Items that have been waiting or have needed you since before today, planned and canceled items, and jobs without an item are not counted. If there is nothing to count, the chart is hidden. For each bot, Bot Flow reads up to 500 finished items, 100 waiting items, and 100 items that are in progress or need you.
 
 **Bubbles.** Each group shows up to five instructions: those that led to running jobs, plus any from the last 30 minutes. A bubble also shows the number of attached images.
 

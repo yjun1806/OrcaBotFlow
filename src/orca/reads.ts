@@ -25,7 +25,7 @@ export const READS = {
   asks: (who: Who) => items(who, ['needs_you'], MOST),
   /** 내 답을 기다리거나 하는 중인 할 일. */
   doing: (who: Who) => items(who, ['needs_you', 'working'], MOST),
-  waits: (who: Who, limit = 20) => items(who, ['waiting'], limit),
+  waits: (who: Who) => items(who, ['waiting'], MOST),
   /** 여러 봇의 할 일을 한 업무로 묶을 때만 읽는 것. */
   planned: (who: Who) => items(who, ['planned'], MOST),
   closed: (who: Who, cursor?: string) => items(who, ['done'], MOST, cursor),

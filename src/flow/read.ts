@@ -8,7 +8,7 @@ import { messageOf, once, pool, within } from '../util/run.ts'
 import type { LiveTalk } from '../work/chats.ts'
 import { endedNow, readEnded } from '../work/ended.ts'
 import { type Heard, linkedIn, toldFor } from '../work/heard.ts'
-import { itemsFor } from '../work/items.ts'
+import { itemsFor, liveWith } from '../work/items.ts'
 import type { LiveJob } from '../work/jobs.ts'
 import type { BotLists } from '../work/lists.ts'
 import { type HostFlow, readHost } from './host.ts'
@@ -62,14 +62,14 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const own = groups.map((group) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === 'chat' ? item.sign : null }))
     const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]))
-    return { id: group.id, members, works, items, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside }
+    return { id: group.id, members, works, items, isLive: liveWith([...works, ...outside.flatMap((bot) => bot.work)]), handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside }
   })
-  const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn))), endedBy(picked, bots)]), now = Date.now()
+  const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn))), endedBy(picked, bots)]), now = Date.now(), open = new Map([...bots].map(([id, bot]) => [id, bot.items]))
   return {
     at: now, truncated: ready.some((item) => item.truncated), partial: [...bots.values()].filter((bot) => bot.partial).map((bot) => bot.id),
     offline: offlineIn(offline, away, machines), off: off.filter((host) => hosts.includes(host)), people: all.map(({ about: _about, ...bot }) => bot), hosts: machines,
     groups: own.map((group) => ({
-      id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside, items: group.items, today: todayOf(group.members, ended),
+      id: group.id, told: toldFor(group, heard, now), handoffs: group.handoffs, unread: group.unread, outside: group.outside, items: group.items, today: todayOf(group.members, ended, open, group.isLive, now),
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   }

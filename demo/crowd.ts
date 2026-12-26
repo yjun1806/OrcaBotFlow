@@ -1,6 +1,5 @@
-import { todayOf } from '../src/flow/today.ts'
-import type { Ask, Bot, BotFlow, Doing, Flow, Lang, Pass, Told, Work } from '../src/types.ts'
-import { crowdEnded } from './today.ts'
+import type { Ask, Bot, BotFlow, Doing, Flow, Item, Lang, Pass, Told, Work } from '../src/types.ts'
+import { crowdEnded, dayWith } from './today.ts'
 
 // 여럿이 한꺼번에 일하는 지어낸 팀. 줄과 카드가 많을 때의 화면을 확인하는 데만 쓴다. 주소에 ?crowd를 붙이면 여덟, ?crowd=20을 붙이면 스물이다.
 const MIN = 60_000
@@ -38,9 +37,10 @@ export const crowd = (now: number, size = 8, lang: Lang = 'ko') => {
   const asks: Ask[] = words.asks.map(([title = '', text = ''], i) => ({ id: `a${i + 1}`, number: 12 + i, title, text, chat: null, at: ago(i ? 41 : 14) }))
   const told: Told[] = [{ id: 't1', bot: 'c1', chat: 'home', text: words.told[0] ?? '', at: ago(181), exact: true }, { id: 't2', bot: 'c1', chat: 'home', text: words.told[1] ?? '', at: ago(96), exact: true }]
   const bots = members.map(([id]): BotFlow => ({ id, seen: ago(2), asks: id === 'c1' ? asks : [], waits: [], held: 0, next: null, work: jobs.filter((job) => job.bot === id).slice(0, id === 'c1' ? 1 : 3).map(work) }))
+  const items = jobs.map(({ i, bot, minutes }): Item => ({ id: `n${i}`, number: 200 + i, bot, title: words.titles[i % 8] ?? '', state: i % 5 === 4 ? 'waiting' : 'working', parent: null, jobs: [`j${i}`], chat: null, goal: null, note: null, at: ago(minutes), made: ago(minutes) }))
   return {
     roster: { bots: people, offline: [], off: [], hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }] },
     groups: [{ id: 'crowd', name: words.shop, bots: members.map(([id]) => id) }],
-    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, today: todayOf(ids, crowdEnded(ids, words.titles, now, lang)), unread: [], outside: [] }] })
+    flow: (): Flow => ({ at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: [{ id: '', os: 'darwin' }, { id: 'studio', name: 'Studio' }], groups: [{ id: 'crowd', told, handoffs: [pass(30, 'c3', 'c4', 12)], bots, today: dayWith(ids, crowdEnded(ids, words.titles, now, lang), items, bots.flatMap((bot) => bot.work), now), items, unread: [], outside: [] }] })
   }
 }
