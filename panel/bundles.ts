@@ -1,4 +1,4 @@
-import type { GroupFlow, Item, Told, Work } from '../src/types.ts'
+import type { GroupFlow, Item, ItemState, Told, Work } from '../src/types.ts'
 import { blocked, everyone, held, moving } from './layout.ts'
 import { isLimited } from './limits.ts'
 import { relatedTo } from './related.ts'
@@ -13,7 +13,8 @@ export type Giver = { kind: 'me' | 'bot' | 'schedule'; bot: string; at: number |
 export type Part = { id: string; bot: string; title: string; mode: Mode; works: readonly Work[]; item: Item | null; at: number | null }
 /** 업무 하나. said는 제목이 내가 한 말이라는 뜻이고, own은 이끄는 봇이 그 업무를 다루고 있는 대화다. shared는 할 일로 나눠 적어 몇 개가 끝났는지 셀 수 있는 일이다. */
 export type Bundle = { id: string; title: string; said: boolean; lead: string; item: Item | null; own: Work | null; by: Giver | null; parts: readonly Part[]; shared: readonly Part[]; made: number }
-export type Bundles = { bundles: readonly Bundle[]; loose: readonly Part[]; quiet: readonly Item[]; still: number }
+/** single은 봇 하나가 맡은 할 일이고, loose는 할 일로 적어 두지 않은 일이다. */
+export type Bundles = { bundles: readonly Bundle[]; single: readonly Part[]; loose: readonly Part[]; quiet: readonly Item[]; still: number }
 
 type Live = { bot: string; work: Work }
 /** 업무별 보기에 나오는 일. 막히거나 사용 한도에 걸린 일도 그 업무에 남겨 둔다. */
@@ -27,6 +28,9 @@ const partOf = (bot: string, works: readonly Work[], item: Item | null): Part =>
 /** 끝난 일, 도는 일, 남은 일의 순서다. 도는 일끼리는 시작한 순서를 지켜, 잠깐 결과를 기다려도 줄이 자리를 바꾸지 않는다. */
 const RANK: Readonly<Record<Mode, number>> = { done: 0, run: 1, held: 1, ask: 1, limit: 1, open: 2, wait: 3, plan: 4 }
 const inOrder = (parts: readonly Part[]): Part[] => parts.toSorted((a, b) => RANK[a.mode] - RANK[b.mode] || (a.at ?? Infinity) - (b.at ?? Infinity) || a.id.localeCompare(b.id))
+/** 봇 하나가 맡은 할 일은 Orca의 목록처럼 상태끼리 모은다. */
+const URGENT: readonly ItemState[] = ['needs_you', 'working', 'waiting', 'planned', 'done']
+const byState = (parts: readonly Part[]): Part[] => { const rank = ({ item }: Part) => (item ? URGENT.indexOf(item.state) : 0); return inOrder(parts).sort((a, b) => rank(a) - rank(b)) }
 
 /** 일마다 어느 업무의 것인지. 이름의 앞머리는 무엇으로 묶었는지다. */
 const keysOf = (lives: readonly Live[], itemOf: ReadonlyMap<string, Item>, rootOf: (item: Item) => Item, split: (root: Item) => boolean, told: readonly { said: Told; works: readonly Live[] }[]): ReadonlyMap<string, string> => {
@@ -78,9 +82,9 @@ export const bundlesOf = (group: GroupFlow): Bundles => {
   })
   /** 혼자 하는 일은 업무로 묶지 않는다. 제목이 두 번 적힐 뿐이다. 내가 한 말을 다른 봇이 맡아 하면 말과 일이 달라 묶어 둔다. */
   const joint = ({ shared, parts, own, id, lead }: Bundle) => shared.length > 0 || parts.length + (own ? 1 : 0) > 1 || (id.startsWith('said') && parts.some((part) => part.bot !== lead))
-  const bundles = found.filter(joint).toSorted((a, b) => b.made - a.made || a.id.localeCompare(b.id)), alone = found.filter((bundle) => !joint(bundle)).flatMap((bundle) => [...(bundle.own ? [partOf(bundle.lead, [bundle.own], null)] : []), ...bundle.parts])
+  const bundles = found.filter(joint).toSorted((a, b) => b.made - a.made || a.id.localeCompare(b.id)), alone = found.filter((bundle) => !joint(bundle)).flatMap(({ own, lead, parts }) => [...(own ? [partOf(lead, [own], itemOf.get(own.id) ?? null)] : []), ...parts.map((part) => partOf(part.bot, part.works, itemOf.get(part.works[0]?.id ?? '') ?? part.item))])
   const shown = new Set([...bundles.flatMap(({ item, shared }) => [...(item ? [item.id] : []), ...shared.map((part) => part.id)]), ...[...itemOf.values()].map((item) => item.id)]), members = new Set(group.bots.map((bot) => bot.id))
   const quiet = items.filter((item) => members.has(item.bot) && !shown.has(item.id) && (item.state === 'waiting' || item.state === 'working')).toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
   const waiting = group.bots.reduce((sum, bot) => sum + bot.held, 0) - items.filter((item) => members.has(item.bot) && shown.has(item.id) && item.state === 'waiting').length + quiet.filter((item) => item.state === 'working').length
-  return { bundles, loose: inOrder(alone), quiet, still: Math.max(quiet.length, waiting) }
+  return { bundles, single: byState(alone.filter(({ item }) => item)), loose: inOrder(alone.filter(({ item }) => !item)), quiet, still: Math.max(quiet.length, waiting) }
 }

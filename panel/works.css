@@ -28,6 +28,8 @@ header:has(> .views:not([hidden])) ~ #flow:not(:has(> .group > h2)) { margin-top
 /* 이끄는 봇이 그 업무를 다루고 있으면 테두리를 둘러, 일하는 중인지 기다리는 중인지 드러낸다. */
 .top > .framed { top: calc((var(--l2) - var(--a2)) / 2 - var(--s1)); }
 /* 누가 누구에게 시켰는지와 몇 개가 끝났는지 */
+.order > .status { color: var(--ink); font-weight: var(--w2); }
+.order > .status + * { margin-left: var(--s1); }
 .order { display: flex; align-items: center; gap: var(--s1); margin-top: var(--s0); color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); font-variant-numeric: tabular-nums; }
 .gave { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ended { flex: none; padding-left: var(--s1); }
@@ -35,13 +37,9 @@ header:has(> .views:not([hidden])) ~ #flow:not(:has(> .group > h2)) { margin-top
 .sep { margin: 0 var(--s1); }
 .avatar.clock { color: var(--muted); }
 .avatar.clock .icon { width: 11px; height: 11px; stroke-width: 1.8; }
-/* 막대는 일 하나에 한 칸이다. 짙은 회색은 끝난 일, 봇 색은 하는 일, 주황은 내 답이 필요한 일, 옅은 봇 색은 기다리는 일이다. */
+/* 막대는 할 일 하나에 한 칸이고, 색은 그 할 일의 상태다. 위의 시간 막대와 같은 색을 쓴다. */
 .meter { display: flex; gap: var(--s0); height: var(--s1); margin: calc(var(--s1) + var(--s0)) 0 var(--s1); }
-.meter > i { flex: 1 1 0; border-radius: var(--s0); background: color-mix(in srgb, var(--ink) 12%, var(--bg)); transition: background-color var(--t2) var(--ease), flex-grow var(--t2) var(--ease); }
-.meter > .is-done { background: var(--pass); }
-.meter > .is-run { background: var(--tone); }
-.meter > :is(.is-held, .is-limit) { background: color-mix(in srgb, var(--tone) 45%, var(--card)); }
-.meter > .is-ask { background: var(--turn); }
+.meter > i { flex: 1 1 0; border-radius: var(--s0); background: var(--st); transition: background-color var(--t2) var(--ease), flex-grow var(--t2) var(--ease); }
 .note { display: flex; color: var(--muted); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); }
 .note > .said { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note > :not(.said) { flex: none; }

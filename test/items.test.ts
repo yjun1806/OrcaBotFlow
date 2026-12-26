@@ -19,6 +19,13 @@ test('할 일은 상태에 맞는 때와 덧붙은 말을 갖고, 취소한 일�
   const found = parsed(raw(1, 'done', { closedAt: 500, closeNote: '끝냈습니다' }), raw(2, 'waiting', { wait: { at: 300, text: '작업자(dispatch:ctx_74508d4e)의 결과' } }), raw(3, 'in_progress', { closeNote: '옛 말', links: [{ kind: 'dispatch', ref: 'ctx_1' }, { kind: 'pr', ref: 'x' }] }), raw(4, 'canceled'), raw(5, '새 상태'))
   assert.deepEqual(found.map(({ id, state, at, note, jobs }) => [id, state, at, note, jobs]), [['u1', 'done', 500, '끝냈습니다', []], ['u2', 'waiting', 300, '작업자의 결과', []], ['u3', 'working', 3, null, ['ctx_1']]])
 })
+test('다시 맡긴 작업은 처음 번호와 새 번호를 모두 갖고, 하는 중인 일은 마지막으로 맡긴 때부터 센다', () => {
+  const links = [{ kind: 'dispatch', ref: 'ctx_1', startedAt: 40 }, { kind: 'dispatch', ref: 'ctx_2', latest: 'ctx_9', startedAt: 70 }, { kind: 'dispatch', ref: 'ctx_3', latest: 'ctx_3' }, { kind: 'automation', ref: 'x', latest: 'y', startedAt: 90 }]
+  const [found, odd, asks] = parsed(raw(1, 'working', { links }), raw(2, 'working', { links: [{ kind: 'dispatch', ref: 'ctx_4', latest: 5, startedAt: '어제' }] }), raw(3, 'needs_you', { links }))
+  assert.deepEqual([found?.jobs, found?.at], [['ctx_1', 'ctx_2', 'ctx_9', 'ctx_3'], 70])
+  assert.deepEqual([odd?.jobs, odd?.at], [['ctx_4'], 2]) // 모양이 다른 칸은 그 칸만 버린다
+  assert.equal(asks?.at, 30) // 묻는 일은 마지막으로 고친 때, 곧 물은 때다
+})
 
 test('할 일의 글에 든 비밀값과 주소는 가린다', () => {
   const secret = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789 a@example.com', [found] = parsed(raw(1, 'done', { title: secret, doneMeans: secret, closeNote: secret }))
@@ -104,4 +111,8 @@ test('기다리는 일에 윗일을 나중에 적어도 알아챈다', async (t)
 test('두 봇에게서 읽힌 할 일은 한 번만 쓰고, 번호가 겹치면 잇지 않는다', () => {
   assert.deepEqual(linkItems([{ id: '가', items: [own(1)] }, { id: '나', items: [own(1), own(2, 1)] }]).map(({ id, bot, parent }) => [id, bot, parent]), [['u1', '가', null], ['u2', '나', 'u1']])
   assert.deepEqual(linkItems([{ id: '가', items: [own(1), { ...own(1), id: '다른 할 일' }, own(2, 1)] }]).map(({ parent }) => parent), [null, null, null])
+})
+test('윗일을 적지 않은 컴퓨터에서도 기다리는 일을 스무 건 넘게 읽어, 오래 기다린 일의 작업도 그 일에 이어진다', async () => {
+  const { read } = orca({ '오래-가': Array.from({ length: 60 }, (_, i) => raw(i + 1, 'waiting')) })
+  assert.equal((await readBots('오래', who('오래', '가'), null, read))[0]?.items.length, 60)
 })

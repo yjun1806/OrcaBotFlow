@@ -80,7 +80,7 @@ const readItems = async (who: Who, old: Items | undefined, now: number, ask: Rea
   const { host } = who, whole = shared.has(host), none = { waits: [], held: 0, items: [], sure: true }, keyOf = (counts: unknown) => (counts ? `${whole} ${JSON.stringify(counts)}` : null), kept = (state: Own['state']) => (old?.later ?? []).filter((item) => item.state === state)
   const read = async () => {
     const [found, planned, closed] = await Promise.all([
-      ask(READS.waits(who, whole ? MOST : undefined), host),
+      ask(READS.waits(who), host),
       whole || !old ? ask(READS.planned(who), host).then(({ items }) => itemsOf(items), () => null) : [], // 처음에는 윗일을 적어 둔 것이 있는지도 본다
       whole ? readClosed(who, ask, old?.whole ? 1 : PAGES).catch(() => null) : { items: [], more: false }
     ])

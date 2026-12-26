@@ -1,6 +1,5 @@
-import { todayOf } from '../src/flow/today.ts'
 import type { Ask, Bot, BotFlow, Doing, Face, Flow, Helper, Item, Lang, Machine, Pass, Told, Wait, Work } from '../src/types.ts'
-import { sampleEnded } from './today.ts'
+import { dayWith, sampleEnded } from './today.ts'
 
 // 소개 그림과 화면 확인에 쓰는 지어낸 팀. 실제 봇이나 작업이 아니다.
 const MIN = 60_000
@@ -80,6 +79,10 @@ export const sample = (lang: Lang, now: number) => {
     item(104, 'wren', 'working', ['Add the shipping line to the new checkout page', '새 결제 화면의 합계 아래에 배송비 줄 넣기'], 51, { jobs: ['w2'] }),
     item(105, 'moss', 'working', ['Test the path from cart to payment on two devices', '두 기기로 장바구니에 담고 결제까지 가는 흐름 시험'], 20, { jobs: ['w4'] }),
     item(106, 'maple', 'planned', ['Update the help page for shared carts', '바뀐 장바구니에 맞춰 사용 안내 고치기'], 70),
+    item(12, 'maple', 'needs_you', ['When to release', '배포할 때 정하기'], 26, { id: 'a1', parent: null }),
+    item(109, 'wren', 'working', ['Replace the old icons', '옛 아이콘 바꾸기'], 18, { parent: null, jobs: ['w3'] }),
+    item(110, 'river', 'waiting', ['Send refunds through the new payment company', '환불을 새 결제 대행사로 보내기'], 292, { parent: null, note: say(['The company reviews our account this afternoon.', '대행사가 오늘 오후에 계정을 심사합니다.']) }),
+    item(111, 'moss', 'waiting', ['Borrow two older phones for testing', '시험에 쓸 옛 휴대폰 두 대 빌리기'], 171, { parent: null, note: say(['The design team lends them after lunch.', '디자인팀이 점심 뒤에 빌려주기로 했습니다.']) }),
     item(107, 'maple', 'waiting', ['Renew the test server certificate', '시험 서버의 인증서 갱신'], 1500, { parent: null, note: say(['The hosting company replies on Monday.', '호스팅 회사가 월요일에 답합니다.']) }),
     item(108, 'otto', 'waiting', ['December receipts', '12월 영수증'], 190, { parent: null, note: say(['The card statement arrives on Friday.', '금요일에 카드 명세서가 옵니다.']) })
   ]
@@ -90,7 +93,7 @@ export const sample = (lang: Lang, now: number) => {
     groups: [{ id: 'shop', name: say(['Shop', '쇼핑몰']), bots: ['maple', 'river', 'wren', 'moss'] }, { id: 'home', name: say(['Personal', '개인']), bots: ['juno', 'otto'] }],
     flow: (groups: readonly { id: string; bots: readonly string[] }[]): Flow => ({
       at: Date.now(), truncated: false, partial: [], offline: [], off: [], people, hosts: HOSTS,
-      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), items: items.filter((one) => group.bots.includes(one.bot) || (one.parent && group.bots.includes('maple'))), today: todayOf(group.bots, sampleEnded(now, lang)), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
+      groups: groups.map((group) => ({ id: group.id, told: told.filter((item) => group.bots.includes(item.bot)), items: items.filter((one) => group.bots.includes(one.bot) || (one.parent && group.bots.includes('maple'))), today: dayWith(group.bots, sampleEnded(now, lang), items, Object.values(work).flat(), now), handoffs: [news].filter((item) => group.bots.includes(item.from) && group.bots.includes(item.to)), bots: group.bots.map(botOf), unread: [], outside: Object.entries(outside).filter(([id, works]) => !groups.some((item) => item.bots.includes(id)) && works.some((work) => work.by && group.bots.includes(work.by.from))).map(([id, works]) => ({ ...botOf(id), work: works })) }))
     })
   }
 }

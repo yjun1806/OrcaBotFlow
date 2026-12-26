@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-flow",
   "name": "Bot Flow",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Real-time observability for your bot orchestration: what each bot is running, who asked for it, how far along the work is and what needs your answer.",
   "icon": "assets/icon.png",
   "cover": {
@@ -22,8 +22,8 @@
     },
     {
       "path": "assets/listing/work.webp",
-      "alt": "The By work view: a chart of the 22 items finished today by hour, then two pieces of work with the bots that share them and how many items are done",
-      "caption": "See what got done today and who shares each piece of work"
+      "alt": "The By work view: a chart of today's 30 items stacked by state for each hour, then two pieces of work with the bots that share them and each item's state",
+      "caption": "See what moved today, who shares each piece of work and its state"
     },
     {
       "path": "assets/listing/job.webp",
