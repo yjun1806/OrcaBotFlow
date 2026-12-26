@@ -1,5 +1,6 @@
 import { get, isClosed, isMissing, type Reader, READS } from '../orca/reads.ts'
 import type { Bot, Finished } from '../types.ts'
+import { dayOf } from '../util/day.ts'
 import { put } from '../util/maps.ts'
 import { messageOf, once } from '../util/run.ts'
 import { itemsOf } from './items.ts'
@@ -10,9 +11,6 @@ const SAFE_MS = 600_000, UNSURE_MS = 60_000, AGAIN_MS = 20_000 // 수가 그대�
 type Who = Pick<Bot, 'id' | 'name' | 'host'>
 type Kept = { day: number; done: number | null; due: number; items: readonly Finished[] }
 let kept: ReadonlyMap<string, Kept> = new Map()
-
-/** 오늘이 시작된 때. */
-export const dayOf = (now: number): number => new Date(now).setHours(0, 0, 0, 0)
 
 /** 새것부터 오늘 것이 끝날 때까지 읽는다. 끝난 뒤에 글을 고친 일은 앞에 섞여 있을 수 있어, 마지막 것이 오늘 고친 것이 아닐 때 멈춘다. */
 const readPages = async (who: Who, day: number, ask: Reader, pages = PAGES, cursor?: string): Promise<Finished[]> => {

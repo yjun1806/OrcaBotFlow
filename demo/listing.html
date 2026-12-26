@@ -17,16 +17,17 @@
 <div class="card"><div class="crop"><iframe scrolling="no"></iframe></div></div>
 <script>
   // from과 to는 보여 줄 첫 자리와 끝 자리, press는 찍기 전에 누를 것. 옆의 것이 걸리지 않게 딱 맞춰 자르고 여백은 카드가 갖는다
-  const WIDTH = 416, TALL = 830, BIG = 2.2, EDGE = 2
+  const TALL = 830, BIG = 2.2, EDGE = 2
   const SCENES = {
     trace: { title: 'Trace every instruction', text: 'Click a bubble to follow it to each job it started', from: '.head', to: '.bot[data-lane=moss]', press: ['.told > button'] },
     now: { title: 'See what runs now', text: 'Who asked, which agent runs it, and for how long', from: '.now-line > b', to: '.bot[data-lane=moss]' },
     job: { title: 'Open a job for its history', text: 'The request, the latest messages and the current step', from: '.bot[data-lane=wren]', to: '.bot[data-lane=wren]', press: ['.bot[data-lane=wren] .job > button'] },
-    work: { title: 'Follow each piece of work', text: 'What got done today, who shares each piece and what comes next', query: '&view=work', from: '.today', to: '.work:has(.meter)' },
+    work: { title: 'Follow each piece of work', text: 'What moved today, who shares each piece and what state it is in', width: 436, query: '&view=work', from: '.today', to: '.work:has(.meter)' },
     crowd: { title: 'Follow 20 bots at once', text: 'Large teams fold into one line per bot', query: '&crowd=20', from: '.now-line > b', to: '.others' },
     groups: { title: 'Group bots by team', text: 'Each group gets its own timeline', press: ['#gear'], from: '.pick', to: '.pick' }
   }
-  const scene = SCENES[new URLSearchParams(location.search).get('shot')] ?? SCENES.trace, frame = document.querySelector('iframe'), wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  const scene = SCENES[new URLSearchParams(location.search).get('shot')] ?? SCENES.trace, frame = document.querySelector('iframe'), wait = (ms) => new Promise((done) => setTimeout(done, ms)), WIDTH = scene.width ?? 416
+  frame.style.width = `${WIDTH}px`
   document.querySelector('h2').textContent = scene.title
   document.querySelector('p').textContent = scene.text
   frame.onload = async () => {

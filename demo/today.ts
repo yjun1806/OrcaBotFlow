@@ -1,4 +1,6 @@
-import type { Finished, Lang } from '../src/types.ts'
+import { todayOf } from '../src/flow/today.ts'
+import type { Finished, Item, Lang, Today, Work } from '../src/types.ts'
+import { liveWith } from '../src/work/items.ts'
 
 // 지어낸 팀이 오늘 끝낸 일. 시간마다 몇 개가 끝났는지를 정해 두고 차례로 나눠 준다.
 type Done = readonly [bot: string, en: string, ko: string]
@@ -23,3 +25,6 @@ export const crowdEnded = (bots: readonly string[], titles: readonly string[], n
   const turns = bots.flatMap((bot, i) => Array.from({ length: Math.max(1, 9 - i) }, () => bot))
   return endedIn(turns.map((_, i): Done => { const title = titles[i % titles.length] ?? ''; return [turns[i * 13 % turns.length] ?? '', title, title] }), SHOP_HOURS.map((count) => Math.round(count * bots.length / 6)), now, lang)
 }
+/** 끝난 일과 남은 할 일을 화면이 받는 모양으로 센다. 실제로 읽을 때와 같은 코드를 쓴다. */
+export const dayWith = (bots: readonly string[], ended: ReadonlyMap<string, readonly Finished[]>, items: readonly Item[], works: readonly Work[], now: number): Today | null =>
+  todayOf(bots, ended, Map.groupBy(items.map((item) => ({ ...item, under: null })), (item) => item.bot), liveWith(works), now)

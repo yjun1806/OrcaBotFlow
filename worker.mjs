@@ -2406,7 +2406,7 @@ var items = object({
     chat: maybe({ id: text }),
     wait: maybe({ text, at: n }),
     question: maybe({ gist: text, text, decisions: _catch(nullish2(list({ question: text })), null) }),
-    links: _catch(nullish2(list({ kind: text, ref: text, active: nullish2(boolean2()), wakesAt: n })), null)
+    links: _catch(nullish2(list({ kind: text, ref: text, latest: _catch(text, null), startedAt: _catch(n, null), active: nullish2(boolean2()), wakesAt: n })), null)
   }),
   counts: _catch(nullish2(record(s, number2())), null),
   nextCursor: _catch(text, null)
@@ -2455,7 +2455,7 @@ var READS = {
   jobs: ({ id, name }) => read(SHAPES.jobs, "bots.work.list", { botId: id }, "bot", "work", "list", botArg(name)),
   asks: (who) => items2(who, ["needs_you"], MOST),
   doing: (who) => items2(who, ["needs_you", "working"], MOST),
-  waits: (who, limit = 20) => items2(who, ["waiting"], limit),
+  waits: (who) => items2(who, ["waiting"], MOST),
   planned: (who) => items2(who, ["planned"], MOST),
   closed: (who, cursor) => items2(who, ["done"], MOST, cursor),
   sessions: () => read(SHAPES.sessions, "agent.list", {}, "agent", "list"),
@@ -2988,24 +2988,29 @@ var still = (kept, now, time, limit = SAFE_MS) => !!kept && !!now && kept.mark =
 var quiet = (kept, now, time) => !!kept && !!now && still(kept, now, time, Math.min(SAFE_MS, Math.max(LIVE_MS, kept.at - Math.min(now.since, now.at ?? now.since))));
 
 // src/work/items.ts
+var jobsIn = (item) => (item.links ?? []).filter((link) => link.kind === "dispatch");
+var turnedAt = (item, state) => {
+  const { closedAt, createdAt, updatedAt, wait } = item, begun = Math.max(0, ...jobsIn(item).map((link) => link.startedAt ?? 0)) || null;
+  return { done: closedAt ?? updatedAt, waiting: wait?.at ?? updatedAt, needs_you: updatedAt, working: begun ?? createdAt ?? updatedAt, planned: createdAt ?? updatedAt }[state] ?? null;
+};
 var PARENT = /^\s*parent\s*[:：]\s*#?0*(\d{1,9})\b/i;
 var STATES = { planned: "planned", working: "working", in_progress: "working", waiting: "waiting", needs_you: "needs_you", done: "done" };
 var itemsOf = (items) => items.flatMap((item) => {
   const state = STATES[item.status], under = PARENT.exec(item.description ?? "")?.[1];
   if (!state)
     return [];
-  const note = state === "done" ? item.closeNote : state === "waiting" ? item.wait?.text?.replace(HANDLES, "") : null, at = state === "done" ? item.closedAt ?? item.updatedAt : state === "waiting" ? item.wait?.at ?? item.updatedAt : item.createdAt ?? item.updatedAt;
+  const note = state === "done" ? item.closeNote : state === "waiting" ? item.wait?.text?.replace(HANDLES, "") : null;
   return [{
     id: item.uid,
     number: item.number ?? null,
     title: mask(item.title),
     state,
     under: under ? Number(under) : null,
-    jobs: (item.links ?? []).flatMap((link) => link.kind === "dispatch" && link.ref ? [link.ref] : []),
+    jobs: [...new Set(jobsIn(item).flatMap((link) => [link.ref, link.latest].flatMap((id) => id || [])))],
     chat: item.chat?.id ?? null,
     goal: spoken(item.doneMeans, 240) || null,
     note: spoken(note, 240) || null,
-    at: at ?? null,
+    at: turnedAt(item, state),
     made: item.createdAt ?? null
   }];
 });
@@ -3025,16 +3030,19 @@ var linkItems = (bots) => {
   });
 };
 var QUIET = 40;
+var liveWith = (works) => {
+  const jobs = new Set(works.flatMap((work) => work.dispatch ?? [])), chats = new Set(works.filter((work) => work.kind === "chat").map((work) => work.id));
+  return (item) => item.jobs.some((job) => jobs.has(job)) || item.state === "working" && !!item.chat && chats.has(item.chat);
+};
 var itemsFor = (members, items, works) => {
   const byId = new Map(items.map((item) => [item.id, item])), rootOf = (item) => {
     const up = item.parent ? byId.get(item.parent) : undefined;
     return up ? rootOf(up) : item;
   };
-  const trees = Map.groupBy(items, (item) => rootOf(item).id), jobs = new Set(works.flatMap((work) => work.dispatch ?? [])), chats = new Set(works.filter((work) => work.kind === "chat").map((work) => work.id));
+  const trees = Map.groupBy(items, (item) => rootOf(item).id), isLive = liveWith(works);
   const shared = [...trees.values()].filter((tree) => tree.length > 1 && tree.some((item) => members.includes(item.bot)) && tree.some((item) => item.state !== "done")).flat();
-  const live = items.filter((item) => item.jobs.some((job) => jobs.has(job)) || item.state === "working" && !!item.chat && chats.has(item.chat));
   const quiet = items.filter((item) => members.includes(item.bot) && (item.state === "waiting" || item.state === "working")).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, QUIET);
-  return [...new Set([...shared, ...live, ...quiet])];
+  return [...new Set([...shared, ...items.filter(isLive), ...quiet])];
 };
 
 // src/work/lists.ts
@@ -3102,7 +3110,7 @@ var readItems = async (who, old, now, ask) => {
   const { host } = who, whole = shared.has(host), none = { waits: [], held: 0, items: [], sure: true }, keyOf = (counts) => counts ? `${whole} ${JSON.stringify(counts)}` : null, kept = (state) => (old?.later ?? []).filter((item) => item.state === state);
   const read = async () => {
     const [found, planned, closed] = await Promise.all([
-      ask(READS.waits(who, whole ? MOST : undefined), host),
+      ask(READS.waits(who), host),
       whole || !old ? ask(READS.planned(who), host).then(({ items }) => itemsOf(items), () => null) : [],
       whole ? readClosed(who, ask, old?.whole ? 1 : PAGES).catch(() => null) : { items: [], more: false }
     ]);
@@ -3604,13 +3612,15 @@ var keepTeams = (orca) => {
   plan(SOON_MS3);
 };
 
+// src/util/day.ts
+var dayOf = (now) => new Date(now).setHours(0, 0, 0, 0);
+
 // src/work/ended.ts
 var PAGES3 = 5;
 var SAFE_MS2 = 600000;
 var UNSURE_MS = 60000;
 var AGAIN_MS5 = 20000;
 var kept4 = new Map;
-var dayOf = (now) => new Date(now).setHours(0, 0, 0, 0);
 var readPages = async (who, day, ask, pages = PAGES3, cursor) => {
   const { items, nextCursor } = await ask(READS.closed(who, cursor), who.host), last = items.at(-1);
   const found = itemsOf(items).flatMap(({ id, state, title, at }) => state === "done" && at !== null && at >= day ? [{ id, bot: who.id, title, at }] : []);
@@ -4223,16 +4233,19 @@ var readAll = async (host, picked, all, lang, signal) => {
 
 // src/flow/today.ts
 var LATEST = 50;
-var todayOf = (members, ended) => {
-  const all = [...new Map(members.flatMap((id) => ended.get(id) ?? []).toReversed().map((item) => [item.id, item])).values()].sort((a, b) => b.at - a.at);
+var OPEN2 = new Set(["working", "waiting", "needs_you"]);
+var once2 = (list) => [...new Map(list.toReversed().map((item) => [item.id, item])).values()];
+var todayOf = (members, ended, open, isLive, now) => {
+  const day = dayOf(now), done = once2(members.flatMap((id) => ended.get(id) ?? [])).sort((a, b) => b.at - a.at), closed = new Set(done.map(({ id }) => id));
+  const going = once2(members.flatMap((bot) => (open.get(bot) ?? []).flatMap((item) => {
+    const at = item.at ?? now;
+    return OPEN2.has(item.state) && !closed.has(item.id) && (at >= day || item.state === "working" && isLive(item)) ? [{ id: item.id, bot, state: item.state, at }] : [];
+  })));
+  const all = [...done.map((item) => ({ ...item, state: "done" })), ...going];
   if (!all.length)
     return null;
-  const hours = Map.groupBy(all, (item) => new Date(item.at).getHours()), bots = Map.groupBy(all, (item) => item.bot), countOf = (id) => bots.get(id)?.length ?? 0;
-  return {
-    hours: Array.from({ length: 24 }, (_, hour) => hours.get(hour)?.length ?? 0),
-    latest: all.slice(0, LATEST),
-    bots: members.flatMap((id) => countOf(id) ? [{ id, count: countOf(id) }] : []).sort((a, b) => b.count - a.count)
-  };
+  const cells = Map.groupBy(all.map(({ at, state, bot }) => ({ hour: at < day ? -1 : new Date(at).getHours(), state, bot })), ({ hour, state, bot }) => `${hour} ${state} ${bot}`);
+  return { moved: [...cells.values()].flatMap(([cell, ...more]) => cell ? [{ ...cell, count: more.length + 1 }] : []).sort((a, b) => a.hour - b.hour), latest: done.slice(0, LATEST) };
 };
 
 // src/flow/trace.ts
@@ -4304,9 +4317,9 @@ var readFlow = async (input) => {
   const own = groups.map((group) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === "chat" ? item.sign : null }));
     const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]));
-    return { id: group.id, members, works, items, handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside };
+    return { id: group.id, members, works, items, isLive: liveWith([...works, ...outside.flatMap((bot) => bot.work)]), handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside };
   });
-  const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn2))), endedBy(picked, bots)]), now = Date.now();
+  const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn2))), endedBy(picked, bots)]), now = Date.now(), open = new Map([...bots].map(([id, bot]) => [id, bot.items]));
   return {
     at: now,
     truncated: ready.some((item) => item.truncated),
@@ -4322,7 +4335,7 @@ var readFlow = async (input) => {
       unread: group.unread,
       outside: group.outside,
       items: group.items,
-      today: todayOf(group.members, ended),
+      today: todayOf(group.members, ended, open, group.isLive, now),
       bots: group.members.flatMap((id) => bots.get(id) ?? []).map(({ id, seen, asks, waits, held }) => ({ id, seen, asks, waits, held, next: next.get(id) ?? null, limit: limits.get(id) ?? null, work: group.works.filter((item) => item.bot === id).map(({ bot: _bot, sign: _sign, ...item }) => item) }))
     }))
   };

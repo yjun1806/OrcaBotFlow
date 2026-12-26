@@ -7,8 +7,9 @@ import { todayPart } from '../panel/today.ts'
 import { speak } from '../panel/words.ts'
 import { todayOf } from '../src/flow/today.ts'
 import type { Reader } from '../src/orca/reads.ts'
-import type { Finished, Today } from '../src/types.ts'
+import type { Finished, Moved, Today } from '../src/types.ts'
 import { endedNow, readEnded } from '../src/work/ended.ts'
+import type { Own } from '../src/work/items.ts'
 import { readBots } from '../src/work/lists.ts'
 
 const at = (hour: number, minute = 0, day = 26) => new Date(2026, 11, day, hour, minute).getTime(), NOW = at(14, 30), MIN = 60_000
@@ -79,48 +80,77 @@ test('봇마다 이제까지 끝난 할 일의 수를 함께 읽는다', async (
 })
 
 const finished = (id: string, bot: string, time: number, title = `일 ${id}`): Finished => ({ id, bot, title, at: time })
-test('시간마다, 봇마다 몇 개가 끝났는지 센다', () => {
-  const found = todayOf(['가', '나', '다'], new Map([['가', [finished('1', '가', at(9, 5))]], ['나', [finished('2', '나', at(9, 40)), finished('3', '나', at(13))]], ['밖', [finished('4', '밖', at(10))]]]))
-  assert.deepEqual([found?.hours[9], found?.hours[13], found?.hours[10], found?.hours.length], [2, 1, 0, 24])
-  assert.deepEqual(found?.bots, [{ id: '나', count: 2 }, { id: '가', count: 1 }])
+const own = (id: string, state: Own['state'], time: number | null, more: Partial<Own> = {}): Own => ({ id, number: null, title: `일 ${id}`, state, under: null, jobs: [], chat: null, goal: null, note: null, at: time, made: time, ...more })
+const NONE = new Map<string, readonly Own[]>(), never = () => false
+const cellsOf = (today: Today | null) => today?.moved.map(({ hour, state, bot, count }) => `${hour} ${state} ${bot} ${count}`)
+test('할 일을 지금 상태가 된 시각에 한 번씩, 상태와 봇으로 나눠 센다', () => {
+  const ended = new Map([['가', [finished('1', '가', at(9, 5))]], ['나', [finished('2', '나', at(9, 40)), finished('3', '나', at(13))]], ['밖', [finished('4', '밖', at(10))]]])
+  const open = new Map([['가', [own('5', 'working', at(9, 50)), own('6', 'waiting', at(11)), own('7', 'needs_you', at(13, 30)), own('8', 'planned', at(8)), own('9', 'done', at(8))]], ['밖', [own('10', 'working', at(12))]]])
+  const found = todayOf(['가', '나', '다'], ended, open, never, NOW)
+  assert.deepEqual(cellsOf(found), ['9 done 나 1', '9 done 가 1', '9 working 가 1', '11 waiting 가 1', '13 done 나 1', '13 needs_you 가 1'])
   assert.deepEqual(found?.latest.map(({ id }) => id), ['3', '2', '1'])
-  assert.equal(todayOf(['다'], new Map()), null)
+  assert.equal(todayOf(['다'], new Map(), NONE, never, NOW), null)
 })
-test('맡은 봇이 바뀌어 두 봇에게서 읽힌 일은 한 번만 세고, 목록은 새것 몇 건만 보낸다', () => {
-  assert.deepEqual(todayOf(['가', '나'], new Map([['가', [finished('1', '가', at(9))]], ['나', [finished('1', '나', at(9))]]]))?.bots, [{ id: '가', count: 1 }])
-  const many = todayOf(['가'], new Map([['가', Array.from({ length: 120 }, (_, i) => finished(`${i}`, '가', at(1) + i * MIN))]]))
-  assert.deepEqual([many?.latest.length, many?.latest[0]?.id, many?.bots[0]?.count], [50, '119', 120])
+test('어제 시작한 것은 지금도 도는 것만 세고, 언제 시작했는지 모르면 지금으로 본다', () => {
+  const old = at(20, 0, 25), open = new Map([['가', [own('돎', 'working', old, { jobs: ['d'] }), own('멈춤', 'working', old), own('기다림', 'waiting', old, { jobs: ['d'] }), own('모름', 'working', null)]]])
+  assert.deepEqual(cellsOf(todayOf(['가'], new Map(), open, (item) => item.jobs.includes('d'), NOW)), ['-1 working 가 1', '14 working 가 1'])
+})
+test('맡은 봇이 바뀌어 두 봇에게서 읽힌 일과 방금 끝난 일은 한 번만 세고, 목록은 새것 몇 건만 보낸다', () => {
+  const twice = todayOf(['가', '나'], new Map([['가', [finished('1', '가', at(9))]], ['나', [finished('1', '나', at(9))]]]), new Map([['가', [own('1', 'working', at(8)), own('2', 'working', at(8))]], ['나', [own('2', 'working', at(8))]]]), never, NOW)
+  assert.deepEqual(cellsOf(twice), ['8 working 가 1', '9 done 가 1'])
+  const many = todayOf(['가'], new Map([['가', Array.from({ length: 120 }, (_, i) => finished(`${i}`, '가', at(1) + i * MIN))]]), NONE, never, NOW)
+  assert.deepEqual([many?.latest.length, many?.latest[0]?.id, many?.moved.reduce((sum, cell) => sum + cell.count, 0)], [50, '119', 120])
 })
 
 const names = Array.from({ length: 9 }, (_, i) => `봇${i + 1}`)
 know(names.map((id) => ({ id, name: id, host: '', look: '' })))
-const day = (bots: number, more: Partial<Today> = {}): Today => ({ hours: Array.from({ length: 24 }, (_, hour) => (hour === 9 ? 3 : 0)), bots: names.slice(0, bots).map((id) => ({ id, count: 2 })), latest: [finished('새것', '봇1', at(9, 5))], ...more })
+const cell = (hour: number, bot = '봇1', state: Moved['state'] = 'done', count = 1): Moved => ({ hour, state, bot, count })
+const day = (bots: number, more: Partial<Today> = {}): Today => ({ moved: names.slice(0, bots).map((id) => cell(9, id, 'done', 2)), latest: [finished('새것', '봇1', at(9, 5))], ...more })
 const show = (today: Today | null, more: string[] = [], now = NOW) => todayPart({ id: 'g', today }, { ...START, more }, now), keys = (html: string, name: string) => [...html.matchAll(new RegExp(`data-key="${name}-([^"]+)"`, 'g'))].map(([, key]) => key)
-test('오늘 끝난 일이 없으면 자리를 차지하지 않는다', () => { assert.equal(show(null), '') })
+test('오늘 움직인 일이 없으면 자리를 차지하지 않는다', () => { assert.equal(show(null), '') })
 test('얼굴은 일곱까지 보이고, 넘으면 여섯만 두고 나머지는 수로 적는다', () => {
   assert.deepEqual([keys(show(day(7)), 'by').length, /봇 \d+개 더/.test(show(day(7)))], [7, false])
   assert.deepEqual([keys(show(day(9)), 'by').length, /봇 3개 더/.test(show(day(9)))], [6, true])
-  assert.match(show(day(9)), /aria-label="오늘 18개 끝, 봇1 2개, .*봇9 2개"/)
+  assert.match(show(day(9)), /aria-label="오늘 움직인 항목 18개, 완료 18, 봇1 2개, .*봇9 2개"/)
 })
 test('막대는 0시부터 지금까지만 그리고, 「지금」과 겹치는 시각은 적지 않는다', () => {
   const html = show(day(1))
   assert.deepEqual([keys(html, 'hour').length, keys(html, 'hour').at(-1), html.match(/class="some"/g)?.length], [15, '14', 1])
-  const early = (hour: number) => show(day(1, { hours: Array.from({ length: 24 }, (_, i) => (i === 0 ? 2 : 0)) }), [], at(hour, 10))
+  const early = (hour: number) => show(day(1, { moved: [cell(0)] }), [], at(hour, 10))
   assert.deepEqual([0, 1, 7, 14, 15, 23].map((hour) => keys(early(hour), 'mark')), [[], ['0'], ['0', '6'], ['0', '6'], ['0', '6', '12'], ['0', '6', '12', '18']])
 })
-test('다른 컴퓨터의 시계가 빨라 다음 시간에 끝났다고 적힌 일도 막대에 나온다', () => {
+test('다른 컴퓨터의 시계가 빨라 다음 시간의 것으로 적힌 일도 막대에 나온다', () => {
   assert.equal(keys(show(day(1), [], at(8, 58)), 'hour').at(-1), '9')
 })
+test('막대는 상태마다 나눠 쌓고, 손을 대면 상태마다 몇 개를 누가 했는지 나온다', () => {
+  const html = show(day(1, { moved: [cell(9, '봇2', 'done', 3), cell(9, '봇1', 'done'), cell(9, '봇1', 'needs_you'), cell(13, '봇3', 'working', 2)] })), hour = (n: number) => html.split(`data-key="hour-${n}"`)[1]?.split('data-key="hour-')[0] ?? ''
+  assert.deepEqual([...hour(9).matchAll(/<u class="st-(\w+)" data-key="\w+" style="--of:(\d)">/g)].map(([, state, count]) => `${state} ${count}`), ['done 4', 'needs_you 1'])
+  assert.match(hour(9), /class="readout".*9시.*완료<\/span><b>4<\/b>.*<\/span>3<\/span>.*<\/span>1<\/span>.*확인 필요<\/span><b>1<\/b>/s)
+  assert.match(html, /완료 <b>4<\/b>.*진행 중 <b>2<\/b>.*확인 필요 <b>1<\/b>/s)
+  assert.doesNotMatch(html, /대기 중|예정/) // 없는 상태는 적지 않는다
+  assert.match(html.split('data-key="by-봇1"')[1] ?? '', /^[^]*?봇1<\/b>.*?완료<\/span><b>1<\/b>.*?확인 필요<\/span><b>1<\/b>/)
+})
+test('어제부터 이어서 하는 것은 0시의 막대에 쌓고 그렇다고 적는다', () => {
+  const only = show(day(1, { moved: [cell(-1, '봇1', 'working', 2)] })), mixed = show(day(1, { moved: [cell(-1, '봇1', 'working', 2), cell(0)] }))
+  assert.match(only, /data-key="hour-0"><span class="bar" style="--n:0.400">.*<b dir="auto">어제부터<\/b>/)
+  assert.doesNotMatch(only, /이 가운데/)
+  assert.match(mixed, /<b dir="auto">0시<\/b>.*이 가운데 2개는 어제부터/)
+})
+test('오늘 끝난 일이 없으면 펼칠 것이 없어 누르는 자리로 만들지 않는다', () => {
+  const html = show(day(1, { moved: [cell(9, '봇1', 'working')], latest: [] }), ['today:g'])
+  assert.doesNotMatch(html, /<button|chev|data-key="ended"/)
+  assert.match(html, /role="group" aria-label="오늘 움직인 항목 1개, 진행 중 1, 봇1 1개"/)
+})
 test('누르면 새것 여덟 건이 나오고, 더 보기를 누르면 보낸 것이 모두 나온다', () => {
-  const today = day(1, { bots: [{ id: '봇1', count: 60 }], latest: Array.from({ length: 50 }, (_, i) => finished(`e${i}`, '봇1', NOW - i * MIN)) })
+  const today = day(1, { moved: [cell(9, '봇1', 'done', 60), cell(9, '봇1', 'working', 7)], latest: Array.from({ length: 50 }, (_, i) => finished(`e${i}`, '봇1', NOW - i * MIN)) })
   assert.equal(keys(show(today), 'ended').length, 0)
   const open = show(today, ['today:g']), whole = show(today, ['today:g', 'ended:g'])
-  assert.deepEqual([keys(open, 'ended').filter((key) => key !== 'more').length, /42개 더 보기/.test(open), /그 전에 끝난 일/.test(open)], [8, true, false])
-  assert.deepEqual([keys(whole, 'ended').filter((key) => key !== 'more').length, /그 전에 끝난 일 10개/.test(whole)], [50, true])
+  assert.deepEqual([keys(open, 'ended').filter((key) => key !== 'more').length, /42개 더 보기/.test(open), /그 전에 완료한/.test(open)], [8, true, false])
+  assert.deepEqual([keys(whole, 'ended').filter((key) => key !== 'more').length, /그 전에 완료한 항목 10개/.test(whole)], [50, true])
   assert.match(open, /<time>14:30<\/time>/)
 })
 test('끝난 일의 제목에 든 꺾쇠가 화면을 깨지 않고, 영어 화면에는 영어로 적는다', () => {
   assert.doesNotMatch(show(day(1, { latest: [finished('x', '봇1', NOW, '<img src=x onerror="1">')] }), ['today:g']), /<img/)
   speak('en')
-  try { assert.match(show(day(9)), /<b>18<\/b> done today.*>06:00<.*Now.*3 more bots/s) } finally { speak('ko') }
+  try { assert.match(show(day(9)), /<b>18<\/b> items moved today.*>06:00<.*Now.*3 more bots/s) } finally { speak('ko') }
 })

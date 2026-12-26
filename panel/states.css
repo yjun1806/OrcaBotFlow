@@ -1,0 +1,24 @@
+/* 할 일의 상태. 색은 Orca에 나오는 것과 같고, 업무별 보기의 아이콘과 막대가 함께 쓴다. */
+:root { --st-done: #147638; --st-working: oklch(79.5% .184 86.047); --st-waiting: var(--trunk); --st-needs: oklch(64.6% .222 41.116); }
+:root.dark { --st-done: #86efac; --st-needs: oklch(70.5% .213 47.604); }
+.st-done { --st: var(--st-done); }
+.st-working { --st: var(--st-working); }
+.st-waiting { --st: var(--st-waiting); }
+.st-needs_you { --st: var(--st-needs); }
+.st-planned { --st: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.phase { flex: none; width: 10px; height: 10px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 4.8; color: var(--st); }
+.phase:is(.st-waiting, .st-planned) { color: var(--muted); }
+.status { display: inline-flex; align-items: center; gap: calc(var(--s1) + 1px); white-space: nowrap; }
+:is(.act, .said) > .status { vertical-align: top; }
+.act > .status { color: var(--ink); font-weight: var(--w2); }
+
+/* 손을 대면 곧바로 나오는 설명. 놓인 자리가 오른쪽일수록 왼쪽으로 물러나, 패널 밖으로 넘치지 않는다. */
+.readout { position: absolute; z-index: 3; top: calc(100% + var(--s1)); left: calc(var(--p) * 100%); translate: calc(var(--p) * -100%); display: grid; grid-template-columns: auto auto 1fr; gap: var(--s1) var(--s2); width: max-content; max-width: 100%; padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / .14); color: var(--ink); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 90ms var(--ease), visibility 0s 90ms; }
+.dark .readout { background: color-mix(in srgb, var(--ink) 9%, var(--bg)); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / .5); }
+:hover > .readout { opacity: 1; visibility: visible; transition: opacity 90ms var(--ease); }
+.readout > * { grid-column: 1 / -1; }
+.readout > span { display: grid; grid-template-columns: subgrid; align-items: center; }
+.readout > span > b { text-align: right; }
+.readout .shares { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
+.readout .share { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: var(--f0); }
+.readout > .aside { display: block; color: var(--muted); }

@@ -1,24 +1,31 @@
 /* 오늘 끝난 일: 업무별 보기의 맨 위. 막대 하나가 한 시간이고, 카드가 아니라 바탕에 바로 놓인다. */
-.today { margin-bottom: var(--s4); }
+.today { position: relative; z-index: 2; margin-bottom: var(--s4); }
 h2 + .inside > .works:first-child > .today { margin-top: var(--s2); }
 .asks + .works > .today { margin-top: var(--s4); }
-.today > button { display: block; width: 100%; border-radius: var(--r1); color: var(--muted); font-variant-numeric: tabular-nums; }
-.today > button:hover { background: var(--hover); box-shadow: 0 0 0 var(--s1) var(--hover); }
-.today > button:active { background: var(--press); box-shadow: 0 0 0 var(--s1) var(--press); }
+.day { display: block; width: 100%; border-radius: var(--r1); color: var(--muted); font-variant-numeric: tabular-nums; }
+button.day:hover { background: var(--hover); box-shadow: 0 0 0 var(--s1) var(--hover); }
+button.day:active { background: var(--press); box-shadow: 0 0 0 var(--s1) var(--press); }
 .day-head { display: flex; align-items: center; min-height: var(--h1); font-size: var(--f3); line-height: var(--l2); white-space: pre; }
 .day-head > b { color: var(--ink); }
 .day-head > .chev { margin-left: auto; transform: none; }
 [aria-expanded=true] > .day-head > .chev { transform: rotate(180deg); }
+/* 상태마다 몇 개인지. 막대의 색이 무엇인지도 여기에서 읽는다. */
+.states { display: flex; flex-wrap: wrap; gap: 0 var(--s3); font-size: var(--f1); line-height: var(--l2); }
+.states > span { display: flex; align-items: center; gap: calc(var(--s1) + 1px); white-space: pre; }
+.states b { color: var(--ink); }
 /* 0시부터 지금까지가 폭을 꽉 채운다. 새벽에는 칸이 넓어도 막대는 넓어지지 않고 칸의 가운데에 선다. 칸 전체가 손을 대는 자리다. */
-.hours { display: flex; gap: var(--s0); height: var(--h3); margin-top: var(--s2); }
-.hours > i { display: flex; flex: 1; align-items: flex-end; justify-content: center; }
-.hours > i::after { content: ''; width: 100%; max-width: calc(var(--h3) + var(--s2)); height: var(--s0); border-radius: var(--s0); background: color-mix(in srgb, var(--ink) 12%, var(--bg)); transform-origin: 50% 100%; transition: height var(--t2) var(--ease), background-color var(--t2) var(--ease); }
-.hours > .some::after { height: calc(var(--s0) + (100% - var(--s0)) * var(--n)); background: var(--pass); }
+.hours { display: flex; position: relative; height: calc(var(--h1) * 2); margin-top: var(--s2); }
+.hours > i { display: flex; flex: 1; align-items: flex-end; justify-content: center; padding: 0 1px; }
+.hours > i:not(.some)::after, .bar { width: 100%; max-width: calc(var(--h3) + var(--s2)); }
+.hours > i:not(.some)::after { content: ''; height: var(--s0); border-radius: var(--s0); background: color-mix(in srgb, var(--ink) 12%, var(--bg)); }
+.bar { display: flex; flex-direction: column-reverse; gap: 1px; height: calc(var(--n) * 100%); transition: height var(--t2) var(--ease), opacity var(--t1) var(--ease); }
+.bar > u { flex: var(--of) 1 0; min-height: var(--s0); border-radius: var(--s0); background: var(--st); transition: flex-grow var(--t2) var(--ease); }
+.hours:has(> .some:hover) > :not(:hover) > .bar { opacity: .35; }
 .axis { display: block; position: relative; height: var(--l0); margin: var(--s1) 0 var(--s3); font-size: var(--f1); line-height: var(--l0); }
 /* 글자가 칸보다 좁으면 막대의 가운데에, 넓으면 막대의 왼쪽 끝에 맞춘다. 「지금」만 오른쪽 끝에 맞춘다. */
 .axis > * { position: absolute; left: calc(var(--at) / var(--slots) * 100%); width: calc(100% / var(--slots)); min-width: max-content; text-align: center; }
 .axis > b { left: auto; right: 0; color: var(--ink); }
-.finishers { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--f1); line-height: var(--l2); }
+.finishers { display: flex; position: relative; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--f1); line-height: var(--l2); }
 .finishers > span { display: flex; align-items: center; gap: var(--s1); }
 /* 무엇이 끝났는지. 왼쪽 자리는 아래의 업무 카드와 같다. */
 .ended-list { margin-top: var(--s3); padding: var(--s2) var(--s3) var(--s2) var(--gutter); border-radius: var(--r3); background: var(--card); }
@@ -29,4 +36,4 @@ h2 + .inside > .works:first-child > .today { margin-top: var(--s2); }
 .ended-list > .beyond { padding: var(--s1) 0; }
 .ended-list > .more { display: flex; margin: 0; }
 .intro .today.fade { animation: rise calc(var(--t2) * 1.4) var(--ease) backwards; }
-@media (forced-colors: active) { .hours > i::after { forced-color-adjust: none; } }
+@media (forced-colors: active) { .hours, .phase { forced-color-adjust: none; } }
