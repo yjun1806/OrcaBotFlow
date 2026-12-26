@@ -22,7 +22,7 @@
     },
     {
       "path": "assets/listing/work.webp",
-      "alt": "The By work view: a chart of the 30 items that moved today, stacked by state for each hour, then two pieces of work with the bots that share them and the state of each item",
+      "alt": "The By work view: a chart of today's 30 items stacked by state for each hour, then two pieces of work with the bots that share them and each item's state",
       "caption": "See what moved today, who shares each piece of work and its state"
     },
     {
