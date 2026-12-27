@@ -3623,7 +3623,7 @@ var AGAIN_MS5 = 20000;
 var kept4 = new Map;
 var readPages = async (who, day, ask, pages = PAGES3, cursor) => {
   const { items, nextCursor } = await ask(READS.closed(who, cursor), who.host), last = items.at(-1);
-  const found = itemsOf(items).flatMap(({ id, state, title, at }) => state === "done" && at !== null && at >= day ? [{ id, bot: who.id, title, at }] : []);
+  const found = itemsOf(items).flatMap(({ id, state, title, at, note }) => state === "done" && at !== null && at >= day ? [{ id, bot: who.id, title, at, note }] : []);
   if (!nextCursor || pages <= 1 || (last?.updatedAt ?? last?.closedAt ?? 0) < day)
     return found;
   return [...found, ...await readPages(who, day, ask, pages - 1, nextCursor)];
@@ -4232,20 +4232,21 @@ var readAll = async (host, picked, all, lang, signal) => {
 };
 
 // src/flow/today.ts
-var LATEST = 50;
+var LATEST = 200;
 var OPEN2 = new Set(["working", "waiting", "needs_you"]);
 var once2 = (list) => [...new Map(list.toReversed().map((item) => [item.id, item])).values()];
+var newest = (a, b) => b.at - a.at;
 var todayOf = (members, ended, open, isLive, now) => {
-  const day = dayOf(now), done = once2(members.flatMap((id) => ended.get(id) ?? [])).sort((a, b) => b.at - a.at), closed = new Set(done.map(({ id }) => id));
+  const day = dayOf(now), done = once2(members.flatMap((id) => ended.get(id) ?? [])).sort(newest), closed = new Set(done.map(({ id }) => id));
   const going = once2(members.flatMap((bot) => (open.get(bot) ?? []).flatMap((item) => {
-    const at = item.at ?? now;
-    return OPEN2.has(item.state) && !closed.has(item.id) && (at >= day || item.state === "working" && isLive(item)) ? [{ id: item.id, bot, state: item.state, at }] : [];
+    const { id, title, state, note } = item, at = item.at ?? new Date(now).setMinutes(0, 0, 0);
+    return OPEN2.has(state) && !closed.has(id) && (at >= day || state === "working" && isLive(item)) ? [{ id, bot, title, state, at, note }] : [];
   })));
   const all = [...done.map((item) => ({ ...item, state: "done" })), ...going];
   if (!all.length)
     return null;
   const cells = Map.groupBy(all.map(({ at, state, bot }) => ({ hour: at < day ? -1 : new Date(at).getHours(), state, bot })), ({ hour, state, bot }) => `${hour} ${state} ${bot}`);
-  return { moved: [...cells.values()].flatMap(([cell, ...more]) => cell ? [{ ...cell, count: more.length + 1 }] : []).sort((a, b) => a.hour - b.hour), latest: done.slice(0, LATEST) };
+  return { moved: [...cells.values()].flatMap(([cell, ...more]) => cell ? [{ ...cell, count: more.length + 1 }] : []).sort((a, b) => a.hour - b.hour), latest: all.toSorted(newest).slice(0, LATEST) };
 };
 
 // src/flow/trace.ts

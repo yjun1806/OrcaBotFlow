@@ -31,12 +31,14 @@ export type ItemState = 'planned' | 'working' | 'waiting' | 'needs_you' | 'done'
 /** 봇의 할 일. parent는 이 일이 나온 윗일이다. Orca에는 그것을 적는 칸이 없어, 설명 첫 줄의 「Parent: #번호」를 읽는다.
  * jobs는 이 일을 하려고 맡긴 작업의 번호(dispatch), goal은 완료 기준, note는 무엇을 기다리는지나 어떻게 끝났는지다. at은 지금 상태가 된 때, made는 만든 때다. */
 export type Item = { id: string; bot: string; number: number | null; title: string; state: ItemState; parent: string | null; jobs: string[]; chat: string | null; goal: string | null; note: string | null; at: number | null; made: number | null }
-/** 오늘 끝난 할 일 하나. at은 끝난 때다. */
-export type Finished = { id: string; bot: string; title: string; at: number }
+/** 봇이 오늘 끝낸 할 일. at은 끝난 때, note는 끝내며 적은 말이다. */
+export type Finished = { id: string; bot: string; title: string; at: number; note: string | null }
 /** 오늘 움직인 할 일의 수. 할 일 하나를 지금 상태가 된 시각에 한 번씩 세고, 상태와 맡은 봇마다 나눈다. hour가 -1이면 어제부터 이어서 하는 것이다. */
 export type Moved = { hour: number; state: ItemState; bot: string; count: number }
-/** 그룹의 오늘. latest는 끝난 일 가운데 새것 몇 건이다. */
-export type Today = { moved: Moved[]; latest: Finished[] }
+/** 오늘 움직인 할 일 하나. at은 지금 상태가 된 때, note는 끝내며 적은 말이나 기다리는 까닭이다. */
+export type Turned = Finished & { state: ItemState }
+/** 그룹의 오늘. 수는 moved에 모두 세고, latest에는 새것부터 정해 둔 수만큼만 담는다. */
+export type Today = { moved: Moved[]; latest: Turned[] }
 /** 다음 예약. */
 export type Next = { at: number; title: string }
 
