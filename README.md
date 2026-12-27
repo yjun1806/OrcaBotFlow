@@ -84,7 +84,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
     <td width="50%" valign="top">
       <h3>Follow a piece of work</h3>
       <p>When your bots put the parent item's number on the first line of an Orca item's description, items split across bots share one card with a count of the finished ones. Each item shows its state in Orca. The message to send your bots is in the full reference below.</p>
-      <p>A job with no linked item is grouped under the instruction that started it.</p>
+      <p>Jobs with no linked item are grouped by the instruction or the chat they came from.</p>
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -206,9 +206,11 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 When you hand work to another bot, include the number of your own Orca item (orca bot item) for that work. When another bot hands you work with an item number, create your own item and put that number on the first line of its description, like this: Parent: #12
 ```
 
-While at least one of them is running, linked items share one card with their progress, such as "1 of 5 done". Work and jobs that have an item show its Orca state with the icon and color Orca uses. The progress bar and the chart use brighter shades, and blue for waiting. Each host numbers its items separately, so only items on the same host can be linked by number.
+While at least one of them is running, linked items share one card with their progress, such as "1 of 5 done". Every card and row shows a state with the icon and color Orca uses: the item's own state, or "In progress" or "Needs you" if there is no item. The progress bar and the chart use brighter shades, and blue for waiting. Each host numbers its items separately, so only items on the same host can be linked by number.
 
-A job with no linked item is grouped under the instruction that started it, and the instruction becomes the title. If no instruction is found, the job joins the job of the bot that delegated it, as long as that bot is running only one. A job with nothing to group with, including one that the bot you asked handles alone, appears under "One-bot items" if it has an item and under "Other work" if it does not. "One-bot items" lists items that need you first, then those in progress, then those waiting.
+A job also joins an item when the title it was handed starts with that item's number, such as "Item 12 fix the login page" or "699 fix the login page". Without a word like "item" or "task" in front, the number needs at least three digits. Items that are done are skipped.
+
+Jobs that match no item are grouped by the instruction that started them, and the instruction becomes the title. If a bot opened a separate chat for the work and that chat handed out the parts, the parts are grouped under that chat, and the title is the work the chat was given. They stay together even while that chat is idle. If Orca does not record which chat a job came from, the job joins the job of the bot that delegated it, as long as that bot is running only one. A job with nothing to group with, including one that the bot you asked handles alone, appears under "One-bot items" if it has an item and under "Other work" if it does not. "One-bot items" lists items that need you first, then those in progress, then those waiting.
 
 Items not shown above that are waiting, or marked in progress with no activity, are counted at the bottom. Click the count to list them.
 

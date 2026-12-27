@@ -58,7 +58,7 @@ test('두 보기에 나오는 움직이는 일은 늘 같다', () => {
   const { bundles, single, loose } = bundlesOf(one), shown = [...bundles.flatMap(({ own, parts }) => [...(own ? [own.id] : []), ...parts.flatMap((part) => part.works.map(({ id }) => id))]), ...[...single, ...loose].flatMap((part) => part.works.map(({ id }) => id))]
   assert.deepEqual(shown.sort(), ['a', 'b', 'c', 'd', 'e'])
 })
-const keysIn = (html: string) => [...html.matchAll(/data-key="([^"]+)"/g)].map(([, key]) => key)
+const keysIn = (html: string) => [...html.matchAll(/data-key="([^"]+)"/g)].map(([, key = '']) => key)
 test('서로 일을 넘긴 봇들의 일은 한 업무로 한 번씩만 나온다', () => {
   const two = group([bot('이끎', work('a', { by: pass('둘째', '이끎') })), bot('둘째', work('b', { by: pass('이끎', '둘째') }))])
   assert.deepEqual(shape(two), [[['작업 a', '둘째 작업 b run']], []])
@@ -72,7 +72,7 @@ test('이끄는 봇이 나눈 몫을 직접 해도 그 일은 한 줄로만 나�
 })
 test('할 일 하나로 도는 작업이 둘이면 한 줄로 묶는다', () => {
   const by = pass('이끎', '둘째'), one = group([bot('이끎'), bot('둘째', work('a', { by }), work('b', { by, at: AT + MIN }))], { items: [item('x', '둘째', 'working', { jobs: ['d-a', 'd-b'] })], told: [said('t', '해 줘', AT - MIN)] })
-  const { bundles } = bundlesOf(one), keys = keysIn(worksPart(one, START, NOW))
+  const { bundles } = bundlesOf(one), keys = keysIn(worksPart(one, START, NOW)).filter((key) => /^(?:part|work)-/.test(key))
   assert.deepEqual(bundles.map(({ parts }) => parts.map((part) => part.works.map(({ id }) => id))), [[['a', 'b']]])
   assert.equal(new Set(keys).size, keys.length)
 })
@@ -117,8 +117,8 @@ test('이름 뒤의 이와 가는 끝소리로 고른다', () => {
 test('봇 하나가 맡은 할 일은 그 이름과 상태로 나오고, 할 일로 적지 않은 일은 따로 둔다', () => {
   const items = [item('기다림', '둘째', 'waiting', { number: 7, jobs: ['d-a'] }), item('진행', '셋째', 'working', { jobs: ['d-b'] }), item('답', '셋째', 'needs_you', { jobs: ['d-c'] })]
   const one = group([bot('둘째', work('a'), work('e')), bot('셋째', work('b', { doing: { kind: 'background', since: null } }), work('c', { at: AT + MIN }))], { items }), html = worksPart(one, START, NOW), [single = '', loose = ''] = html.split('data-key="loose"')
-  assert.deepEqual(lines(single), ['일 답: 확인 필요 · 셋째 · 하는 중 · 09:31부터', '일 진행: 진행 중 · 셋째 · 결과 대기 · 09:30부터', '일 기다림: 대기 중 · 둘째 · 하는 중 · 09:30부터'])
-  assert.deepEqual(lines(loose), ['작업 e: 둘째 · 하는 중 · 09:30부터'])
+  assert.deepEqual(lines(single), ['일 답: 확인 필요 · 셋째 · 생각 · 09:31부터', '일 진행: 진행 중 · 셋째 · 결과 대기 · 09:30부터', '일 기다림: 대기 중 · 둘째 · 생각 · 09:30부터'])
+  assert.deepEqual(lines(loose), ['작업 e: 진행 중 · 둘째 · 09:30부터'])
   assert.deepEqual([/봇 하나가 맡은 항목/.test(single), /따로 하는 일/.test(loose), /title="#7 일 기다림"/.test(single)], [true, true, true])
 })
 test('할 일이 진행 중이고 봇이 그 일을 하고 있으면 같은 말을 두 번 적지 않는다', () => {
@@ -128,10 +128,13 @@ test('대화에서 하는 할 일도 그 이름과 상태로 나온다', () => {
   const chat = work('c', { kind: 'chat', dispatch: null })
   assert.deepEqual(lines(worksPart(group([bot('둘째', chat)], { items: [item('진행', '둘째', 'working', { chat: 'c' })] }), START, NOW)), ['일 진행: 진행 중 · 둘째 · 09:30부터'])
 })
-test('업무의 머리에도 할 일의 상태가 나오고, 말로 묶은 업무에는 상태가 없다', () => {
+test('업무의 머리에는 할 일의 상태가, 말로 묶은 업무에는 하는 일의 상태가 나온다', () => {
   const head = (one: GroupFlow) => /<span class="order"[^>]*>(.*?)<span class="(?:gave|avatar)/.exec(worksPart(one, START, NOW))?.[1] ?? ''
   const shared = group([bot('이끎'), bot('둘째', work('a'))], { items: [item('윗일', '이끎', 'needs_you'), item('몫', '둘째', 'working', { parent: '윗일', jobs: ['d-a'] }), item('끝 1', '둘째', 'done', { parent: '윗일' }), item('끝 2', '둘째', 'done', { parent: '윗일' })] })
   assert.match(head(shared), /st-needs_you.*확인 필요/)
   assert.match(worksPart(shared, START, NOW), /3개 중 <b>2개<\/b> 완료/)
-  assert.equal(head(group([bot('이끎'), bot('둘째', work('a', { by: pass('이끎', '둘째') }))], { told: [said('t', '해 줘', AT - MIN)] })), '')
+  const mine = (kind: 'think' | 'blocked' | 'limit') => head(group([bot('이끎'), bot('둘째', work('a', { by: pass('이끎', '둘째'), doing: { kind, since: null } }))], { told: [said('t', '해 줘', AT - MIN)] }))
+  assert.match(mine('think') ?? '', /st-working.*진행 중/)
+  assert.match(mine('blocked'), /st-needs_you.*확인 필요/)
+  assert.match(mine('limit'), /st-working.*진행 중/)
 })

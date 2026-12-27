@@ -13,14 +13,16 @@ export type Helper = { id: string; title: string; doing: DoingKind | null; since
 export type Live = { run: string | null; doing: Doing | null; now: Said | null; before: Said | null }
 
 export type LetterKind = 'question' | 'handoff' | 'trouble' | 'done' | 'answer' | 'news'
-/** 메시지 하나. from과 to는 Orca의 주소다. limited는 작업이 사용 한도에 걸렸다고 Orca가 보낸 안내다. */
-export type Letter = { id: string; from: string; to: string; run: string | null; kind: LetterKind; title: string; body: string | null; at: number; limited?: boolean }
-/** 봇끼리 넘긴 메시지. from과 to는 봇이고, job은 그것을 받은 작업이다. */
-export type Pass = Letter & { job: string | null }
+/** 메시지 하나. from과 to는 Orca의 주소다. thread는 이 메시지가 답하는 메시지다. limited는 작업이 사용 한도에 걸렸다고 Orca가 보낸 안내다. */
+export type Letter = { id: string; from: string; to: string; run: string | null; kind: LetterKind; title: string; body: string | null; at: number; thread?: string | null; limited?: boolean }
+/** 봇끼리 넘긴 메시지. from과 to는 봇이고, job은 그것을 받은 작업, work는 그것을 보낸 대화나 작업이다. */
+export type Pass = Omit<Letter, 'thread'> & { job: string | null; work?: string | null }
+/** 일이 갈라져 나온 대화. 맡긴 대화를 거슬러 올라가 닿은 맨 위의 것이다. 홈 대화는 여러 일을 함께 다루므로 넣지 않는다. 지금 쉬고 있는 대화일 수도 있다. by는 그 대화가 일을 받은 메시지다. */
+export type Root = { id: string; bot: string; title: string; by: Pass | null }
 
 export type AskedKind = 'schedule' | 'direct' | 'message' | 'report'
-/** sign은 같은 말인지 맞춰 볼 때 쓰는 앞머리다. long은 직접 한 말치고 길다는 뜻이다. 봇이 스스로 걸어 둔 한 번짜리 예약일 수 있다. */
-export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; mine?: boolean; sign?: string }
+/** sign은 같은 말인지 맞춰 볼 때 쓰는 앞머리다. reply는 앞서 보낸 메시지의 답이라는 뜻이다. long은 직접 한 말치고 길다는 뜻이다. 봇이 스스로 걸어 둔 한 번짜리 예약일 수 있다. */
+export type Asked = { kind: AskedKind; title: string; text: string; body?: string | null; pictures?: number; at: number | null; long?: boolean; mine?: boolean; reply?: boolean; sign?: string }
 
 /** 사람의 답을 기다리는 일. */
 export type Ask = { id: string; number: number | null; title: string; text: string; at: number | null; chat: string | null }
@@ -54,8 +56,12 @@ export type Work = Omit<Live, 'run'> & {
   state: string
   at: number | null
   home?: boolean
-  asked?: Pick<Asked, 'kind' | 'text' | 'body' | 'pictures'> | null
+  asked?: Pick<Asked, 'kind' | 'text' | 'body' | 'pictures' | 'reply'> | null
   by: Pass | null
+  /** 이 일이 갈라져 나온 대화. 스스로 맨 위이거나 알 수 없으면 비어 있다. */
+  root?: Root | null
+  /** 맡긴 메시지의 제목 맨 앞에 번호로 적힌 할 일. */
+  about?: string | null
   got: Pass[]
   /** 지금 도는 하위 에이전트. 끝나면 빠진다. */
   helpers?: Helper[]

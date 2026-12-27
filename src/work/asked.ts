@@ -49,12 +49,18 @@ const sortOut = (text: string, { bot, chat, plans, runs }: Omit<Heard, 'texts'>)
   const line = flat(text), plan = plans.find((item) => { const head = item.bot === bot ? headOf(item) : ''; return head && line.startsWith(head) })
   if (plan) return { kind: 'schedule', title: mask(plan.name, 60), text: spoken(text), at: Math.max(0, ...runs.filter((run) => run.plan === plan.id && run.chat === chat).map((run) => run.at)) || null }
   const letter = text.replace(BUNDLE, ''), mail = letter.startsWith('─') ? [...letter.matchAll(MAIL)].at(-1) : null
-  if (mail) { const title = limitNotice(mail[2], letter.slice(mail.index)) ?? subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null } }
+  if (mail) { const title = limitNotice(mail[2], letter.slice(mail.index)) ?? subject(ITEM.exec(mail[0])?.[1] ?? mail[2]); return { kind: mail[1] === 'worker_done' ? 'report' : 'message', title, text: title, at: null, ...(/^\s*Re:/i.test(mail[2] ?? '') ? { reply: true } : {}) } }
   const given = givenIn(text)
   if (given) return said('direct', given)
   const channel = channelOf(text), note = text.match(NOTE)?.[0] ?? '', words = text.slice(note.length)
   return channel ? said(channel.mine ? 'direct' : 'message', channel.text) : note.includes(OWNER) ? { ...typed(words), mine: true } : MATE.test(note) ? said('message', words) : typed(words)
 }
+
+/** 다른 대화가 맡긴 일의 머리말. Orca가 보낸 대화의 번호를 함께 적는다. */
+export type Handed = { chat: string; title: string }
+const SENT = /^─+ From: [^\n]*?\(orca_session_id:([\w-]+)\) \((\w+)\) ─+\s*Subject: ([^\n]*)/gm
+/** 받은 말 가운데 다른 대화가 맡긴 마지막 일. 답과 보고는 새로 맡긴 일이 아니다. */
+export const handedIn = (texts: readonly (string | null | undefined)[]): Handed | null => texts.flatMap((text) => [...(text ?? '').replace(BUNDLE, '').matchAll(SENT)].reverse().flatMap(([, chat = '', kind, title = '']) => (kind === 'worker_done' || /^\s*Re:/i.test(title) || !title.trim() ? [] : [{ chat, title: subject(title) }])))[0] ?? null
 
 /** 다음 예약. 조건을 먼저 확인하는 예약은 대부분 건너뛰고, 일시정지한 봇의 예약은 실행되지 않으므로 알리지 않는다. */
 export const nextOf = (plans: readonly Omit<Plan, 'id' | 'prompt'>[], { id, paused }: Pick<Bot, 'id' | 'paused'>, now: number): Next | null => plans.filter((plan) => !paused && plan.bot === id && plan.enabled && !plan.checks && plan.next > now)
@@ -63,8 +69,10 @@ export const nextOf = (plans: readonly Omit<Plan, 'id' | 'prompt'>[], { id, paus
 const WATCH_MS = 15_000
 /** 직접 시킨 일은 시작한 때가 기록에 없다. 계속 지켜보던 봇이 새로 움직인 때만 시각을 안다. */
 export const watcher = () => {
-  let bots: ReadonlyMap<string, number> = new Map(), asks: ReadonlyMap<string, { asked: Asked; at: number | null }> = new Map()
+  let bots: ReadonlyMap<string, number> = new Map(), asks: ReadonlyMap<string, { asked: Asked; at: number | null }> = new Map(), tasks: ReadonlyMap<string, Handed> = new Map()
   return {
+    /** 맡은 일의 머리말. 대화가 길어져 읽는 범위를 벗어나도 앞서 본 것을 기억한다. */
+    task: (chat: string, found: Handed | null): Handed | null => { if (found) tasks = put(tasks, chat, found); return found ?? tasks.get(chat) ?? null },
     /** 앞부분만 받은 말을, 앞서 온전히 받은 적이 있으면 그것으로 바꾼다. */
     recall: (chat: string, asked: Asked | null): Asked | null => { const old = asks.get(chat)?.asked; return old && asked && old.sign === asked.sign ? old : asked },
     startOf: ({ bot, chat, asked }: { bot: string; chat: string; asked: Asked }, now: number): number | null => {
@@ -75,6 +83,7 @@ export const watcher = () => {
     done: (seen: readonly string[], working: ReadonlySet<string>, now: number): void => {
       bots = new Map([...bots, ...seen.map((bot) => [bot, now] as const)])
       asks = new Map([...asks].filter(([chat]) => working.has(chat)))
+      tasks = new Map([...tasks].filter(([chat]) => working.has(chat)))
     }
   }
 }

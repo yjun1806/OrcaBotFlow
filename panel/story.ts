@@ -11,7 +11,8 @@ import { t } from './words.ts'
 /** 무엇을 하는지. 플러그인을 갱신한 뒤 옛 화면이 새 작업자의 답을 받으면 모르는 이름이 올 수 있다. 그때도 나머지는 그대로 보여 준다. */
 export const kindIn = (doing: Doing | null): DoingKind | 'unknown' => (doing && doing.kind in DOING ? doing.kind : 'unknown')
 export const wordsOf = (doing: Doing | null, now = Date.now()): readonly [short: string, long: string] => { const words = t.doing[kindIn(doing)]; return doing?.kind === 'limit' ? [limitText(doing.limit, now), limitLong(doing.limit, now)] : words }
-export const titleOf = (work: Work): string => work.title || (work.home ? t.homeChat : t.untitled)
+/** 홈 대화가 답을 읽는 중이면 그렇게 적는다. 그 답을 보낸 일과 제목이 같아, 같은 일이 둘인 것처럼 보인다. */
+export const titleOf = ({ title, home, asked }: Work): string => (title ? (home && asked?.reply ? t.replied(title) : title) : home ? t.homeChat : t.untitled)
 export const kindOf = (item: { kind: LetterKind }): string => t.kinds[item.kind]
 export const who = (id: string): string => `<span class="who">${avatar(id, { size: 'tiny' })}<b dir="auto">${esc(nameOf(id))}</b></span>`
 /** 말에 붙인 그림의 수. 글이 없으면 「그림 2장」이라고 적어 자리가 비지 않게 한다. */
