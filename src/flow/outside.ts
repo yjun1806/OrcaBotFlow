@@ -10,6 +10,7 @@ import { type LiveJob, readJob } from '../work/jobs.ts'
 import { type BotLists, ended, readBot } from '../work/lists.ts'
 import type { Plans } from '../work/plans.ts'
 import type { Sessions } from '../work/sessions.ts'
+import { chatOf, isOn, isOwn } from './chain.ts'
 import { limitsOf } from './limits.ts'
 
 // 고른 봇이 어느 그룹에도 없는 봇에게 맡긴 일. 맡긴 메시지가 있을 때만, 그것을 받은 봇만 읽는다.
@@ -38,12 +39,6 @@ const ownersOf = async (host: string, chats: readonly string[], { working, askin
   }
   return new Map(chats.flatMap((chat) => { const bot = owners.get(chat); return bot ? [[chat, bot] as const] : [] }))
 }
-/** 작업을 나눠 준 대화. 작업에는 대화의 제목만 적혀 있어, 같은 제목이 하나뿐일 때만 안다. 홈 대화는 여러 일을 함께 다뤄 어느 메시지에서 나온 작업인지 알 수 없다. */
-const chatOf = ({ chats }: Pick<BotLists, 'chats'>, title: string | null | undefined): string | null => {
-  const [chat, other] = title ? chats.filter((item) => item.title === title) : []
-  return chat && !other && !chat.home ? chat.id : null
-}
-
 type Where = Sent & { host: string; all: readonly Bot[]; sessions: Pick<Sessions, 'working' | 'asking' | 'names'>; planned: Plans; lang: Lang; signal: Signal | null }
 /** 메시지를 받은 봇의 대화와, 받은 뒤에 시작한 작업을 읽는다. 읽지 못해도 고른 봇은 그대로 보인다. */
 export const readOutside = async ({ host, all, sessions, planned, lang, signal, ...sent }: Where, read: Reader = get): Promise<Outside> => {
@@ -66,7 +61,7 @@ export const readOutside = async ({ host, all, sessions, planned, lang, signal, 
 }
 
 /** 대화가 지금 하는 일이 그 메시지로 맡긴 것인지. 사람이 시킨 일이나 예약이면 아니다. 답을 보낸 뒤이거나 여러 일을 함께 다루는 홈 대화라면, 그 메시지를 다루고 있을 때만 맞다. */
-const onIt = ({ asked, home }: Pick<Work, 'asked' | 'home'>, { pass, answered }: { pass: Pass; answered: boolean }) => asked?.kind !== 'direct' && asked?.kind !== 'schedule' && ((!answered && !home) || (asked?.kind === 'message' && asked.text.startsWith(pass.title.replace(/…$/, ''))))
+const onIt = (item: Pick<Work, 'asked' | 'home'>, { pass, answered }: { pass: Pass; answered: boolean }) => !isOwn(item) && ((!answered && !item.home) || isOn(item, pass))
 const DONE = new Set(['wait', 'gone']) // 맡은 일을 마치고 다음 지시를 기다리는 것
 const running = ({ doing }: Pick<Work, 'doing'>) => !!doing && !DONE.has(doing.kind)
 
@@ -75,7 +70,7 @@ export const outsideOf = (members: readonly string[], { bots, work, limits, link
   const handed = (chat: string | null | undefined) => { const found = chat ? byChat(chat) : null; return found && members.includes(found.pass.from) ? found : null }
   const given = (item: LiveJob | LiveTalk): Work[] => {
     if (!running(item)) return []
-    if (item.kind === 'chat') { const { run: _run, bot: _bot, host: _host, source: _source, sign: _sign, ...rest } = item, found = handed(item.id); return found && onIt(item, found) ? [{ ...rest, title: found.pass.title, at: found.pass.at, asked: null, by: found.pass, got: [] }] : [] } // 대화의 제목은 보낸 봇의 이름을 되풀이한다
+    if (item.kind === 'chat') { const { run: _run, bot: _bot, host: _host, source: _source, sign: _sign, handed: _handed, ...rest } = item, found = handed(item.id); return found && onIt(item, found) ? [{ ...rest, title: found.pass.title, at: found.pass.at, asked: null, by: found.pass, got: [] }] : [] } // 대화의 제목은 보낸 봇의 이름을 되풀이한다
     const { run: _run, bot: _bot, host: _host, source: _source, ...rest } = item, known = byJob(item.id), from = handed(links.get(item.id))?.pass, by = known ?? (from && from.at <= (item.at ?? 0) + LATE ? from : null)
     return by && members.includes(by.from) ? [{ ...rest, by, got: toJob(item.id) }] : []
   }

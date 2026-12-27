@@ -8,9 +8,10 @@ import { messageOf, once, pool, within } from '../util/run.ts'
 import type { LiveTalk } from '../work/chats.ts'
 import { endedNow, readEnded } from '../work/ended.ts'
 import { type Heard, linkedIn, toldFor } from '../work/heard.ts'
-import { itemsFor, liveWith } from '../work/items.ts'
+import { itemsFor, liveWith, numbered } from '../work/items.ts'
 import type { LiveJob } from '../work/jobs.ts'
 import type { BotLists } from '../work/lists.ts'
+import { chainOf } from './chain.ts'
 import { type HostFlow, readHost } from './host.ts'
 import { outsideOf } from './outside.ts'
 import { todayOf } from './today.ts'
@@ -57,12 +58,20 @@ export const readFlow = async (input: unknown): Promise<Flow> => {
   const work = ready.flatMap((item) => item.work), bots = new Map(ready.flatMap((item) => item.bots).map((bot) => [bot.id, bot])), next = new Map(ready.flatMap((item) => [...item.next])), limits = new Map(ready.flatMap((item) => [...item.limits]))
   const jobsIn = ({ work, past }: Pick<HostFlow, 'work' | 'past'>) => [...work.filter((item) => item.kind === 'job'), ...past]
   const linked = trace({ letters: ready.map((item) => item.letters), jobs: ready.flatMap((item) => [...jobsIn(item), ...jobsIn(item.outside)]), sessionBot: ready.flatMap((item) => item.sessionBot), all })
-  const { between, byJob, toJob } = linked, show = ({ run: _run, bot: _bot, host: _host, source: _source, ...item }: LiveJob | LiveTalk): Work => ({ ...item, by: byJob(item.id), got: toJob(item.id) })
+  const { between, toJob } = linked, names = new Map(ready.map((item) => [item.host, numbered(item.items)])), hostOf = new Map(all.map((bot) => [bot.id, bot.host]))
+  const chain = chainOf({ bots: ready.flatMap((item) => [...item.bots, ...item.outside.bots]), work: ready.flatMap((item) => [...item.work, ...item.outside.work]), linked, named: (host, title) => names.get(host)?.(title) ?? null })
+  /** 넘겨받은 대화는 맡긴 메시지의 제목과 때로 보여 준다. 대화의 제목은 보낸 봇의 이름을 되풀이하고, 시작한 때는 적혀 있지 않다. */
+  const show = (live: LiveJob | LiveTalk): Work => {
+    const origin = chain.of(live), { by } = origin, { run: _run, bot: _bot, host: _host, source: _source, ...item } = live, rest = { ...origin, got: toJob(live.id) }
+    if (item.kind === 'job') return { ...item, ...rest }
+    const { handed: _handed, ...talk } = item
+    return by ? { ...talk, ...rest, title: by.title, at: talk.at ?? by.at, asked: null } : { ...talk, ...rest }
+  }
   const seen = { read: new Set(bots.keys()), known: new Set(all.map((bot) => bot.id)), away: offline.length > 0 || away.length > 0 }
   const own = groups.map((group) => {
     const members = group.bots.filter((id) => bots.has(id)), works = work.filter((item) => members.includes(item.bot)).map((item) => ({ ...show(item), bot: item.bot, sign: item.kind === 'chat' ? item.sign : null }))
-    const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]))
-    return { id: group.id, members, works, items, isLive: liveWith([...works, ...outside.flatMap((bot) => bot.work)]), handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id))), unread: unreadIn(group.bots, seen), outside }
+    const outside = ready.flatMap((item) => outsideOf(members, item.outside, linked)).map((bot) => ({ ...bot, work: bot.work.map((item) => ({ ...item, ...chain.above(item, hostOf.get(bot.id) ?? '') })) })), items = ready.flatMap((item) => itemsFor(members, item.items, [...works, ...outside.flatMap((bot) => bot.work)]))
+    return { id: group.id, members, works, items, isLive: liveWith([...works, ...outside.flatMap((bot) => bot.work)]), handoffs: between(members, members.filter((id) => works.some((item) => item.bot === id)), new Set(works.flatMap((item) => item.by?.id ?? []))), unread: unreadIn(group.bots, seen), outside }
   })
   const [heard, ended] = await Promise.all([heardBy(ready, new Set(own.flatMap(linkedIn))), endedBy(picked, bots)]), now = Date.now(), open = new Map([...bots].map(([id, bot]) => [id, bot.items]))
   return {

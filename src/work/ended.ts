@@ -15,7 +15,7 @@ let kept: ReadonlyMap<string, Kept> = new Map()
 /** 새것부터 오늘 것이 끝날 때까지 읽는다. 끝난 뒤에 글을 고친 일은 앞에 섞여 있을 수 있어, 마지막 것이 오늘 고친 것이 아닐 때 멈춘다. */
 const readPages = async (who: Who, day: number, ask: Reader, pages = PAGES, cursor?: string): Promise<Finished[]> => {
   const { items, nextCursor } = await ask(READS.closed(who, cursor), who.host), last = items.at(-1)
-  const found = itemsOf(items).flatMap(({ id, state, title, at }) => (state === 'done' && at !== null && at >= day ? [{ id, bot: who.id, title, at }] : []))
+  const found = itemsOf(items).flatMap(({ id, state, title, at, note }) => (state === 'done' && at !== null && at >= day ? [{ id, bot: who.id, title, at, note }] : []))
   if (!nextCursor || pages <= 1 || (last?.updatedAt ?? last?.closedAt ?? 0) < day) return found
   return [...found, ...await readPages(who, day, ask, pages - 1, nextCursor)]
 }

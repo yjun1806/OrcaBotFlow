@@ -32,7 +32,7 @@ Local bots and bots on remote hosts paired with your Orca appear in the same pan
 | --- | --- |
 | **One bot orchestrates several others** | Which bot each job was delegated to and what that bot is doing now. Click an instruction to highlight the jobs it led to |
 | **Several bots share one piece of work** | In the "By work" view, who asked for it, which bots share it and how many items are done |
-| **You want to know how today is going** | In the "By work" view, today's items by hour and by bot: done, in progress, waiting or needing you. Click the chart to list the finished ones |
+| **You want to know how today is going** | In the "By work" view, today's items by hour and by bot: done, in progress, waiting or needing you. Click a bar to list that hour's items |
 | **You return after time away** | Questions that need your answer, longest wait first, above the timeline and the running jobs |
 | **A bot has gone quiet** | Whether the bot is idle, is waiting on something or has an exited session. Stopped bots also show how long they have been stopped |
 | **You are focused on other work** | The number of open questions in the status bar, with optional desktop notifications |
@@ -84,7 +84,7 @@ Once it is installed, open **Bot Flow** in the right sidebar and select the bots
     <td width="50%" valign="top">
       <h3>Follow a piece of work</h3>
       <p>When your bots put the parent item's number on the first line of an Orca item's description, items split across bots share one card with a count of the finished ones. Each item shows its state in Orca. The message to send your bots is in the full reference below.</p>
-      <p>A job with no linked item is grouped under the instruction that started it.</p>
+      <p>Jobs with no linked item are grouped by the instruction or the chat they came from.</p>
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -206,13 +206,17 @@ Click an avatar at the top to highlight that bot's jobs and the ones it delegate
 When you hand work to another bot, include the number of your own Orca item (orca bot item) for that work. When another bot hands you work with an item number, create your own item and put that number on the first line of its description, like this: Parent: #12
 ```
 
-While at least one of them is running, linked items share one card with their progress, such as "1 of 5 done". Work and jobs that have an item show its Orca state with the icon and color Orca uses. Each host numbers its items separately, so only items on the same host can be linked by number.
+While at least one of them is running, linked items share one card with their progress, such as "1 of 5 done". Every card and row shows a state with the icon and color Orca uses: the item's own state, or "In progress" or "Needs you" if there is no item. The progress bar and the chart use brighter shades of the same colors, except waiting, which is blue instead of gray. Each host numbers its items separately, so only items on the same host can be linked by number.
 
-A job with no linked item is grouped under the instruction that started it, and the instruction becomes the title. If no instruction is found, the job joins the job of the bot that delegated it, as long as that bot is running only one. A job with nothing to group with, including one that the bot you asked handles alone, appears under "One-bot items" if it has an item and under "Other work" if it does not. "One-bot items" lists items that need you first, then those in progress, then those waiting.
+A job also joins an item when its title starts with that item's number, such as "Item 12 fix the login page" or "699 fix the login page". The number needs at least two digits after a word like "item" or "task", and three without one. Write a one-digit number as "item #3". A bare "#699" is taken for a GitHub number and is not matched. Neither are finished items.
+
+Jobs that match no item are grouped by the instruction that started them or, if none is found, by the separate chat a bot opened for the work. If all of them came from one such chat, the title is the work that chat was given, or the chat's own title if you instructed it directly. Otherwise the title is your instruction. The jobs stay together even while that chat is idle. If Orca does not record the chat either, the job joins the job of the bot that delegated it, as long as that bot is running only one. A job with nothing to group with, including one that the bot you asked handles alone, appears under "One-bot items" if it has an item and under "Other work" if it does not. "One-bot items" lists items that need you first, then those in progress, then those waiting.
 
 Items not shown above that are waiting, or marked in progress with no activity, are counted at the bottom. Click the count to list them.
 
-**Items moved today.** In "By work", each group opens with a chart of the items that moved today. Each bar is one hour, stacked by state: done, in progress, waiting and needs you. Hover over a bar for that hour's counts by state and by bot. The avatars below the chart show each bot's total; hover over one to see it by state. If anything was finished today, click the chart to list the latest 8 items, newest first. "Show N more" extends the list to 50.
+**Items moved today.** In "By work", each group opens with a chart of the items that moved today. Each bar is one hour, stacked by state: done, in progress, waiting and needs you. Hover over a bar for that hour's counts by state and by bot. The avatars below the chart show each bot's total; hover over one to see it by state.
+
+Click a bar to list that hour's items by state, newest first. An item that is done or waiting also shows the start of the note its bot left on it. To close the list, click the bar again, press Esc or click an empty area. Click the title above the chart to list the whole day, and again to close the list. A list of 10 or more items opens with the first 8, and "Show N more" shows the rest. Each group lists its latest 200 items; older ones are only counted.
 
 An item is counted once, in the hour it reached its current state: when it was closed (done), last delegated or else created (in progress), put on hold (waiting) or last edited (needs you). Items still running since yesterday are added to the midnight bar and marked "Since yesterday". Items that have been waiting or have needed you since before today, planned and canceled items, and jobs without an item are not counted. If there is nothing to count, the chart is hidden. For each bot, Bot Flow reads up to 500 finished items, 100 waiting items, and 100 items that are in progress or need you.
 

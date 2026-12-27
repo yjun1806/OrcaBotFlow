@@ -4,7 +4,7 @@ import { type Moved, quiet, type Signal } from '../orca/signal.ts'
 import type { Doing, Lang, Live, Work } from '../types.ts'
 import { only, put } from '../util/maps.ts'
 import { mask } from '../util/text.ts'
-import { askedOf, moreOf, type Plan, type Run, watcher } from './asked.ts'
+import { askedOf, type Handed, handedIn, moreOf, type Plan, type Run, watcher } from './asked.ts'
 import { helpersOf, waitingOn } from './helpers.ts'
 import { type BotLists, isMates } from './lists.ts'
 import { askedIn, liveChat, needsHuman } from './live.ts'
@@ -29,7 +29,8 @@ const readTalk = async (chat: string, host: string, mark: Moved | null, ask: Rea
   return read
 }
 
-export type LiveTalk = Omit<Work, 'by' | 'got'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null; sign: string | null; source?: null }
+/** handed는 다른 대화가 맡긴 일의 머리말이다. */
+export type LiveTalk = Omit<Work, 'by' | 'got' | 'root'> & Pick<Live, 'run'> & { kind: 'chat'; bot: string; host: string; dispatch: null; sign: string | null; source?: null; handed?: Handed | null }
 type Talk = { bot: Pick<BotLists, 'id' | 'host'>; chat: RawChat; session: RawSession }
 /** 봇이 사람이나 예약에게 직접 받은 일. 읽은 대화는 seen에도 알린다. */
 export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { known: readonly Plan[]; runs: readonly Run[] }, lang: Lang, seen: (chat: string, read: RawTalk) => void = () => {}, signal: Signal | null = null, ask: Reader = get): Promise<LiveTalk> => {
@@ -45,5 +46,5 @@ export const readChat = async ({ bot, chat, session }: Talk, { known, runs }: { 
   const live: Live = liveChat(read ?? { entries: [] }, moved, lang) // 대화를 읽을 수 없는 에이전트도 일하는 중인 것은 Orca가 안다
   const sure = asked && (!asked.long || at !== null) // 긴 말은 지켜보던 중에 들어온 것만 사람이 시킨 일로 본다
   const helpers = helpersOf(signal, chat.id), doing: Doing | null = needsHuman(session.state) ? { kind: 'blocked', since: moved } : waitingOn(live.doing, helpers, !!signal?.behind(chat.id))
-  return { ...live, doing, helpers, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...(asked.pictures ? { pictures: asked.pictures } : {}) } : null }
+  return { ...live, doing, helpers, id: chat.id, bot: bot.id, host: bot.host, kind: 'chat', title, home: !!chat.home, agent: session.agent ?? '', where: '', state: 'working', at, dispatch: null, sign: sure ? asked.sign ?? null : null, handed: watch.task(chat.id, handedIn([...(read ? askedIn(read) : []), chat.lastAsked])), asked: sure ? { kind: asked.kind, text: asked.text, body: moreOf(asked), ...(asked.pictures ? { pictures: asked.pictures } : {}), ...(asked.reply ? { reply: true } : {}) } : null }
 }

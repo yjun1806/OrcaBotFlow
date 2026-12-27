@@ -11,7 +11,7 @@ import { arriving, follow, grow, heights, hush, watchAsks, watchAway } from './m
 import { askFace, type Cause, causeOf, inTurn, load, request, save, type Wanted } from './orca.ts'
 import { patch, refill } from './patch.ts'
 import { settingsView } from './settings.ts'
-import { flip, type Kept, START, type State } from './state.ts'
+import { flip, isShut, type Kept, pressDay, pressHour, SHUT, START, type State } from './state.ts'
 import { openingOf, type Spot } from './story.ts'
 import { icon, type Icon } from './icons.ts'
 import { duration, elapsed, esc, heldFor, measured } from './text.ts'
@@ -251,8 +251,10 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
   asks: (id) => set({ asks: flip(state.asks, id) }),
   stops: (id) => set({ stops: flip(state.stops, id) }),
   work: (id) => set({ work: state.work === id ? '' : id, open: '', job: '' }),
+  hour: (id) => set(pressHour(state, id)),
+  day: (id) => set(pressDay(state, id)),
   // 두 보기는 자리가 모두 달라, 하나하나 옮기지 않고 새로 연다. 펼쳐 둔 작업은 다른 보기에서도 펼쳐져 있다.
-  view: (id) => { const view = id === 'work' ? 'work' : 'bot'; if (view === state.view) return; fresh = true; set({ view, open: '', card: '', why: '' }); keep('view') },
+  view: (id) => { const view = id === 'work' ? 'work' : 'bot'; if (view === state.view) return; fresh = true; set({ view, open: '', card: '', why: '', hour: '' }); keep('view') },
   why: (id) => set({ why: state.why === id ? '' : id, open: '' }),
   fold: (id) => { set({ folded: flip(state.folded, id) }); keep('folded') },
   pick: (id, { of = '' }) => arrange(toggle(state.groups ?? [], of, id)),
@@ -265,9 +267,9 @@ const PRESS: Record<string, (value: string, data: DOMStringMap) => void> = {
 const closest = (target: EventTarget | null, name: string) => (target instanceof Element ? target.closest<HTMLElement>(`[data-${name}]`)?.dataset : undefined)
 /** 펼친 글 안의 단추로 그 글을 닫으면 초점이 단추와 함께 사라진다. 그때는 펼친 자리로 돌려보낸다. */
 const returning = (run: () => void) => {
-  const box = document.activeElement?.closest('.story, .passed, .about'), { open, job, card, why, work } = state
+  const box = document.activeElement?.closest('.story, .passed, .about, .turned'), { open, job, card, why, work, hour } = state
   run()
-  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : card && !state.card ? ['card', card] : why && !state.why ? ['why', why] : work && !state.work ? ['work', work] : []
+  const [name, id] = open && !state.open ? ['open', open] : job && !state.job ? ['job', job] : card && !state.card ? ['card', card] : why && !state.why ? ['why', why] : work && !state.work ? ['work', work] : hour && !state.hour ? ['hour', hour] : []
   if (box && id) [...flow.querySelectorAll<HTMLElement>(`[data-${name}="${CSS.escape(id)}"]`)].find((node) => !box.contains(node))?.focus({ preventScroll: true })
 }
 /** 펼친 것과 켜 둔 것을 닫는다. 떠 있는 질문을 먼저 닫고, 메시지, 작업의 순서로 접는다. */
@@ -278,8 +280,8 @@ const shut = (all: boolean) => {
     if (inside) $('float').querySelector<HTMLElement>('[data-float]')?.focus({ preventScroll: true })
     if (!all) return
   }
-  if (state.editing || (!state.open && !state.job && !state.card && !state.why && !state.work)) return
-  returning(() => set(all || !state.open ? { open: '', job: '', card: '', why: '', work: '' } : { open: '' }))
+  if (state.editing || isShut(state)) return
+  returning(() => set(all || !state.open ? SHUT : { open: '' }))
 }
 document.addEventListener('click', ({ target }) => {
   const to = closest(target, 'talk')
@@ -287,7 +289,7 @@ document.addEventListener('click', ({ target }) => {
   const pressed = Object.entries(PRESS).flatMap(([name, press]) => { const data = closest(target, name); return data ? [() => press(data[name] ?? '', data)] : [] })
   returning(() => { for (const press of pressed) press() })
   // 빈 곳을 누르면 닫힌다. 펼친 글은 읽고 긁어 갈 수 있게 눌러도 그대로 둔다.
-  if (!pressed.length && target instanceof Element && !target.closest('button, input, .story, .passed, .about, .float') && getSelection()?.isCollapsed !== false) shut(true)
+  if (!pressed.length && target instanceof Element && !target.closest('button, input, .story, .passed, .about, .turned, .float') && getSelection()?.isCollapsed !== false) shut(true)
 })
 document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') shut(false) })
 $('settings').addEventListener('input', ({ target }) => {

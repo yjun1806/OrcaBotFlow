@@ -1,13 +1,16 @@
-/* 할 일의 상태. 색은 Orca에 나오는 것과 같고, 업무별 보기의 아이콘과 막대가 함께 쓴다. */
-:root { --st-done: #147638; --st-working: oklch(79.5% .184 86.047); --st-waiting: var(--trunk); --st-needs: oklch(64.6% .222 41.116); }
-:root.dark { --st-done: #86efac; --st-needs: oklch(70.5% .213 47.604); }
-.st-done { --st: var(--st-done); }
-.st-working { --st: var(--st-working); }
-.st-waiting { --st: var(--st-waiting); }
-.st-needs_you { --st: var(--st-needs); }
-.st-planned { --st: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+/* 할 일의 상태. 업무별 보기의 아이콘과 막대가 함께 쓴다. 아이콘(--st)은 Orca에 나오는 색 그대로다. 막대(--bar)는 넓은 면이라 같은 색이면 어두워 보여, 색조는 두고 밝고 선명하게 한다. 기다리는 일만은 회색이면 차트가 칙칙해져 옅은 파랑을 쓴다. */
+:root { --st-done: #147638; --st-working: oklch(79.5% .184 86.047); --st-waiting: var(--trunk); --st-needs: oklch(64.6% .222 41.116);
+  --bar-done: #22b358; --bar-working: #fbc02d; --bar-waiting: #8fabee; --bar-needs: #ff7a2f; }
+:root.dark { --st-done: #86efac; --st-needs: oklch(70.5% .213 47.604); --bar-done: #27bd62; --bar-working: #ffd04d; --bar-waiting: #6a88d6; --bar-needs: #ff8a42; }
+.st-done { --st: var(--st-done); --bar: var(--bar-done); }
+.st-working { --st: var(--st-working); --bar: var(--bar-working); }
+.st-waiting { --st: var(--st-waiting); --bar: var(--bar-waiting); }
+.st-needs_you { --st: var(--st-needs); --bar: var(--bar-needs); }
+.st-planned { --st: color-mix(in srgb, var(--ink) 16%, var(--bg)); --bar: color-mix(in srgb, var(--ink) 8%, var(--bg)); }
 .phase { flex: none; width: 10px; height: 10px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 4.8; color: var(--st); }
 .phase:is(.st-waiting, .st-planned) { color: var(--muted); }
+/* 차트의 범례는 막대와 같은 색이어야 짝이 보인다. */
+.today .phase { color: var(--bar); }
 .status { display: inline-flex; align-items: center; gap: calc(var(--s1) + 1px); white-space: nowrap; }
 :is(.act, .said) > .status { vertical-align: top; }
 .act > .status { color: var(--ink); font-weight: var(--w2); }
@@ -15,7 +18,7 @@
 /* 손을 대면 곧바로 나오는 설명. 놓인 자리가 오른쪽일수록 왼쪽으로 물러나, 패널 밖으로 넘치지 않는다. */
 .readout { position: absolute; z-index: 3; top: calc(100% + var(--s1)); left: calc(var(--p) * 100%); translate: calc(var(--p) * -100%); display: grid; grid-template-columns: auto auto 1fr; gap: var(--s1) var(--s2); width: max-content; max-width: 100%; padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / .14); color: var(--ink); font-size: var(--f1); line-height: var(--l1); font-weight: var(--w1); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 90ms var(--ease), visibility 0s 90ms; }
 .dark .readout { background: color-mix(in srgb, var(--ink) 9%, var(--bg)); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / .5); }
-:hover > .readout { opacity: 1; visibility: visible; transition: opacity 90ms var(--ease); }
+:is(:hover, :focus-visible):not([aria-expanded=true]) > .readout { opacity: 1; visibility: visible; transition: opacity 90ms var(--ease); }
 .readout > * { grid-column: 1 / -1; }
 .readout > span { display: grid; grid-template-columns: subgrid; align-items: center; }
 .readout > span > b { text-align: right; }

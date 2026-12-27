@@ -34,7 +34,7 @@ export const SHAPES = {
   plans: z.object({ automations: list({ id: s, name: text, prompt: text, bot: maybe({ botId: text }), enabled: z.nullish(z.boolean()), nextRunAt: n, precheck: z.optional(z.unknown()) }) }),
   runs: z.object({ runs: list({ automationId: s, chatSessionId: text, startedAt: n }) }),
   // 메시지는 요청한 수만큼 왔는지로 더 있는지를 가리므로, 버릴 것도 자리를 남긴다.
-  inbox: z.object({ messages: z.array(z.catch(z.nullable(z.object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, subject: text, body: text, created_at: s })), null)) }),
+  inbox: z.object({ messages: z.array(z.catch(z.nullable(z.object({ id: s, type: s, from_handle: s, to_handle: s, run_id: text, thread_id: z.catch(text, null), subject: text, body: text, created_at: s })), null)) }),
   output: z.object({
     projection: z.object({
       runId: text, liveness: z.catch(maybe({ verdict: text }), null), attention: z.catch(maybe({ categories: z.nullish(z.array(s)) }), null),

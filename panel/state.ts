@@ -29,6 +29,8 @@ export type State = {
   readonly job: string
   /** 업무별 보기에서 펼친 업무. */
   readonly work: string
+  /** 업무별 보기의 차트에서 누른 시간. */
+  readonly hour: string
   /** 봇이 많은 그룹에서 펼친 카드와, 나머지 봇까지 펼친 그룹. */
   readonly card: string
   readonly more: readonly string[]
@@ -47,5 +49,16 @@ export type State = {
   readonly flash: string
   readonly paused: boolean
 }
-export const START: State = { groups: null, folded: [], notify: false, view: 'bot', bots: null, editing: false, data: null, error: '', cause: 'other', unsaved: [], off: [], recalled: false, open: '', job: '', work: '', card: '', more: [], waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
+export const START: State = { groups: null, folded: [], notify: false, view: 'bot', bots: null, editing: false, data: null, error: '', cause: 'other', unsaved: [], off: [], recalled: false, open: '', job: '', work: '', hour: '', card: '', more: [], waiting: [], asks: [], unseen: [], floating: false, stops: [], why: '', sights: new Map(), opening: '', flash: '', paused: false }
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
+
+/** 누르면 펼쳐지는 것을 모두 접은 모습. Esc나 빈 곳을 누르면 이렇게 된다. */
+export const SHUT = { open: '', job: '', card: '', why: '', work: '', hour: '' } as const satisfies Partial<State>
+export const isShut = (state: State): boolean => Object.keys(SHUT).every((key) => !state[key as keyof typeof SHUT])
+/** 차트에서 시간 하나를 눌렀을 때. 다시 누르면 접힌다. */
+export const pressHour = ({ hour }: State, id: string): Partial<State> => ({ hour: hour === id ? '' : id })
+/** 차트의 제목을 눌렀을 때 오늘 것을 모두 펼치거나 접는다. 한 시간의 것을 보던 중이면 접지 않고 오늘 것으로 바꾼다. */
+export const pressDay = ({ hour, more }: State, group: string): Partial<State> => {
+  const key = `today:${group}`, from = hour.startsWith(`${group}:`)
+  return { hour: from ? '' : hour, more: from && more.includes(key) ? more : flip(more, key) }
+}

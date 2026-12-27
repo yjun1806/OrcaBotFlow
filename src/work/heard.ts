@@ -1,5 +1,6 @@
 import type { RawTalk } from '../orca/shapes.ts'
 import type { Asked, Letter, Pass, Told, Work } from '../types.ts'
+import { startOf } from '../util/start.ts'
 import { askedOf, moreOf, type Plan, type Run } from './asked.ts'
 
 // 사람이 봇에게 직접 한 말을 찾는다. Orca가 주는 대화에는 시각이 없어서, 언제 읽었을 때 새로 나타났는지와 앞뒤로 받은 메시지의 시각으로 좁힌다.
@@ -83,13 +84,14 @@ const inOrder = (told: readonly Told[], heard: ReadonlyMap<string, readonly Hear
 export const toldFor = (group: Group, heard: ReadonlyMap<string, readonly Heard[]>, now: number): Told[] => {
   const linked = new Set(linkedIn(group)), of = (bot: string) => (linked.has(bot) ? heard.get(bot) ?? [] : [])
   // 읽은 때는 말한 때보다 늦으므로, 가장 이르게 잡은 때로 견준다.
-  const before = (bot: string, until: number): Told[] => of(bot).filter((item) => { const from = item.after ?? item.at ?? item.before; return from !== null && from <= until && until - from < FAR }).slice(-1).map((item) => show(item, until))
+  const before = (bot: string, until: number, chat: string | null = null): Told[] => of(bot).filter((item) => { if (chat && item.chat !== chat) return false; const from = item.after ?? item.at ?? item.before; return from !== null && from <= until && until - from < FAR }).slice(-1).map((item) => show(item, until))
   const handed = (bot: string, until: number) => group.handoffs.filter((item) => item.to === bot && item.at <= until).slice(-1).flatMap((item) => before(item.from, item.at))
   const all = group.works.flatMap((work): Told[] => {
     // 사람과 나누는 대화는 지금 하고 있는 그 말만 잇는다. 다른 대화에서 한 말이나 앞서 한 말은 이 일과 상관이 없다.
     if (work.asked?.kind === 'direct') return of(work.bot).filter((item) => item.chat === work.id && item.sign === work.sign).slice(-1).map((item) => show(item, now))
-    if (work.kind === 'chat') return work.asked?.kind === 'message' ? handed(work.bot, now) : []
-    const bot = work.by?.from ?? work.bot, until = work.by?.at ?? work.at ?? now, own = before(bot, until)
+    if (work.kind === 'chat' && !work.by) return work.asked?.kind === 'message' ? handed(work.bot, now) : []
+    // 어느 대화에서 넘겼는지 알면 그 대화에서 한 말만 본다. 맨 위의 대화가 받은 메시지가 없으면 그 대화에서 바로 시킨 것이다.
+    const start = startOf(work), top = start ? null : work.root ?? null, bot = start?.from ?? top?.bot ?? work.bot, until = (start ?? work.by)?.at ?? work.at ?? now, own = before(bot, until, start?.work ?? top?.id ?? null)
     return own.length ? own : handed(bot, until)
   })
   if (!group.works.length) return []
