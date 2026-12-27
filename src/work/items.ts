@@ -35,8 +35,8 @@ export const linkItems = (bots: readonly { id: string; items: readonly Own[] }[]
   return all.map((item) => { const { under: _under, ...rest } = item; return { ...rest, parent: loops(item) ? null : upOf(item)?.id ?? null } })
 }
 
-/** 제목 맨 앞에 적은 할 일의 번호. 「업무 12 …」, 「item #12 …」, 「699 …」를 읽는다. 개수나 GitHub의 번호와 헷갈릴 수 있어, 앞에 할 일을 뜻하는 말이 없으면 세 자리부터 보고 「#12」만 적은 것은 보지 않는다. 날짜, 시각, 버전, 「120개」처럼 다른 것이 붙은 수도 아니다. */
-const LEADING = /^\s*(?:(?:업무|항목|할\s?일|작업|(?:work\s?)?item|task)\s*(#\d{1,9}|\d{2,9})|(\d{3,9}))(?![\p{L}\p{N}%./:~-])/iu
+/** 제목 맨 앞에 적은 할 일의 번호. 「업무 12 …」, 「item #12 …」, 「699 …」를 읽는다. 개수나 GitHub의 번호와 헷갈릴 수 있어, 앞에 할 일을 뜻하는 말이 없으면 세 자리부터 보고 「#12」만 적은 것은 보지 않는다. 날짜, 시각, 버전, 「120개」처럼 다른 것이 붙은 수도 아니다. 「업무 12: …」처럼 뒤에 부호만 있으면 읽는다. */
+const LEADING = /^\s*(?:(?:업무|항목|할\s?일|작업|(?:work\s?)?item|task)\s*(#\d{1,9}|\d{2,9})|(\d{3,9}))(?![\p{L}\p{N}%]|[./:~-]\p{N})/iu
 /** 제목에 번호로 적힌 할 일. 끝난 일이거나 번호가 겹치면 어느 것인지 알 수 없어 비운다. 번호는 컴퓨터마다 따로 매겨진다. */
 export const numbered = (items: readonly Item[]) => {
   const byNumber = Map.groupBy(items.filter((item) => item.number !== null && item.state !== 'done'), (item) => item.number)

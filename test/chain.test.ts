@@ -84,8 +84,8 @@ test('나눠 준 대화를 아는 작업은 그 대화를 따라가고, 제목�
 })
 test('제목 맨 앞의 번호만 할 일로 읽고, 날짜와 개수, 끝난 일, 겹치는 번호는 읽지 않는다', () => {
   const find = numbered([...ITEMS, item('i3', 'lead', 3), item('i699', 'lead', 699), item('i200', 'lead', 200, { state: 'done' }), item('x', 'lead', 300), item('y', 'maker', 300), item('n', 'lead', null)]), id = (title: string | null) => find(title)?.id ?? null
-  assert.deepEqual(['업무 12 qa', '항목 #3 고치기', 'Item 12 fix', 'work item #12', '할 일 12, 13 함께', '699 고치기', ' 699'].map(id), ['i12', 'i3', 'i12', 'i12', 'i12', 'i699', 'i699'])
-  assert.deepEqual(['#12 병합', 'PR 12 검토', '12 고치기', '업무 3 가지', '업무 12개', '699.1 배포', '699/2 나눔', '699: 고치기', '699% 늘림', '699명 옮기기', '200 끝난 일', '300 겹침', '고치기 699', '888 없음', '', null].map(id), Array.from({ length: 16 }, () => null))
+  assert.deepEqual(['업무 12 qa', '항목 #3 고치기', 'Item 12 fix', 'work item #12', '할 일 12, 13 함께', '업무 12: 고치기', '699 고치기', '699. 고치기', '699 - 고치기', ' 699'].map(id), ['i12', 'i3', 'i12', 'i12', 'i12', 'i12', 'i699', 'i699', 'i699', 'i699'])
+  assert.deepEqual(['#12 병합', 'PR 12 검토', '12 고치기', '업무 3 가지', '업무 12개', '699.1 배포', '699/2 나눔', '699:30 회의', '699-1 정리', '#699 병합', '699% 늘림', '699명 옮기기', '200 끝난 일', '300 겹침', '고치기 699', '888 없음', '', null].map(id), Array.from({ length: 18 }, () => null))
   assert.deepEqual(itemsFor(['lead'], [item('밖', 'maker', 13, { state: 'planned' })], [{ id: 'm', kind: 'chat', dispatch: null, about: '밖' }]).map((one) => one.id), ['밖'])
 })
 

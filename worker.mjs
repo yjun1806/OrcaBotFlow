@@ -3029,7 +3029,7 @@ var linkItems = (bots) => {
     return { ...rest, parent: loops(item) ? null : upOf(item)?.id ?? null };
   });
 };
-var LEADING = /^\s*(?:(?:업무|항목|할\s?일|작업|(?:work\s?)?item|task)\s*(#\d{1,9}|\d{2,9})|(\d{3,9}))(?![\p{L}\p{N}%./:~-])/iu;
+var LEADING = /^\s*(?:(?:업무|항목|할\s?일|작업|(?:work\s?)?item|task)\s*(#\d{1,9}|\d{2,9})|(\d{3,9}))(?![\p{L}\p{N}%]|[./:~-]\p{N})/iu;
 var numbered = (items) => {
   const byNumber = Map.groupBy(items.filter((item) => item.number !== null && item.state !== "done"), (item) => item.number);
   return (title) => {
